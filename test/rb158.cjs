@@ -223,7 +223,8 @@ const files = {
     + 'Sep-26, IVR calls 10, Within 40s 3, Deflection 30%, Transfer 40%, Errors –, Error rate –; '
     + '05-Oct, IVR calls 20, Within 40s 5, Deflection 35%, Transfer 40%, Errors 20, Error rate 1.3%; '
     + '06-Oct, IVR calls 16, Within 40s 2, Deflection 25%, Transfer 63%, Errors –, Error rate –; '
-    + '07-Oct, IVR calls 40, Within 40s 7, Deflection 28%, Transfer 55%, Errors 103, Error rate 2.4%.';
+    + '07-Oct, IVR calls 40, Within 40s 7, Deflection 28%, Transfer 55%, Errors 103, Error rate 2.4%; '
+    + 'Average, IVR calls 25, Within 40s 5, Deflection 29%, Transfer 53%, Errors 62, Error rate 1.9%.';
   const iRec = card2.alt.indexOf('Daily record'), iTop = card2.alt.indexOf('Top outcomes');
   ok(card2.alt.includes(recSaid) && iRec > card2.alt.indexOf('Errors: 2.4%') && iRec < iTop && /Daily record: 3 days of October/.test(card2.st),
     `  the card for 7 Oct: September's total, then October day by day from 5 Oct, 7 Oct in red, under the tiles and above the top 5 lists ("${card2.st}"; ${card2.h} px tall)${card2.alt.includes(recSaid) ? '' : ' GOT: ' + card2.alt.slice(iRec, iRec + 700)}`);
@@ -236,10 +237,12 @@ const files = {
   const html2 = hp ? body(hp).toString('utf8') : '';
   const mt2 = await p.evaluate(h => { const d = new DOMParser().parseFromString(h.replace(/</g, ' <'), 'text/html'); return d.body.textContent.replace(/\s+/g, ' '); }, html2);
   const rowsSaid = ['DAILY RECORD Monthly totals, then October day by day, from 5 Oct · the report day in red Date IVR calls Within 40s Deflection Transfer Errors Error rate Sep-26',
-    'Sep-26 10 3 30% 40% – –', 'October — daily', '05-Oct 20 5 35% 40% 20 1.3%', '06-Oct 16 2 25% 63% – –', '07-Oct 40 7 28% 55% 103 2.4% '];
+    'Sep-26 10 3 30% 40% – –', 'October — daily', '05-Oct 20 5 35% 40% 20 1.3%', '06-Oct 16 2 25% 63% – –', '07-Oct 40 7 28% 55% 103 2.4% Average 25 5 29% 53% 62 1.9% '];
   const miss2 = rowsSaid.filter(x => !mt2.includes(x)), redDay = /color:#e10a0a">07-Oct</.test(html2.replace(/\s+/g, ' '));
-  ok(!miss2.length && mt2.indexOf('DAILY RECORD') > mt2.indexOf('ERRORS 2.4%') && mt2.indexOf('DAILY RECORD') < mt2.indexOf('TOP 5 OUTCOMES') && redDay,
-    `  the email: the record as a table under the tiles, above the top 5 lists, 7 Oct in red${miss2.length ? '; missing: ' + miss2.join(' | ') : ''}${redDay ? '' : ' (7 Oct not red)'}`);
+  const avgRow = (html2.replace(/\s+/g, ' ').match(/<tr>((?:(?!<\/tr>).)*?>Average<(?:(?!<\/tr>).)*)<\/tr>/) || [])[1] || '';
+  const darkAvg = (avgRow.match(/<td[^>]*bgcolor="#201e1d"/g) || []).length === 7 && (avgRow.match(/color:#ffffff">/g) || []).length === 7;
+  ok(!miss2.length && mt2.indexOf('DAILY RECORD') > mt2.indexOf('ERRORS 2.4%') && mt2.indexOf('DAILY RECORD') < mt2.indexOf('TOP 5 OUTCOMES') && redDay && darkAvg,
+    `  the email: the record as a table under the tiles, above the top 5 lists, 7 Oct in red, the Average under the days in a dark row (the mean of the days: 25 calls, 29%, 53%, 62 errors, 1.9%)${miss2.length ? '; missing: ' + miss2.join(' | ') : ''}${redDay ? '' : ' (7 Oct not red)'}${darkAvg ? '' : ' (the Average row is not dark with white figures)'}`);
   // Download Excel: October's workbook for the stakeholders
   const [dx] = await Promise.all([p.waitForEvent('download', { timeout: 20000 }), p.click('#dIvr [data-ivr="xlsx"]')]);
   const xlsxP = path.join(out, dx.suggestedFilename()); await dx.saveAs(xlsxP);

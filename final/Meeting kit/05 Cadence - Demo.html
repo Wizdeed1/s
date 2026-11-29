@@ -10570,6 +10570,15 @@ root.WFM = {
     r.da ? fmt(r.errorsN) : '–', r.da ? errPct(r.runs ? r.errorsN / r.runs : null) : '–'];
   const recAfter = rec => (rec.months.length ? 'Monthly totals, then ' : '') + rec.monthName + ' day by day' + (rec.from ? ', from ' + rec.from : '')
     + ' · ' + (rec.many ? 'the report days' : 'the report day') + ' in red';
+  /* the Average under the days, as the brand emails end their daily table: the mean of the month's days, each share the mean of
+     the days' shares (as the brand emails' Ans % and SL), the errors and their rate over the days with a Data Actions export */
+  const mean = a => { const v = a.filter(x => x != null && Number.isFinite(x)); return v.length ? v.reduce((t, x) => t + x, 0) / v.length : null; };
+  const recAvg = rec => {
+    const D = rec.days, da = D.filter(r => r.da), share = (a, b) => (b ? a / b : null);
+    const n = x => (x == null ? '–' : fmt(x)), p = x => (x == null ? '–' : Math.round(100 * x) + '%');
+    return ['Average', n(mean(D.map(r => r.calls))), n(mean(D.map(r => r.quick))), p(mean(D.map(r => share(r.deflected || 0, r.calls)))), p(mean(D.map(r => share(r.queued || 0, r.calls)))),
+      da.length ? n(mean(da.map(r => r.errorsN))) : '–', da.length ? errPct(mean(da.map(r => share(r.errorsN || 0, r.runs)))) : '–'];
+  };
 
   /* an error row: the action the errors belong to, a pill with how many, and the share of its runs that failed */
   const errPill = e => fmt(e.errors) + (e.errors === 1 ? ' error' : ' errors');
@@ -10606,7 +10615,7 @@ root.WFM = {
     tile(T.errors, X, y, he, false, CW);
     y += he;
 
-    // the daily record, above the top 5 lists: a dark heading row, the closed months, a rule and the month's label, then the days
+    // the daily record, above the top 5 lists: a dark heading row, the closed months, a rule and the month's label, the days, the Average
     if (s.record && s.record.days.length) {
       const rec = s.record, head = recHead(rec), W0 = 62, WN = (CW - W0) / (head.length - 1), RH = 22, HH = 26;
       const colX = i => (i ? X + W0 + (i - 1) * WN : X), colW = i => (i ? WN : W0);
@@ -10633,8 +10642,11 @@ root.WFM = {
         y += RH + 4;
       }
       rec.days.forEach(row);
-      if (draw) { ctx.fillStyle = COL.ink; ctx.fillRect(X, y, CW, 2); }
-      y += 2;
+      // the Average: a dark row with white figures that closes the table, as in the brand emails
+      const AH = RH + 4;
+      if (draw) { ctx.fillStyle = COL.ink; ctx.fillRect(X, y, CW, AH); }
+      recAvg(rec).forEach((v, j) => cell(v, j, y, AH, TS.tdb, COL.white));
+      y += AH;
     }
 
     // top 5 lists: name | bar | number (only when the Flow Outcome and Milestone exports were dropped too)
@@ -10723,8 +10735,8 @@ root.WFM = {
     const t = cardText(s);
     const parts = [t.title + '.', t.sub + '.'].concat(t.order.map(k => k.lab + ': ' + k.val + ', ' + k.note + '.'));
     if (s.record && s.record.days.length) {
-      const H = recHead(s.record), say = r => recCells(r).map((v, i) => (i ? H[i] + ' ' + v : v)).join(', ');
-      parts.push('Daily record, ' + recAfter(s.record) + ': ' + s.record.months.concat(s.record.days).map(say).join('; ') + '.');
+      const H = recHead(s.record), sayC = c => c.map((v, i) => (i ? H[i] + ' ' + v : v)).join(', ');
+      parts.push('Daily record, ' + recAfter(s.record) + ': ' + s.record.months.concat(s.record.days).map(r => sayC(recCells(r))).concat(sayC(recAvg(s.record))).join('; ') + '.');
     }
     if (s.lists && s.busyOut.length) parts.push('Top outcomes: ' + s.busyOut.map(r => r.name + ' ' + fmt(r.n)).join(', ') + '.');
     if (s.lists && s.busyMs.length) parts.push('Top milestones: ' + s.busyMs.map(r => r.name + ' ' + fmt(r.n)).join(', ') + '.');
@@ -10799,7 +10811,7 @@ root.WFM = {
     const lists = s.lists ? gap(22) + list('Top 5 outcomes · attempts', s.afterOut, s.busyOut) + gap(16) + list('Top 5 milestones · hits', s.afterMs, s.busyMs) : '';
 
     // the daily record above the top 5 lists, as the brand emails' daily table: a dark heading row, the closed months, the month's
-    // label between two rules, then the days; the report day in red
+    // label between two rules, then the days (the report day in red) and the Average, dark
     let record = '';
     if (s.record && s.record.days.length) {
       const rec = s.record, H = recHead(rec), W0 = 76, WN = (W - W0) / (H.length - 1);
@@ -10810,7 +10822,8 @@ root.WFM = {
       const rule = (inner, extra) => `<tr>${cell(0, inner, `border-top:solid ${COL.ink} 1.5pt;${extra || 'padding:0in'}`, ` colspan="${H.length}"${extra ? ` bgcolor="${COL.track}"` : ''}`)}</tr>`;
       const sep = rec.months.length ? rule(line(rec.monthName + ' — daily', 7.5, COL.mute, { bold: 1 }), `border-bottom:solid ${COL.ink} 1.5pt;background:${COL.track};padding:${pt(5)} ${pt(8)} ${pt(5)} ${pt(8)}`) : '';
       record = gap(22) + line('DAILY RECORD', 8, COL.mute, { bold: 1, ls: 0.9 }) + line(recAfter(rec), 8.5, COL.mute, { mt: 1.5 }) + gap(6)
-        + table(W, headRow + rec.months.map(rowOf).join('') + sep + rec.days.map(rowOf).join('') + rule(gap(1)));
+        + table(W, headRow + rec.months.map(rowOf).join('') + sep + rec.days.map(rowOf).join('')
+          + '<tr>' + recAvg(rec).map((v, i) => td(v, i, { size: 8.5, color: COL.white, bold: 1, bg: COL.ink })).join('') + '</tr>');   // the Average closes it
     }
 
     // data action errors, only when there are some: a pink box; every action that failed (Customer Type too), a pill with its

@@ -1,5 +1,6 @@
 // HR's file of joining dates, Node only, made-up people: Core.parseJoining (the National ID column, never the employee number; the
-// email kept when it is one; first, middle and last name; a date, an Excel serial or 18/01/2026), Core.analyzeTables (the HR layout
+// email kept when it is one; first, middle and last name; a date, an Excel serial or 18/01/2026), Core.parseJoiningText (HR's email
+// with the table in its body: a cell a line or tab-separated, day-first dates, an empty cell), Core.analyzeTables (the HR layout
 // is the joining dates, a roster with its own columns stays a roster), the recogniser's verdict, and the sheet reader on a sheet
 // formatted down to row 300,000 with values in only a few rows (as HR's file is formatted down to row 1,048,576).
 // Usage: node test/joining.test.cjs
@@ -47,6 +48,23 @@ ok('the recogniser: HR\'s file is the joining dates, sure, for the roster; a ros
   assert.equal(r.kind, 'roster');
   const i = Recog.recognise('ids.xlsx', [{ name: 'Sheet1', state: 'visible', rows: [['Name', 'National ID', 'Team', 'Dep', 'Joining date'], ['Lina A.', 1000000001, 'Virgin', 'CC', '2025-03-02']] }], {});
   assert.equal(i.kind, 'ids'); assert.equal(i.level, 'sure', 'the HR IDs file with a joining date column stays the IDs file');
+});
+
+// HR's email: the table as Outlook keeps it as text (a cell a line, blank lines between), a greeting above, a signature under it
+const email = rows => ['Dear Team,', 'Kindly find the FRiENDi champions\' hire dates below.', ' ', 'Employee ID', 'Employee Name', 'Hire Date', ...rows.flat(),
+  'Regards,', 'Sami Q.', 'HR Business Partner', 'Sent: Tuesday, 25 November 2026 10:00', 'sami.q@example.com'].join('\r\n\r\n');
+ok('parseJoiningText: Outlook\'s text of the table, day-first dates, the employee number kept apart, the greeting and signature left out', () => {
+  const J = Core.parseJoiningText(email([['1000101', 'Lina Q. A.', '28/3/2024'], ['1000102', 'Omar B.', '3/12/2025'], ['1000103', 'Sara Zed C.', '1/2/2016']]));
+  assert.deepEqual(J.map(r => [r.name, r.emp, r.id, r.joined]), [['Lina Q. A.', '1000101', '', '2024-03-28'], ['Omar B.', '1000102', '', '2025-12-03'], ['Sara Zed C.', '1000103', '', '2016-02-01']]);
+});
+ok('parseJoiningText: a row with its Employee ID left empty does not shift the rows after it', () => {
+  const J = Core.parseJoiningText(email([['1000101', 'Lina Q. A.', '28/3/2024'], ['Omar B.', '3/12/2025'], ['1000103', 'Sara Zed C.', '1/2/2016']]));
+  assert.deepEqual(J.map(r => [r.name, r.emp, r.joined]), [['Lina Q. A.', '1000101', '2024-03-28'], ['Omar B.', '', '2025-12-03'], ['Sara Zed C.', '1000103', '2016-02-01']]);
+});
+ok('parseJoiningText: a table copied with tabs; an email with no hire dates gives nobody', () => {
+  const J = Core.parseJoiningText('Hi,\r\nEmployee Name\tNational ID\tHire Date\r\nLina A.\t1000000001\t2025-03-02\r\nOmar B.\t1000000002\t18-Jan-2026\r\n');
+  assert.deepEqual(J.map(r => [r.name, r.id, r.joined]), [['Lina A.', '1000000001', '2025-03-02'], ['Omar B.', '1000000002', '2026-01-18']]);
+  assert.deepEqual(Core.parseJoiningText(['Hi Team,', 'Name', 'Team', 'Lina A.', 'Sara K.', 'Omar B.', 'Sara K.'].join('\r\n\r\n')), []);
 });
 
 // a workbook formatted down to row 300,000: two people, a formatted empty row between them, then formatting only

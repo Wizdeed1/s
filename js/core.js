@@ -457,8 +457,10 @@ const JOIN_RE = /^(joining date|join date|date of joining|doj|joined|joined on|h
    Hire Date): a name and the day each joined, with what finds the person on the roster. The ID is a National ID column only (an
    employee number, Colleague ID on SF or Employee ID, is never a National ID); the username is kept when it is an email address;
    the first and last names find someone whose middle name the roster leaves out. null when the sheet has no name and no date column. */
+const JOIN_NAME_RE = /^(full name|name|employee name|employee full name|agent name|staff name|champion name|member care champions?|الاسم|الاسم الكامل|اسم الموظف)$/i;
+const JOIN_EMP_RE = /^(employee (id|no\.?|number|#)|emp\.? ?(id|no\.?|number|#)|staff (id|no\.?|number)|colleague id( on sf)?|hr id|personnel (no\.?|number))$/i;
 function parseJoining(rows) {
-  const isName = x => /^(full name|name|employee name|employee full name|agent name|staff name|member care champions?|الاسم|الاسم الكامل|اسم الموظف)$/i.test(x);
+  const isName = x => JOIN_NAME_RE.test(x);
   const h = headerRow(rows, r => r.some(x => isName(normSpace(x))) && r.some(x => JOIN_RE.test(normSpace(x))));
   if (h < 0) return null;
   const hdr = rows[h].map(x => normSpace(cellStr(x))), col = re => hdr.findIndex(x => re.test(x));
@@ -466,16 +468,54 @@ function parseJoining(rows) {
   const id = col(/^(national\s*id|nid|national id\s*\/\s*iqama|national id (no\.?|number)|iqama|iqama (no\.?|number)|id (no\.?|number)|id|رقم الهوية|رقم الهويه|الهوية|الهويه|الهوية الوطنية|رقم الإقامة|رقم الاقامه|السجل المدني)$/i);
   const em = col(/^(e-?mail|email address|work email|username|user name|new username|login)$/i);
   const fn = col(/^first name$/i), mn = col(/^(middle name|second name|father'?s? name)$/i), ln = col(/^(last name|family name|surname)$/i);
-  const ps = col(/^(position|job title|title|designation|job)$/i);
+  const ps = col(/^(position|job title|title|designation|job)$/i), ep = col(JOIN_EMP_RE);
   const out = [];
   for (const r of rows.slice(h + 1)) {
     if (!r) continue;
     const name = normSpace(r[nm]); if (!name || name.length > 120 || notAPerson(name) || /^total/i.test(name)) continue;
     const mail = em >= 0 ? normSpace(r[em]).toLowerCase() : '';
     out.push({ name, id: id >= 0 ? cleanId(r[id]) : '', email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail) ? mail : '', first: fn >= 0 ? normSpace(r[fn]) : '', middle: mn >= 0 ? normSpace(r[mn]) : '',
-      last: ln >= 0 ? normSpace(r[ln]) : '', position: ps >= 0 ? normSpace(r[ps]) : '', joined: cleanDate(r[jd]) });
+      last: ln >= 0 ? normSpace(r[ln]) : '', position: ps >= 0 ? normSpace(r[ps]) : '', emp: ep >= 0 ? cleanId(r[ep]) : '', joined: cleanDate(r[jd]) });
   }
   return out;
+}
+/* The same table in the text of an email (an Outlook message's body, or text pasted from it): a row a line with its cells
+   tab-separated (copied from Excel or Outlook), or a cell a line with blank lines between them (the way Outlook keeps a table as
+   text): the header cells one under the other, then each row's cells. A row ends with its date when the date is the last column,
+   so an empty cell in a row (an ID left blank) does not shift the rows after it: the row's other cells go to the columns by what
+   they hold (digits to the ID, words to the name). The greeting above the table and the signature under it are not rows. */
+function parseJoiningText(text) {
+  const raw = String(text == null ? '' : text).replace(/[\u200b-\u200d\ufeff]/g, '').split(/\r\n|\n|\r/);
+  if (raw.filter(l => l.includes('\t')).length >= 2) { const j = parseJoining(raw.map(l => l.split('\t'))); if (j && j.length) return j; }
+  const L = raw.map(normSpace).filter(Boolean);
+  const isDate = x => /[\/\-.\s]/.test(x) && x.length <= 30 && !!cleanDate(x), isNum = x => /^\d[\d\s]*$/.test(x);
+  const other = /^(id|no\.?|#|s\.? ?no\.?|sr\.?|position|job title|title|designation|department|dept|team|brand|e-?mail|email address|username|user name|first name|middle name|last name|national id|nid|iqama|national id\s*\/\s*iqama)$/i;
+  const isHead = x => JOIN_RE.test(x) || JOIN_NAME_RE.test(x) || JOIN_EMP_RE.test(x) || other.test(x);
+  for (let i = 0; i < L.length; i++) {
+    if (!isHead(L[i])) continue;
+    let e = i; while (e < L.length && isHead(L[e])) e++;
+    const H = L.slice(i, e), n = H.length, jd = H.findIndex(x => JOIN_RE.test(x)), nm = H.findIndex(x => JOIN_NAME_RE.test(x));
+    if (jd < 0 || nm < 0) { i = e - 1; continue; }
+    const rows = [H], numCols = H.map((h, c) => c).filter(c => c !== jd && c !== nm && (JOIN_EMP_RE.test(H[c]) || /^(id|no\.?|#|s\.? ?no\.?|sr\.?|national id|nid|iqama|national id\s*\/\s*iqama)$/i.test(H[c])));
+    if (jd === n - 1) {   // the date closes each row
+      let cur = [];
+      for (let k = e; k < L.length; k++) {
+        if (!isDate(L[k])) { cur.push(L[k]); continue; }
+        const cells = cur.slice(-(n - 1)), row = Array(n).fill(''); row[jd] = L[k]; cur = [];
+        if (cells.length === n - 1) cells.forEach((v, c) => { row[c] = v; });
+        else {   // a cell was empty: digits to the ID columns, words to the name, then to the other columns in order
+          const nums = cells.filter(isNum), words = cells.filter(v => !isNum(v)), rest = H.map((h, c) => c).filter(c => c !== jd && c !== nm && !numCols.includes(c));
+          numCols.forEach(c => { row[c] = nums.shift() || ''; }); row[nm] = words.shift() || ''; rest.forEach(c => { row[c] = words.shift() || nums.shift() || ''; });
+        }
+        if (row[nm]) rows.push(row);
+      }
+    } else {   // a date before the last column: a row is n cells, read while each row has its date
+      for (let k = e; k + n <= L.length; k += n) { const row = L.slice(k, k + n); if (!isDate(row[jd])) break; rows.push(row); }
+    }
+    const out = parseJoining(rows); if (out && out.length) return out;
+    i = e - 1;
+  }
+  return [];
 }
 
 function parseRoster(rows) {
@@ -1151,6 +1191,6 @@ function buildModel(dets, settings, overrides = {}) {
 
 return { DEP_ORDER, DEP_NAMES, MON, WD, normSpace, normName, cleanId, notAPerson, cleanDate, daysIn, ymdSerial, weekday, colName, ref, round6,
   readZip, writeZip, crc32, readXlsx, readXlsb, parseCSV, parseHeaderDate, adhVal, ahtSeconds, normAtt, attCat, normDep, normTeam, normStatus, parseAttTemplate, ATT_TPL_MARK,
-  analyzeFile, readTables, analyzeTables, parseJoining, JOIN_RE, parseDayBlocks, guessMonth, parseGenesysAdhMulti, parsePerf, perfMonth, PERF_KEYS, computeDayReview, judgeDay, reviewMonth, buildModel, personKey, nameScore, computeDaily, parseLocalDT, WORK_CODES, ACTUAL_STATUSES };
+  analyzeFile, readTables, analyzeTables, parseJoining, parseJoiningText, JOIN_RE, parseDayBlocks, guessMonth, parseGenesysAdhMulti, parsePerf, perfMonth, PERF_KEYS, computeDayReview, judgeDay, reviewMonth, buildModel, personKey, nameScore, computeDaily, parseLocalDT, WORK_CODES, ACTUAL_STATUSES };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

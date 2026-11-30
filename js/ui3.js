@@ -402,7 +402,7 @@ let fseq = 0;
 async function addFiles(list, opts = {}) {
   const rest = [], later = [];
   for (const f of list) {
-    if (/\.msg$/i.test(f.name)) { importDistributionMsg(f); continue; }
+    if (/\.msg$/i.test(f.name)) { if (await msgJoiningRows(f)) recogFiles([f], 'import'); else importDistributionMsg(f); continue; }
     if (await isInterFile(f)) { importInteractions(f); continue; }
     if (!opts.force && (/^image\//.test(f.type || '') || /\.(png|jpe?g|gif|webp|json|xls)$/i.test(f.name))) { later.push(f); continue; }   // an image, a backup, an old .xls: what is it?
     rest.push(f);
@@ -1106,6 +1106,11 @@ function rosterCsv() {
 }
 async function importRosterFile(file, o = {}) {
   toast(`Reading ${file.name}…`);
+  if (/\.msg$/i.test(file.name)) {   // HR's email with the hire dates in a table
+    let rows = []; try { rows = Core.parseJoiningText(msgBodyText(new Uint8Array(await file.arrayBuffer()))); } catch (e) { toast(`${file.name}: ${(e && e.message) || 'could not read the email'}.`); return; }
+    if (rows.length) { prepareJoining(rows, file.name); return; }
+    toast(`${file.name}: no hire dates in this email. It needs a table with a name and a hire date (Employee Name, Hire Date).`, { label: 'What is it?', fn: () => recogFiles([file], 'roster') }); return;
+  }
   let dets, buf;
   try { buf = await file.arrayBuffer(); dets = await parse(file.name, buf); } catch (e) { toast(`Could not read ${file.name}.`, { label: 'What is it?', fn: () => recogFiles([file], 'roster') }); return; }
   const r = dets.find(d => d.kind === 'roster'), j = dets.find(d => d.kind === 'joining' && d.data && d.data.length);
@@ -1181,8 +1186,9 @@ function planJoining(rows) {
   const close = (n, p) => Math.max(0, ...names(p).map(x => Math.max(Core.nameScore(n, x), distScore(n, x))));
   const plan = { set: [], change: [], same: [], noDate: [], other: [], twice: [], notOn: [], rows: rows.length }, seen = new Set();
   for (const r0 of rows) {
-    const r = { name: normSpace(r0.name), id: Core.cleanId(r0.id), email: normSpace(r0.email).toLowerCase(), first: normSpace(r0.first), last: normSpace(r0.last), position: normSpace(r0.position), joined: r0.joined || '' };
+    const r = { name: normSpace(r0.name), id: Core.cleanId(r0.id), emp: Core.cleanId(r0.emp), email: normSpace(r0.email).toLowerCase(), first: normSpace(r0.first), last: normSpace(r0.last), position: normSpace(r0.position), joined: r0.joined || '' };
     if (!r.name) continue;
+    if (!r.first && !r.last) { const t = r.name.split(' '); if (t.length > 2) { r.first = t[0]; r.last = t[t.length - 1]; } }   // a full name: its first and last name too
     const short = r.first && r.last ? `${r.first} ${r.last}` : '', otherId = p => !!(r.id && idOf(p) && idOf(p) !== r.id);
     let p = (r.id && byId.get(r.id)) || null, how = p ? 'id' : '';
     if (!p && r.email && byMail.has(r.email)) { p = byMail.get(r.email); how = 'email'; }
@@ -1214,21 +1220,32 @@ function prepareJoining(rows, src) {
   const by = x => (x.how !== 'id' ? ` · ${HOW[x.how]}${x.how === 'similar' || normName(x.r.name) !== normName(x.p.name) ? `: “${esc(x.r.name)}” in the file` : ''}` : '');
   const sec = (title, list, f, note) => (list.length ? `<section class="sec"><h3>${title} · ${list.length}</h3>${note ? `<p class="hint" style="margin:0 0 6px">${note}</p>` : ''}<ul class="ilist">${lim(list, f)}</ul></section>` : '');
   const li = (nm, sg) => `<li><span class="nm" dir="auto">${esc(nm)}</span><span class="sg">${sg}</span></li>`;
+  P.pick = [...P.set, ...P.change];   // what Save saves; a person found by name or email can be unticked (a National ID cannot be wrong)
+  const pickLi = (x, sg) => (x.how === 'id' ? li(x.p.name, sg)
+    : `<li><label class="jpick" style="display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;cursor:pointer"><input type="checkbox" data-jx="${P.pick.indexOf(x)}" checked aria-label="Save the joining date of ${esc(x.p.name)}"><span class="nm" dir="auto">${esc(x.p.name)}</span><span class="sg">${sg}</span></label></li>`);
+  const byName = P.pick.filter(x => x.how !== 'id').length;
   $('confirmBody').innerHTML = `<p style="margin:0">From <b>${esc(src)}</b>: ${plural(P.rows, 'person', 'people')} with ${P.rows === 1 ? 'a hire date' : 'hire dates'}. Only the joining date changes.</p>
     <div class="minis"><div><b>${P.set.length}</b><span>new dates</span></div><div><b>${P.change.length}</b><span>changed</span></div><div><b>${P.same.length}</b><span>already right</span></div><div><b>${P.notOn.length}</b><span>not on the roster</span></div></div>
-    ${sec('Joining date added', P.set, x => li(x.p.name, `${esc(fd(x.to))}${by(x)}`))}
-    ${sec('Joining date changed', P.change, x => li(x.p.name, `${esc(fd(x.was))} → <b>${esc(fd(x.to))}</b>${by(x)}`))}
-    ${sec('Not on the roster', P.notOn, r => li(r.name, esc([r.position, r.id ? 'ID ' + r.id : ''].filter(Boolean).join(' · ') || '–')), 'Not added: the roster stays as it is. Add a person on People first if they should be on it.')}
+    ${byName ? `<p class="hint" style="margin:10px 0 0">${byName === P.pick.length ? 'Everyone here was found by name' : `${plural(byName, 'person was', 'people were')} found by name or email`}${P.rows && !rows.some(r => Core.cleanId(r.id)) ? ' (the file has no National IDs)' : ''}: untick anyone who is not the same person, and their date is not saved.</p>` : ''}
+    ${sec('Joining date added', P.set, x => pickLi(x, `${esc(fd(x.to))}${by(x)}`))}
+    ${sec('Joining date changed', P.change, x => pickLi(x, `${esc(fd(x.was))} → <b>${esc(fd(x.to))}</b>${by(x)}`))}
+    ${sec('Not on the roster', P.notOn, r => li(r.name, esc([r.position, r.id ? 'ID ' + r.id : r.emp ? 'Employee ID ' + r.emp : ''].filter(Boolean).join(' · ') || '–')), 'Not added: the roster stays as it is. Add a person on People first if they should be on it.')}
     ${sec('Same name, another National ID', P.other, x => li(x.r.name, `the file says ID ${esc(x.r.id)}; ${esc(x.p.name)} on the roster has ${esc(Core.cleanId(x.p.nid))}`), 'Not changed: these look like two different people.')}
     ${sec('In the file twice', P.twice, x => li(x.r.name, `${esc(x.p.name)}: the first row is used`))}
     ${sec('No date in the file', P.noDate, x => li(x.p.name, 'nothing changes'))}
     ${P.still.length ? `<section class="sec"><h3>Still without a joining date · ${P.still.length}</h3><p class="hint" style="margin:0 0 6px">Active people on the roster who are not in this file${P.brands.length === 1 ? `, ${esc(P.brands[0])} first` : ''}. Months in the job is not checked for them.</p><ul class="ilist">${lim(P.still, p => li(p.name, esc([p.brand, p.team].filter(Boolean).join(' · ') || '–')), 8)}</ul></section>` : ''}
     <p class="hint">Names, National IDs, brands and teams stay as they are, and nobody is added or taken off. The incentive's months in the job count from these dates. You can undo it right after.</p>`;
-  $('confirmOk').disabled = !n; $('confirmOk').textContent = n ? `Save ${plural(n, 'joining date')}` : 'Nothing to change';
+  joinBtn(P);
   openDrawer('dConfirm');
 }
+/** Save counts the people still ticked */
+function joinBtn(P) { const n = P.pick.filter(x => !x.skip).length; $('confirmOk').disabled = !n; $('confirmOk').textContent = n ? `Save ${plural(n, 'joining date')}` : 'Nothing to change'; }
+$('confirmBody').addEventListener('change', e => {
+  const c = e.target.closest('[data-jx]'), P = mergePlan && mergePlan.join; if (!c || !P) return;
+  const x = P.pick[+c.dataset.jx]; if (!x) return; x.skip = !c.checked; joinBtn(P);
+});
 function applyJoining(M) {
-  const L = [...M.join.set, ...M.join.change], undo = [];
+  const L = M.join.pick.filter(x => !x.skip), undo = [];
   for (const x of L) { const prev = updatePerson(x.p._id, { joined: x.to }, { quiet: true }); if (prev) undo.push([x.p._id, normSpace(prev.joined)]); }
   mergePlan = null; closeDrawer(); $('h-confirm').textContent = 'Import roster'; refresh();
   if (undo.length) markFresh('roster', `joining dates for ${plural(undo.length, 'person', 'people')} from ${M.src}`);

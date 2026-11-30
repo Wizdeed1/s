@@ -3,11 +3,12 @@
 // dropped on People › Import roster. Only the joining dates change: found by National ID (a new date, a changed date, one already
 // right), by the full name, by the first and last name, by a name spelt another way, by the email; a name with another National ID
 // is two people; a person not on the roster is not added; a row twice and a row without a date. Save, then Undo puts every date
-// back. Recognise files says what the file is and sends it to the same preview; WFM team › Import does too.
+// back. Recognise files says what the file is and sends it to the same preview; WFM team › Import does too. Then HR's email (.msg)
+// with the hire dates in its body and no National ID: everyone found by name, day-first dates, a match unticked is not saved.
 // Usage: node test/joining.cjs page.html outDir
 const { chromium } = require('playwright');
 const fs = require('node:fs'), path = require('node:path');
-const Core = require(path.join(__dirname, '..', 'js', 'core.js'));
+const Core = require(path.join(__dirname, '..', 'js', 'core.js')), { msgFile } = require('./msgfile.cjs');
 const page0 = path.resolve(process.argv[2] || 'out/mc.html');
 const out = path.resolve(process.argv[3] || 'test/shots'); fs.mkdirSync(out, { recursive: true });
 const fixture = fs.readFileSync(path.join(__dirname, 'fixture.js'), 'utf8');
@@ -121,6 +122,50 @@ const rx = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   await p.setInputFiles('#picker', file);
   await p.waitForSelector('#dRecog:not([hidden]) [data-ruse$="|joining"]', { timeout: 30000 });
   ok(true, 'WFM team › Import: the file opens Recognise files with "Use it for: the joining dates on the roster"');
+  await p.keyboard.press('Escape');
+
+  // HR's email (.msg) for FRiENDi: Employee ID, Employee Name, Hire Date in its body, no National ID: everyone is found by name
+  const F = await p.evaluate(() => {
+    const S = window.__mc.state, V = S.roster.filter(x => x.brand === 'Friendi' && x.status !== 'Inactive' && !x.joined).slice(0, 4), [P1, P2, P3, P4] = V;
+    P3.name = 'Abdulrahman Example'; P4.joined = '2019-09-09'; S.ver++;
+    const o = x => ({ id: x._id, name: x.name, joined: x.joined || '' });
+    return { P1: o(P1), P2: o(P2), P3: o(P3), P4: o(P4) };
+  });
+  const [p2First, p2Last] = F.P2.name.split(' ');
+  const cells = [['1000101', F.P1.name, '28/3/2024'], ['1000102', `${p2First} Zed ${p2Last}`, '3/12/2025'], ['1000103', 'Abdulrahman Exampel', '1/2/2016'], ['1000104', F.P4.name, '15/6/2022'], ['1000199', 'Nobody F.', '7/7/2021']];
+  const body = ['Dear Team,', 'Kindly find the FRiENDi champions\' hire dates below.', ' ', 'Employee ID', 'Employee Name', 'Hire Date', ...cells.flat(), 'Regards,', 'Sami Q.', 'sami.q@example.com'].join('\r\n\r\n');
+  const mail = path.join(out, 'FRiENDi_Champions_Hire_Dates_test.msg');
+  fs.writeFileSync(mail, msgFile(body));
+  await p.evaluate(() => { const M = window.__mc; M.state.ws = 'build'; M.setWs('build'); });
+  await p.setInputFiles('#rosterPicker', mail);
+  await p.waitForSelector('#dConfirm:not([hidden]) #confirmOk', { timeout: 30000 });
+  const em = await p.evaluate(() => ({ body: document.getElementById('confirmBody').textContent.replace(/\s+/g, ' '), btn: document.getElementById('confirmOk').textContent, boxes: document.querySelectorAll('#confirmBody input[data-jx]').length, minis: [...document.querySelectorAll('#confirmBody .minis b')].map(x => x.textContent).join(' ') }));
+  const hasE = re => re.test(em.body) || (console.log('    the preview says: ' + em.body), false);
+  ok(em.minis === '3 1 0 1' && em.boxes === 4 && /^Save 4 joining dates$/i.test(em.btn),
+    `the email (.msg) on People › Import roster: 3 new dates, 1 changed, 1 not on the roster, every match with a box to untick (${em.minis}; ${em.boxes} boxes; "${em.btn}")`);
+  ok(hasE(/From FRiENDi_Champions_Hire_Dates_test\.msg: 5 people with hire dates\./) && hasE(/Everyone here was found by name \(the file has no National IDs\): untick anyone who is not the same person, and their date is not saved\./),
+    '  it says everyone was found by name, as the email has no National IDs');
+  ok(hasE(new RegExp(`${rx(F.P1.name)}28 Mar 2024 · found by name`)) && hasE(new RegExp(`${rx(F.P2.name)}3 Dec 2025 · found by name: “${rx(`${p2First} Zed ${p2Last}`)}” in the file`)) && hasE(/Abdulrahman Example1 Feb 2016 · similar name: “Abdulrahman Exampel” in the file/)
+    && hasE(new RegExp(`Joining date changed · 1\\s*${rx(F.P4.name)}9 Sep 2019 → 15 Jun 2022 · found by name`)) && hasE(/Nobody F\.Employee ID 1000199/),
+    '  day-first dates (28/3/2024 is 28 Mar), the full name, first and last name, a spelling, a changed date, the employee number of who is not on the roster');
+  await p.uncheck('#confirmBody input[data-jx="2"]');
+  const btn2 = await p.$eval('#confirmOk', el => el.textContent);
+  ok(/^Save 3 joining dates$/i.test(btn2), `  untick the spelling match: "${btn2}"`);
+  const drawer2 = await p.$('#dConfirm'); if (drawer2) await drawer2.screenshot({ path: path.join(out, 'joining-email-drawer.png') });
+  await p.click('#confirmOk');
+  await p.waitForFunction(id => window.__mc.state.roster.find(x => x._id === id).joined === '2024-03-28', F.P1.id, { timeout: 5000 });
+  const sv = await p.evaluate(F => Object.fromEntries(Object.entries(F).map(([k, w]) => [k, window.__mc.state.roster.find(x => x._id === w.id).joined || ''])), F);
+  ok(sv.P1 === '2024-03-28' && sv.P2 === '2025-12-03' && sv.P3 === '' && sv.P4 === '2022-06-15', `  saved the three still ticked, not the unticked one (${Object.entries(sv).map(([k, v]) => k + ' ' + (v || '–')).join(', ')})`);
+
+  // Recognise files and WFM team › Import know the email: HR's joining dates, not the Teams Distribution
+  await p.setInputFiles('#recogPicker', mail);
+  await p.waitForSelector('#dRecog:not([hidden]) [data-ruse="0|joining"]', { timeout: 30000 });
+  const rc2 = await p.evaluate(() => document.getElementById('recogBody').textContent.replace(/\s+/g, ' '));
+  ok(/HR's joining dates/.test(rc2) && /An Outlook message with a table of names and hire dates: 5 people, no National IDs \(they are found by name\)/.test(rc2), 'Recognise files: the email is HR\'s joining dates, 5 people, found by name');
+  await p.keyboard.press('Escape');
+  await p.setInputFiles('#picker', mail);
+  await p.waitForSelector('#dRecog:not([hidden]) [data-ruse$="|joining"]', { timeout: 30000 });
+  ok(true, '  WFM team › Import: the email opens Recognise files for the roster, not the Teams Distribution');
 
   if (errs.length) { console.log(errs.join('\n')); process.exitCode = 1; } else console.log('no errors');
   await b.close();

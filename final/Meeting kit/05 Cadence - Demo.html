@@ -4321,12 +4321,12 @@ body.presenting .shtry-out { position: static; }
         </div>
         <span class="spacer"></span>
         <button class="btn sm" id="addPerson">Add person</button>
-        <button class="btn sm" id="importRoster" title="A roster file, or HR's file of hire dates (then only the joining dates change)">Import roster</button>
+        <button class="btn sm" id="importRoster" title="A roster file, or HR's hire dates, a workbook or their email (.msg): then only the joining dates change">Import roster</button>
         <button class="btn sm" id="exportRoster">Export roster</button>
         <button class="btn sm" id="distBtn" title="Set each person's supervisor from the Teams Distribution email">Supervisors…</button>
         <button class="btn sm" id="matchSys" title="Save the Genesys names from this month's exports as system names, many at once">Match system names <span class="badge" id="bMatch" hidden></span></button>
         <button class="btn sm" id="sysAsName" title="Give everyone whose system name differs their Genesys name as their name" hidden>Use system names as names <span class="badge" id="bSysName" hidden></span></button>
-        <input type="file" id="rosterPicker" accept=".xlsx,.xlsm,.csv" hidden>
+        <input type="file" id="rosterPicker" accept=".xlsx,.xlsm,.csv,.msg" hidden>
         <input type="file" id="histPicker" multiple accept=".csv,.xlsx,.xlsm,.xlsb" hidden>
       </div>
       <div class="toolbar prow2">
@@ -4850,7 +4850,7 @@ body.presenting .shtry-out { position: static; }
     </section>
     <section>
       <h3>Incentive rules</h3>
-      <p>The scorecards (KPIs, weights, bands), the incentive bases and who earns the incentive (lowest final %, fewest days attended, months in the job: 6 by default, the incentive starts with the 6th full month, so someone who joined on 1 January earns from June and someone who joined on 18 January from July; it needs the joining date on the roster: People › Import roster reads HR's hire date file and changes only the joining dates) are one set of rules. The absence penalty (How it is counted) takes days off the actual days for each Absent day, never for SL or another leave: with 3, one absent day out of 22 leaves 21 − 3 = 18 days, 4 fewer than scheduled. Every department has a scorecard, as the September 2026 incentive file counts it: CC, SM, CT, QA, WF, TS, DE and OP (the SPVs), and a card of their own for the managers and some leads (CT-SPV, CT-CCM, CT-SGM, OP-DIG, QA-MGR, WF-MGR, DE-MGR), given on the person's page (Edit › Scorecard) or with a Scorecard column in the roster file. Team Performance is the average final % of the people someone supervises. Service Level, Floor QoS, AHT and the other figures of the whole floor are typed once a month on Review › KPI results (Month figures); a value that is in no file (Staff Satisfaction, Digital projects…) is typed there for one person (Typed by hand), and NA ranks 5. A card can have its own base per brand (the SPVs: 1600 SR Virgin, 1000 SR FRiENDi). Only the senior manager or an admin changes them (<b>Supervisors › Incentive rules</b>, or Settings › Scorecards); everyone else sees them read-only. <b>Start new rules from</b> a month: that month and the ones after it use the new set, the months before keep theirs, and a final month never changes. Every change is logged.</p>
+      <p>The scorecards (KPIs, weights, bands), the incentive bases and who earns the incentive (lowest final %, fewest days attended, months in the job: 6 by default, the incentive starts with the 6th full month, so someone who joined on 1 January earns from June and someone who joined on 18 January from July; it needs the joining date on the roster: People › Import roster reads HR's hire dates, a workbook or their email, and changes only the joining dates) are one set of rules. The absence penalty (How it is counted) takes days off the actual days for each Absent day, never for SL or another leave: with 3, one absent day out of 22 leaves 21 − 3 = 18 days, 4 fewer than scheduled. Every department has a scorecard, as the September 2026 incentive file counts it: CC, SM, CT, QA, WF, TS, DE and OP (the SPVs), and a card of their own for the managers and some leads (CT-SPV, CT-CCM, CT-SGM, OP-DIG, QA-MGR, WF-MGR, DE-MGR), given on the person's page (Edit › Scorecard) or with a Scorecard column in the roster file. Team Performance is the average final % of the people someone supervises. Service Level, Floor QoS, AHT and the other figures of the whole floor are typed once a month on Review › KPI results (Month figures); a value that is in no file (Staff Satisfaction, Digital projects…) is typed there for one person (Typed by hand), and NA ranks 5. A card can have its own base per brand (the SPVs: 1600 SR Virgin, 1000 SR FRiENDi). Only the senior manager or an admin changes them (<b>Supervisors › Incentive rules</b>, or Settings › Scorecards); everyone else sees them read-only. <b>Start new rules from</b> a month: that month and the ones after it use the new set, the months before keep theirs, and a final month never changes. Every change is logged.</p>
     </section>
     <section>
       <h3>Reconcile with the old Excel, and the EVAL with IDs</h3>
@@ -11372,8 +11372,10 @@ const JOIN_RE = /^(joining date|join date|date of joining|doj|joined|joined on|h
    Hire Date): a name and the day each joined, with what finds the person on the roster. The ID is a National ID column only (an
    employee number, Colleague ID on SF or Employee ID, is never a National ID); the username is kept when it is an email address;
    the first and last names find someone whose middle name the roster leaves out. null when the sheet has no name and no date column. */
+const JOIN_NAME_RE = /^(full name|name|employee name|employee full name|agent name|staff name|champion name|member care champions?|الاسم|الاسم الكامل|اسم الموظف)$/i;
+const JOIN_EMP_RE = /^(employee (id|no\.?|number|#)|emp\.? ?(id|no\.?|number|#)|staff (id|no\.?|number)|colleague id( on sf)?|hr id|personnel (no\.?|number))$/i;
 function parseJoining(rows) {
-  const isName = x => /^(full name|name|employee name|employee full name|agent name|staff name|member care champions?|الاسم|الاسم الكامل|اسم الموظف)$/i.test(x);
+  const isName = x => JOIN_NAME_RE.test(x);
   const h = headerRow(rows, r => r.some(x => isName(normSpace(x))) && r.some(x => JOIN_RE.test(normSpace(x))));
   if (h < 0) return null;
   const hdr = rows[h].map(x => normSpace(cellStr(x))), col = re => hdr.findIndex(x => re.test(x));
@@ -11381,16 +11383,54 @@ function parseJoining(rows) {
   const id = col(/^(national\s*id|nid|national id\s*\/\s*iqama|national id (no\.?|number)|iqama|iqama (no\.?|number)|id (no\.?|number)|id|رقم الهوية|رقم الهويه|الهوية|الهويه|الهوية الوطنية|رقم الإقامة|رقم الاقامه|السجل المدني)$/i);
   const em = col(/^(e-?mail|email address|work email|username|user name|new username|login)$/i);
   const fn = col(/^first name$/i), mn = col(/^(middle name|second name|father'?s? name)$/i), ln = col(/^(last name|family name|surname)$/i);
-  const ps = col(/^(position|job title|title|designation|job)$/i);
+  const ps = col(/^(position|job title|title|designation|job)$/i), ep = col(JOIN_EMP_RE);
   const out = [];
   for (const r of rows.slice(h + 1)) {
     if (!r) continue;
     const name = normSpace(r[nm]); if (!name || name.length > 120 || notAPerson(name) || /^total/i.test(name)) continue;
     const mail = em >= 0 ? normSpace(r[em]).toLowerCase() : '';
     out.push({ name, id: id >= 0 ? cleanId(r[id]) : '', email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail) ? mail : '', first: fn >= 0 ? normSpace(r[fn]) : '', middle: mn >= 0 ? normSpace(r[mn]) : '',
-      last: ln >= 0 ? normSpace(r[ln]) : '', position: ps >= 0 ? normSpace(r[ps]) : '', joined: cleanDate(r[jd]) });
+      last: ln >= 0 ? normSpace(r[ln]) : '', position: ps >= 0 ? normSpace(r[ps]) : '', emp: ep >= 0 ? cleanId(r[ep]) : '', joined: cleanDate(r[jd]) });
   }
   return out;
+}
+/* The same table in the text of an email (an Outlook message's body, or text pasted from it): a row a line with its cells
+   tab-separated (copied from Excel or Outlook), or a cell a line with blank lines between them (the way Outlook keeps a table as
+   text): the header cells one under the other, then each row's cells. A row ends with its date when the date is the last column,
+   so an empty cell in a row (an ID left blank) does not shift the rows after it: the row's other cells go to the columns by what
+   they hold (digits to the ID, words to the name). The greeting above the table and the signature under it are not rows. */
+function parseJoiningText(text) {
+  const raw = String(text == null ? '' : text).replace(/[\u200b-\u200d\ufeff]/g, '').split(/\r\n|\n|\r/);
+  if (raw.filter(l => l.includes('\t')).length >= 2) { const j = parseJoining(raw.map(l => l.split('\t'))); if (j && j.length) return j; }
+  const L = raw.map(normSpace).filter(Boolean);
+  const isDate = x => /[\/\-.\s]/.test(x) && x.length <= 30 && !!cleanDate(x), isNum = x => /^\d[\d\s]*$/.test(x);
+  const other = /^(id|no\.?|#|s\.? ?no\.?|sr\.?|position|job title|title|designation|department|dept|team|brand|e-?mail|email address|username|user name|first name|middle name|last name|national id|nid|iqama|national id\s*\/\s*iqama)$/i;
+  const isHead = x => JOIN_RE.test(x) || JOIN_NAME_RE.test(x) || JOIN_EMP_RE.test(x) || other.test(x);
+  for (let i = 0; i < L.length; i++) {
+    if (!isHead(L[i])) continue;
+    let e = i; while (e < L.length && isHead(L[e])) e++;
+    const H = L.slice(i, e), n = H.length, jd = H.findIndex(x => JOIN_RE.test(x)), nm = H.findIndex(x => JOIN_NAME_RE.test(x));
+    if (jd < 0 || nm < 0) { i = e - 1; continue; }
+    const rows = [H], numCols = H.map((h, c) => c).filter(c => c !== jd && c !== nm && (JOIN_EMP_RE.test(H[c]) || /^(id|no\.?|#|s\.? ?no\.?|sr\.?|national id|nid|iqama|national id\s*\/\s*iqama)$/i.test(H[c])));
+    if (jd === n - 1) {   // the date closes each row
+      let cur = [];
+      for (let k = e; k < L.length; k++) {
+        if (!isDate(L[k])) { cur.push(L[k]); continue; }
+        const cells = cur.slice(-(n - 1)), row = Array(n).fill(''); row[jd] = L[k]; cur = [];
+        if (cells.length === n - 1) cells.forEach((v, c) => { row[c] = v; });
+        else {   // a cell was empty: digits to the ID columns, words to the name, then to the other columns in order
+          const nums = cells.filter(isNum), words = cells.filter(v => !isNum(v)), rest = H.map((h, c) => c).filter(c => c !== jd && c !== nm && !numCols.includes(c));
+          numCols.forEach(c => { row[c] = nums.shift() || ''; }); row[nm] = words.shift() || ''; rest.forEach(c => { row[c] = words.shift() || nums.shift() || ''; });
+        }
+        if (row[nm]) rows.push(row);
+      }
+    } else {   // a date before the last column: a row is n cells, read while each row has its date
+      for (let k = e; k + n <= L.length; k += n) { const row = L.slice(k, k + n); if (!isDate(row[jd])) break; rows.push(row); }
+    }
+    const out = parseJoining(rows); if (out && out.length) return out;
+    i = e - 1;
+  }
+  return [];
 }
 
 function parseRoster(rows) {
@@ -12066,7 +12106,7 @@ function buildModel(dets, settings, overrides = {}) {
 
 return { DEP_ORDER, DEP_NAMES, MON, WD, normSpace, normName, cleanId, notAPerson, cleanDate, daysIn, ymdSerial, weekday, colName, ref, round6,
   readZip, writeZip, crc32, readXlsx, readXlsb, parseCSV, parseHeaderDate, adhVal, ahtSeconds, normAtt, attCat, normDep, normTeam, normStatus, parseAttTemplate, ATT_TPL_MARK,
-  analyzeFile, readTables, analyzeTables, parseJoining, JOIN_RE, parseDayBlocks, guessMonth, parseGenesysAdhMulti, parsePerf, perfMonth, PERF_KEYS, computeDayReview, judgeDay, reviewMonth, buildModel, personKey, nameScore, computeDaily, parseLocalDT, WORK_CODES, ACTUAL_STATUSES };
+  analyzeFile, readTables, analyzeTables, parseJoining, parseJoiningText, JOIN_RE, parseDayBlocks, guessMonth, parseGenesysAdhMulti, parsePerf, perfMonth, PERF_KEYS, computeDayReview, judgeDay, reviewMonth, buildModel, personKey, nameScore, computeDaily, parseLocalDT, WORK_CODES, ACTUAL_STATUSES };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 
@@ -24751,7 +24791,7 @@ let fseq = 0;
 async function addFiles(list, opts = {}) {
   const rest = [], later = [];
   for (const f of list) {
-    if (/\.msg$/i.test(f.name)) { importDistributionMsg(f); continue; }
+    if (/\.msg$/i.test(f.name)) { if (await msgJoiningRows(f)) recogFiles([f], 'import'); else importDistributionMsg(f); continue; }
     if (await isInterFile(f)) { importInteractions(f); continue; }
     if (!opts.force && (/^image\//.test(f.type || '') || /\.(png|jpe?g|gif|webp|json|xls)$/i.test(f.name))) { later.push(f); continue; }   // an image, a backup, an old .xls: what is it?
     rest.push(f);
@@ -25455,6 +25495,11 @@ function rosterCsv() {
 }
 async function importRosterFile(file, o = {}) {
   toast(`Reading ${file.name}…`);
+  if (/\.msg$/i.test(file.name)) {   // HR's email with the hire dates in a table
+    let rows = []; try { rows = Core.parseJoiningText(msgBodyText(new Uint8Array(await file.arrayBuffer()))); } catch (e) { toast(`${file.name}: ${(e && e.message) || 'could not read the email'}.`); return; }
+    if (rows.length) { prepareJoining(rows, file.name); return; }
+    toast(`${file.name}: no hire dates in this email. It needs a table with a name and a hire date (Employee Name, Hire Date).`, { label: 'What is it?', fn: () => recogFiles([file], 'roster') }); return;
+  }
   let dets, buf;
   try { buf = await file.arrayBuffer(); dets = await parse(file.name, buf); } catch (e) { toast(`Could not read ${file.name}.`, { label: 'What is it?', fn: () => recogFiles([file], 'roster') }); return; }
   const r = dets.find(d => d.kind === 'roster'), j = dets.find(d => d.kind === 'joining' && d.data && d.data.length);
@@ -25530,8 +25575,9 @@ function planJoining(rows) {
   const close = (n, p) => Math.max(0, ...names(p).map(x => Math.max(Core.nameScore(n, x), distScore(n, x))));
   const plan = { set: [], change: [], same: [], noDate: [], other: [], twice: [], notOn: [], rows: rows.length }, seen = new Set();
   for (const r0 of rows) {
-    const r = { name: normSpace(r0.name), id: Core.cleanId(r0.id), email: normSpace(r0.email).toLowerCase(), first: normSpace(r0.first), last: normSpace(r0.last), position: normSpace(r0.position), joined: r0.joined || '' };
+    const r = { name: normSpace(r0.name), id: Core.cleanId(r0.id), emp: Core.cleanId(r0.emp), email: normSpace(r0.email).toLowerCase(), first: normSpace(r0.first), last: normSpace(r0.last), position: normSpace(r0.position), joined: r0.joined || '' };
     if (!r.name) continue;
+    if (!r.first && !r.last) { const t = r.name.split(' '); if (t.length > 2) { r.first = t[0]; r.last = t[t.length - 1]; } }   // a full name: its first and last name too
     const short = r.first && r.last ? `${r.first} ${r.last}` : '', otherId = p => !!(r.id && idOf(p) && idOf(p) !== r.id);
     let p = (r.id && byId.get(r.id)) || null, how = p ? 'id' : '';
     if (!p && r.email && byMail.has(r.email)) { p = byMail.get(r.email); how = 'email'; }
@@ -25563,21 +25609,32 @@ function prepareJoining(rows, src) {
   const by = x => (x.how !== 'id' ? ` · ${HOW[x.how]}${x.how === 'similar' || normName(x.r.name) !== normName(x.p.name) ? `: “${esc(x.r.name)}” in the file` : ''}` : '');
   const sec = (title, list, f, note) => (list.length ? `<section class="sec"><h3>${title} · ${list.length}</h3>${note ? `<p class="hint" style="margin:0 0 6px">${note}</p>` : ''}<ul class="ilist">${lim(list, f)}</ul></section>` : '');
   const li = (nm, sg) => `<li><span class="nm" dir="auto">${esc(nm)}</span><span class="sg">${sg}</span></li>`;
+  P.pick = [...P.set, ...P.change];   // what Save saves; a person found by name or email can be unticked (a National ID cannot be wrong)
+  const pickLi = (x, sg) => (x.how === 'id' ? li(x.p.name, sg)
+    : `<li><label class="jpick" style="display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;cursor:pointer"><input type="checkbox" data-jx="${P.pick.indexOf(x)}" checked aria-label="Save the joining date of ${esc(x.p.name)}"><span class="nm" dir="auto">${esc(x.p.name)}</span><span class="sg">${sg}</span></label></li>`);
+  const byName = P.pick.filter(x => x.how !== 'id').length;
   $('confirmBody').innerHTML = `<p style="margin:0">From <b>${esc(src)}</b>: ${plural(P.rows, 'person', 'people')} with ${P.rows === 1 ? 'a hire date' : 'hire dates'}. Only the joining date changes.</p>
     <div class="minis"><div><b>${P.set.length}</b><span>new dates</span></div><div><b>${P.change.length}</b><span>changed</span></div><div><b>${P.same.length}</b><span>already right</span></div><div><b>${P.notOn.length}</b><span>not on the roster</span></div></div>
-    ${sec('Joining date added', P.set, x => li(x.p.name, `${esc(fd(x.to))}${by(x)}`))}
-    ${sec('Joining date changed', P.change, x => li(x.p.name, `${esc(fd(x.was))} → <b>${esc(fd(x.to))}</b>${by(x)}`))}
-    ${sec('Not on the roster', P.notOn, r => li(r.name, esc([r.position, r.id ? 'ID ' + r.id : ''].filter(Boolean).join(' · ') || '–')), 'Not added: the roster stays as it is. Add a person on People first if they should be on it.')}
+    ${byName ? `<p class="hint" style="margin:10px 0 0">${byName === P.pick.length ? 'Everyone here was found by name' : `${plural(byName, 'person was', 'people were')} found by name or email`}${P.rows && !rows.some(r => Core.cleanId(r.id)) ? ' (the file has no National IDs)' : ''}: untick anyone who is not the same person, and their date is not saved.</p>` : ''}
+    ${sec('Joining date added', P.set, x => pickLi(x, `${esc(fd(x.to))}${by(x)}`))}
+    ${sec('Joining date changed', P.change, x => pickLi(x, `${esc(fd(x.was))} → <b>${esc(fd(x.to))}</b>${by(x)}`))}
+    ${sec('Not on the roster', P.notOn, r => li(r.name, esc([r.position, r.id ? 'ID ' + r.id : r.emp ? 'Employee ID ' + r.emp : ''].filter(Boolean).join(' · ') || '–')), 'Not added: the roster stays as it is. Add a person on People first if they should be on it.')}
     ${sec('Same name, another National ID', P.other, x => li(x.r.name, `the file says ID ${esc(x.r.id)}; ${esc(x.p.name)} on the roster has ${esc(Core.cleanId(x.p.nid))}`), 'Not changed: these look like two different people.')}
     ${sec('In the file twice', P.twice, x => li(x.r.name, `${esc(x.p.name)}: the first row is used`))}
     ${sec('No date in the file', P.noDate, x => li(x.p.name, 'nothing changes'))}
     ${P.still.length ? `<section class="sec"><h3>Still without a joining date · ${P.still.length}</h3><p class="hint" style="margin:0 0 6px">Active people on the roster who are not in this file${P.brands.length === 1 ? `, ${esc(P.brands[0])} first` : ''}. Months in the job is not checked for them.</p><ul class="ilist">${lim(P.still, p => li(p.name, esc([p.brand, p.team].filter(Boolean).join(' · ') || '–')), 8)}</ul></section>` : ''}
     <p class="hint">Names, National IDs, brands and teams stay as they are, and nobody is added or taken off. The incentive's months in the job count from these dates. You can undo it right after.</p>`;
-  $('confirmOk').disabled = !n; $('confirmOk').textContent = n ? `Save ${plural(n, 'joining date')}` : 'Nothing to change';
+  joinBtn(P);
   openDrawer('dConfirm');
 }
+/** Save counts the people still ticked */
+function joinBtn(P) { const n = P.pick.filter(x => !x.skip).length; $('confirmOk').disabled = !n; $('confirmOk').textContent = n ? `Save ${plural(n, 'joining date')}` : 'Nothing to change'; }
+$('confirmBody').addEventListener('change', e => {
+  const c = e.target.closest('[data-jx]'), P = mergePlan && mergePlan.join; if (!c || !P) return;
+  const x = P.pick[+c.dataset.jx]; if (!x) return; x.skip = !c.checked; joinBtn(P);
+});
 function applyJoining(M) {
-  const L = [...M.join.set, ...M.join.change], undo = [];
+  const L = M.join.pick.filter(x => !x.skip), undo = [];
   for (const x of L) { const prev = updatePerson(x.p._id, { joined: x.to }, { quiet: true }); if (prev) undo.push([x.p._id, normSpace(prev.joined)]); }
   mergePlan = null; closeDrawer(); $('h-confirm').textContent = 'Import roster'; refresh();
   if (undo.length) markFresh('roster', `joining dates for ${plural(undo.length, 'person', 'people')} from ${M.src}`);
@@ -30736,6 +30793,10 @@ function showDistribution(pairs, src) {
     <p class="hint">Only the Supervisor column changes. People who are not in the distribution keep their supervisor.</p>`;
   $('confirmOk').disabled = !changes.length; $('confirmOk').textContent = changes.length ? `Apply ${plural(changes.length, 'change')}` : 'Nothing to change';
   openDrawer('dConfirm');
+}
+/** the hire dates in an Outlook message (HR's email with the table in its body); null when it has none */
+async function msgJoiningRows(file) {
+  try { const rows = Core.parseJoiningText(msgBodyText(new Uint8Array(await file.arrayBuffer()))); return rows.length ? rows : null; } catch (e) { return null; }
 }
 async function importDistributionMsg(file) {
   let text; try { text = msgBodyText(new Uint8Array(await file.arrayBuffer())); } catch (e) { toast(`${file.name}: ${(e && e.message) || 'could not read the email'}.`); return; }
@@ -40827,7 +40888,16 @@ async function recogDaily(f) {
 }
 async function recogOne(f) {
   const n = f.name;
-  if (/\.msg$/i.test(n)) return Recog.verdictOf(n, 'distributionMsg', { reasons: ['An Outlook message (.msg): the tool reads the Teams Distribution email'] });
+  if (/\.msg$/i.test(n)) {
+    const J = await msgJoiningRows(f);
+    if (J) {   // HR's email with the hire dates in its body
+      const v = Recog.verdictOf(n, 'joining', { level: 'sure', confidence: 0.93, reasons: [`An Outlook message with a table of names and hire dates: ${plural(J.length, 'person', 'people')}${J.some(r => r.id) ? '' : ', no National IDs (they are found by name)'}`] });
+      const ids = J.map(r => r.id).filter(Boolean);
+      v.people = { n: J.length, rows: J.length, withId: ids.length, nid10: ids.filter(x => x.length === 10).length, badIds: { na: 0, naErr: 0, short: 0, nbsp: 0, none: J.length - ids.length }, dupIds: 0, dupNames: 0, sameIdTwoNames: 0, sheet: '', names: J.map(r => r.name), ids };
+      return v;
+    }
+    return Recog.verdictOf(n, 'distributionMsg', { reasons: ['An Outlook message (.msg): the tool reads the Teams Distribution email'] });
+  }
   if (/^image\//.test(f.type || '') || /\.(png|jpe?g|gif|webp)$/i.test(n)) return Recog.verdictOf(n, 'logo', { level: 'likely', confidence: 0.75, reasons: ['An image file'] });
   if (/\.json$/i.test(n)) return Recog.verdictOf(n, 'rbHistory', { level: 'likely', confidence: 0.7, reasons: ['A JSON file, as the Report builder saves its history'] });
   if (/\.html?$/i.test(n)) { const t = await f.text(); return dhSeedOf(t) != null ? Recog.verdictOf(n, 'rbHistory', { level: 'sure', confidence: 0.95, reasons: ['A Report Builder page: the brands\' history built into it'] }) : Recog.verdictOf(n, 'unknown', { level: 'unsure', confidence: 0, reasons: ['A web page with no brands\' history in it'] }); }

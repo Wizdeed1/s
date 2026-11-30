@@ -552,6 +552,10 @@ function showDistribution(pairs, src) {
   $('confirmOk').disabled = !changes.length; $('confirmOk').textContent = changes.length ? `Apply ${plural(changes.length, 'change')}` : 'Nothing to change';
   openDrawer('dConfirm');
 }
+/** the hire dates in an Outlook message (HR's email with the table in its body); null when it has none */
+async function msgJoiningRows(file) {
+  try { const rows = Core.parseJoiningText(msgBodyText(new Uint8Array(await file.arrayBuffer()))); return rows.length ? rows : null; } catch (e) { return null; }
+}
 async function importDistributionMsg(file) {
   let text; try { text = msgBodyText(new Uint8Array(await file.arrayBuffer())); } catch (e) { toast(`${file.name}: ${(e && e.message) || 'could not read the email'}.`); return; }
   const pairs = distributionPairs(text);

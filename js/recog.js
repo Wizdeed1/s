@@ -77,7 +77,16 @@ async function recogDaily(f) {
 }
 async function recogOne(f) {
   const n = f.name;
-  if (/\.msg$/i.test(n)) return Recog.verdictOf(n, 'distributionMsg', { reasons: ['An Outlook message (.msg): the tool reads the Teams Distribution email'] });
+  if (/\.msg$/i.test(n)) {
+    const J = await msgJoiningRows(f);
+    if (J) {   // HR's email with the hire dates in its body
+      const v = Recog.verdictOf(n, 'joining', { level: 'sure', confidence: 0.93, reasons: [`An Outlook message with a table of names and hire dates: ${plural(J.length, 'person', 'people')}${J.some(r => r.id) ? '' : ', no National IDs (they are found by name)'}`] });
+      const ids = J.map(r => r.id).filter(Boolean);
+      v.people = { n: J.length, rows: J.length, withId: ids.length, nid10: ids.filter(x => x.length === 10).length, badIds: { na: 0, naErr: 0, short: 0, nbsp: 0, none: J.length - ids.length }, dupIds: 0, dupNames: 0, sameIdTwoNames: 0, sheet: '', names: J.map(r => r.name), ids };
+      return v;
+    }
+    return Recog.verdictOf(n, 'distributionMsg', { reasons: ['An Outlook message (.msg): the tool reads the Teams Distribution email'] });
+  }
   if (/^image\//.test(f.type || '') || /\.(png|jpe?g|gif|webp)$/i.test(n)) return Recog.verdictOf(n, 'logo', { level: 'likely', confidence: 0.75, reasons: ['An image file'] });
   if (/\.json$/i.test(n)) return Recog.verdictOf(n, 'rbHistory', { level: 'likely', confidence: 0.7, reasons: ['A JSON file, as the Report builder saves its history'] });
   if (/\.html?$/i.test(n)) { const t = await f.text(); return dhSeedOf(t) != null ? Recog.verdictOf(n, 'rbHistory', { level: 'sure', confidence: 0.95, reasons: ['A Report Builder page: the brands\' history built into it'] }) : Recog.verdictOf(n, 'unknown', { level: 'unsure', confidence: 0, reasons: ['A web page with no brands\' history in it'] }); }

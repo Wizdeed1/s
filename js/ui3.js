@@ -1024,7 +1024,7 @@ function renderExport() {
   $('build').disabled = !ready || state.building;
   $('buildNote').textContent = ready ? 'The file is saved to your computer after you confirm.' : buildBlocker() + '.';
   $('sheets').innerHTML = sheetsHtml(!!state.ctx);
-  renderIncExport(); renderSlExport(); renderRepCard();
+  renderIncExport(); renderSlExport(); renderRepCard(); renderExpDone();
   $('sheets').closest('.card').hidden = !!freshBuild();
   const sc = $('success');
   sc.classList.remove('success', 'building', 'failed', 'sweep');
@@ -1040,6 +1040,31 @@ function renderExport() {
     sc.innerHTML = `<div class="bsrow"><div class="bstate">${stale ? '<h2><svg class="sti" aria-hidden="true"><use href="#i-alert"/></svg>Changed since build</h2>' : '<h2><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Workbook saved</h2>'}<p class="hint">${stale ? `${esc(b.filename)} was saved at ${esc(b.at)}, before your latest changes. Build again to include them.` : `${b.down === false ? `${esc(b.filename)} was not downloaded.` : `Saved ${esc(b.filename)} at ${esc(b.at)}.`}${b.locked === 'ok' ? ' Kept in <b>Saved workbooks</b> below.' : ''}${b.kept === 'ok' ? ` A plain copy is in <b>${esc(reportsWhere())}</b>.` : ''} Nothing was sent or uploaded.`}</p></div><div class="bsact"><button class="btn ${stale ? 'primary' : ''}" id="buildAgain">Build again</button><small>Makes a new file with the page as it is now.</small></div></div>
       ${stale ? '' : `<div class="sheets" style="margin-top:12px">${b.sheets}</div><p class="hint" style="margin-top:10px">Next: open it in Excel and paste the attendance into the Attendance sheet. The steps are below.${(() => { const n = state.settings.hideNoSched !== false ? (state.model || []).filter(m => m.noSched).length : 0; return n ? ` ${plural(n, 'person', 'people')} with no schedule this month ${n === 1 ? 'has' : 'have'} no row in it (Review › Checks names them; Settings › Leave out people with no schedule).` : ''; })()}</p>`}`;
   } else sc.hidden = true;
+}
+
+/** the month's four builds, each said done or not from what Cadence keeps (Saved workbooks, the history), and the first one not
+    done is the primary button: nothing is forgotten (the workbook, the incentive file, the month in the history, Smart-Link) */
+function renderExpDone() {
+  const k = monthKey(), kept = kind => (REP.loaded ? REP.list.filter(x => x && x.k === k && x.kind === kind).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0] || null : null);
+  const H = state.history[k], I = incKept(k), when = m => `${fmtWhen(m.at)}${m.by ? ` by ${m.by}` : ''}`;
+  const L = [
+    { id: 'build', m: kept('monthly') || (state.built && state.built.ver === state.ver ? { at: '' } : null), chip: true },
+    { id: 'buildInc', m: I.kept || (state.incBuilt && state.incBuilt.ver === state.ver ? { at: '' } : null), chip: true, old: I.old },
+    { id: 'histAdd', m: H && (H.tool || H.page) ? { at: H.at || '' } : null },   // its button says Add or Update
+    { id: 'buildSl', m: kept('smartlink'), chip: true },
+  ];
+  let first = '';
+  for (const x of L) {
+    const b = $(x.id); if (!b) continue;
+    if (!x.m && !b.disabled && !first) first = x.id;
+    if (!x.chip) continue;
+    const h = b.closest('.card') && b.closest('.card').querySelector('h2'); if (!h) continue;
+    let c = h.querySelector('.expdone'); if (!c) { c = document.createElement('span'); c.className = 'pill expdone'; h.append(' ', c); }
+    c.className = `pill expdone${x.old ? ' warn' : x.m ? ' good' : ''}`;
+    c.textContent = x.old ? `Built ${when(x.m)}, before the last correction (${fmtWhen(I.last)})` : x.m ? (x.m.at ? `Built ${when(x.m)}` : 'Built') : `Not built for ${ymLabel(k)} yet`;
+  }
+  if (first) for (const x of L) { const b = $(x.id); if (b) b.classList.toggle('primary', x.id === first); }   // the next build to do
+  else { $('build').classList.add('primary'); $('buildInc').classList.add('primary'); $('histAdd').classList.remove('primary'); $('buildSl').classList.remove('primary'); }   // all done: as it was
 }
 
 // ---------------------------------------------------------------- build + save
@@ -1109,14 +1134,15 @@ async function importRosterFile(file, o = {}) {
   if (/\.msg$/i.test(file.name)) {   // HR's email with the hire dates in a table
     let rows = []; try { rows = Core.parseJoiningText(msgBodyText(new Uint8Array(await file.arrayBuffer()))); } catch (e) { toast(`${file.name}: ${(e && e.message) || 'could not read the email'}.`); return; }
     if (rows.length) { prepareJoining(rows, file.name); return; }
-    toast(`${file.name}: no hire dates in this email. It needs a table with a name and a hire date (Employee Name, Hire Date).`, { label: 'What is it?', fn: () => recogFiles([file], 'roster') }); return;
+    if (!o.recog) { recogFiles([file], 'roster'); return; }   // not this box's kind: Recognise files says what it is and where it goes
+    toast(`${file.name}: no hire dates in this email. It needs a table with a name and a hire date (Employee Name, Hire Date).`); return;
   }
   let dets, buf;
-  try { buf = await file.arrayBuffer(); dets = await parse(file.name, buf); } catch (e) { toast(`Could not read ${file.name}.`, { label: 'What is it?', fn: () => recogFiles([file], 'roster') }); return; }
+  try { buf = await file.arrayBuffer(); dets = await parse(file.name, buf); } catch (e) { if (!o.recog) recogFiles([file], 'roster'); else toast(`Could not read ${file.name}.`); return; }
   const r = dets.find(d => d.kind === 'roster'), j = dets.find(d => d.kind === 'joining' && d.data && d.data.length);
   if (j) { prepareJoining(j.data, file.name); return; }   // HR's hire dates: only the joining dates change
   if (r && r.data.length && o.join) { prepareJoining(r.data, file.name); return; }   // chosen as joining dates in Recognise files
-  if (!r || !r.data.length) { toast(`No roster found in ${file.name}. It needs a header row with Name and National ID, or a name with a hire date (Hire Date, Joining date) for the joining dates.`, { label: 'What is it?', fn: () => recogFiles([file], 'roster') }); return; }
+  if (!r || !r.data.length) { if (!o.recog) { recogFiles([file], 'roster'); return; } toast(`No roster found in ${file.name}. It needs a header row with Name and National ID, or a name with a hire date (Hire Date, Joining date) for the joining dates.`); return; }
   if (!o.recog) {   // the old final result or the incentive data has Name and ID too: importing it would add its people as staff
     let v = null; try { const x = await parse(file.name, buf, true, 'recog', recogOpts()); v = x && x.rec; } catch (e) { v = null; }
     if (v && v.level !== 'unsure' && !['roster', 'ids', 'joining', 'distribution'].includes(v.kind)) { toast(`${file.name} looks like ${v.label}, not a roster: importing it would add ${plural(r.data.length, 'person', 'people')} as Virgin · CC.`); recogOpen([{ file, v }], 'roster'); return; }
@@ -1692,7 +1718,8 @@ async function addHistoryFiles(list) {
   const histK = [...new Set(notes.filter(n => n.hist).map(n => n.hist))].sort();
   const parts = [histK.length && `Added ${histK.map(ymLabel).join(', ')} from the incentive files`, r && ghistText(r), other.length && `${plural(other.length, 'file')} not used here (${other.slice(0, 3).join(', ')}${other.length > 3 ? '…' : ''}): drop this month's files on Import`].filter(Boolean);
   const otherF = items.filter(it => other.includes(it.name)).map(it => it.file);
-  toast(parts.join('. ') + '.', r && r.notes.length ? { label: 'Details', fn: () => toast(r.notes.join(' · ')) } : otherF.length ? { label: 'What is it?', fn: () => recogFiles(otherF, 'history') } : null);
+  if (parts.length) toast(parts.join('. ') + '.', r && r.notes.length ? { label: 'Details', fn: () => toast(r.notes.join(' · ')) } : null);
+  if (otherF.length) recogFiles(otherF, 'history');   // not history files: Recognise files says what they are and where they go
 }
 function dropHistory(k) {
   const old = state.history[k]; delete state.history[k]; state.histVer++;
@@ -4347,6 +4374,20 @@ $('personBody').addEventListener('click', e => {
   const o = e.target.closest('[data-openform]'); if (o) { openSavedForm(formLookup(o.dataset.openform)); return; }
   const p = e.target.closest('[data-pdfform]'); if (p) { const f = formLookup(p.dataset.pdfform); if (f) downloadForm(f); }
 });
+/** the one-to-one form remembers what was just typed: an action's owner starts as the owner of the action above it, and the next
+    review date as the last action's due date (while nobody changed it by hand). Only the boxes' first values: nothing is saved until Save */
+$('formBody').addEventListener('change', e => {
+  const t = e.target; if (!t.matches || !t.matches('[data-fa]')) return;
+  const B = $('formBody'), i = +t.dataset.fa;
+  if (t.dataset.k === 'action' && normSpace(t.value)) {
+    const own = B.querySelector(`[data-fa="${i}"][data-k="owner"]`);
+    if (own && !normSpace(own.value)) { const up = [...B.querySelectorAll('[data-k="owner"]')].filter(x => +x.dataset.fa < i && normSpace(x.value)).pop(); if (up) own.value = normSpace(up.value); }
+  }
+  if (t.dataset.k === 'due') {
+    const rv = B.querySelector('[data-ff="reviewDate"]'), last = [...B.querySelectorAll('[data-k="due"]')].map(x => x.value).filter(Boolean).pop() || '';
+    if (rv && last && (!rv.value || rv.dataset.auto === rv.value)) { rv.value = last; rv.dataset.auto = last; }
+  }
+});
 $('formBody').addEventListener('click', e => {
   if (e.target.closest('[data-fadd]')) { readFormInputs(); state.form.results.push({ on: true, metric: '', target: '', result: '', status: '' }); renderForm(); const ins = $('formBody').querySelectorAll('[data-k="metric"]'); if (ins.length) ins[ins.length - 1].focus(); return; }
   if (e.target.closest('[data-freset]')) {
@@ -4508,7 +4549,7 @@ renderBrand();
 render();
 initStorage();
 if (window.__mcBoot) window.__mcBoot.ran = true;   // the start guard: the page's script ran to its end
-window.__mc = { state, renderWs, setWs, setStep, setTab, renderDash, startViewAs, endViewAs, viewing, queueWrite, showGo, impLog: () => IMP_LOG.slice(), askBuild, openPerson, spvScore, monthFromDays, interAgg, formHash, liveRows, refresh, renderHistory, histAll, renderKpiTab, kpiEmailHtml, usesWorker: () => !!worker, pwCheck: Auth.check, curMail, incMailModel, mailModel, formPdf, openForm, snapNow, emlFile, openNotes, openRules, rulesFor, calSteps, objList, mtdProj, todayItems, fuBuild, fuStats, rowsByPid, teamReady, incListNow, incRows, srHidden, formFlow, replyNew, storeDay, rbAgentsDayOf: M => { RB.agentsModel = null; if (window.WFM) window.WFM._state.model = M; rbAgentsDay(); }, dmUnsent, qRow, eligFrom, rb: () => RB, wc: () => ({ WC, model: wcModel, deckBytes: wcDeckBytes, addFiles: wcAddFiles, paste: wcPasteRows }), upd: () => ({ ctx: updCtx, read: updRead, files: updFiles, apply: updApply, now: updNow }), pr: () => ({ PR, read: prRead, files: prFiles }), dedData: () => dedMailData(), applySettings };   // for testing
+window.__mc = { state, rep: () => REP, todayGo: g => todayGo(g), renderWs, setWs, setStep, setTab, renderDash, startViewAs, endViewAs, viewing, queueWrite, showGo, impLog: () => IMP_LOG.slice(), askBuild, openPerson, spvScore, monthFromDays, interAgg, formHash, liveRows, refresh, renderHistory, histAll, renderKpiTab, kpiEmailHtml, usesWorker: () => !!worker, pwCheck: Auth.check, curMail, incMailModel, mailModel, formPdf, openForm, snapNow, emlFile, openNotes, openRules, rulesFor, calSteps, objList, mtdProj, todayItems, fuBuild, fuStats, rowsByPid, teamReady, incListNow, incRows, srHidden, formFlow, replyNew, storeDay, rbAgentsDayOf: M => { RB.agentsModel = null; if (window.WFM) window.WFM._state.model = M; rbAgentsDay(); }, dmUnsent, qRow, eligFrom, rb: () => RB, wc: () => ({ WC, model: wcModel, deckBytes: wcDeckBytes, addFiles: wcAddFiles, paste: wcPasteRows }), upd: () => ({ ctx: updCtx, read: updRead, files: updFiles, apply: updApply, now: updNow }), pr: () => ({ PR, read: prRead, files: prFiles }), dedData: () => dedMailData(), applySettings };   // for testing
 Object.assign(window.__mc, { cmpFiles, rcRun, rcPasted });   // reconcile: for testing
 Object.assign(window.__mc, { howHtml });   // How this was counted: for testing
 Object.assign(window.__mc, { watchDaily });   // the daily watch on a store (what connecting one does): for testing

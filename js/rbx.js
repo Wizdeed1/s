@@ -168,7 +168,7 @@ async function rbAddFiles(list) {
           else { RB.bag.ticketFiles[f.name] = parsed; RB.bag.tickets = rbCombine(RB.bag.ticketFiles); }
           const mcl = c.type === 'tickets' ? parsed.filter(r => /^\s*mc\s*leaders?\s*$/i.test(String(r[E.TCOL.group] || ''))).length : 0;
           notes.push({ name: f.name, label: (c.type === 'history' ? 'Call history' : 'Tickets') + ' · ' + parsed.length + ' rows' + (c.type === 'tickets' ? ' · MC Leaders ' + E.fmtInt(mcl) + ' · FRiENDi Pay ' + E.fmtInt(E.fpayRowsFromTickets(parsed).length) : '') + (ds.length ? ' · ' + rbShortDays(ds) : '') });
-        } else notes.push({ name: f.name, label: 'not recognised', bad: true });
+        } else notes.push({ name: f.name, label: 'not recognised', bad: true, other: f });
         continue;
       }
       const text = await f.text(), payload = E.parseCsv(text), c = E.classify(f.name, 'csv', payload);
@@ -196,8 +196,8 @@ async function rbAddFiles(list) {
           notes.push({ name: f.name, label: rbLabelFor(c), undated: u.id });
         }
       } else if (wt && wslot) notes.push({ name: f.name, label: window.WFM.add(wt, wslot) + ' · ' + E.fmtInt(wt.rows) + ' rows', wfm: true });
-      else if (wt && wt.rows && window.WFM) { notes.push({ name: f.name, label: 'not recognised. If it is a WFM export, assign it in the WFM Daily Review tab', bad: true }); window.WFM.add(wt, null); }
-      else notes.push({ name: f.name, label: 'not recognised', bad: true });
+      else if (wt && wt.rows && window.WFM) { notes.push({ name: f.name, label: 'not recognised. If it is a WFM export, assign it in the WFM Daily Review tab', bad: true, maybe: f }); window.WFM.add(wt, null); }
+      else notes.push({ name: f.name, label: 'not recognised', bad: true, other: f });
     } catch (err) { notes.push({ name: f.name, label: (err && err.message) || String(err), bad: true }); }
   }
   const days = Array.from(batchDays);
@@ -209,6 +209,14 @@ async function rbAddFiles(list) {
   const bad = notes.filter(n => n.bad).length;
   const dm = RB.data && rbHasBrandData() && canDailyMail() ? { label: 'Open the day\'s emails', fn: () => { state.wfmTab = 'dmail'; setWs('wfm'); renderWs(); } } : null;   // Emails › Daily brand emails
   toast(`${plural(notes.length - bad, 'file')} read${bad ? `, ${bad} not recognised` : ''}.${RB.data && rbHasBrandData() && canDailyTool() ? ' The four brand emails are on their way to the WFM manager.' : ''}`, dm);
+  // not a daily export: Recognise files says what it is and where it goes (a table that may be a WFM export only when Recognise knows it)
+  const other = notes.filter(n => n.other).map(n => n.other), maybe = notes.filter(n => n.maybe).map(n => n.maybe); notes.forEach(n => { delete n.other; delete n.maybe; });
+  if ((other.length || maybe.length) && typeof recogOpen === 'function') {
+    await loadRecogLearned(); const L = [];
+    for (const f of other) L.push({ file: f, v: await recogOne(f) });
+    for (const f of maybe) { const v = await recogOne(f); if (v.kind !== 'unknown') L.push({ file: f, v }); }
+    if (L.length) recogOpen(L, 'rb');
+  }
 }
 function rbTicketSheet(name, rows, notes) {
   const E = rbE(); RB.bag.fpayTicketsFile = { name, rows };

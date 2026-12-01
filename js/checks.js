@@ -149,8 +149,16 @@ function linkIssue(x, p) {
   const prev = p.sys; updatePerson(p._id, { sys: x.name });
   undoable(`${x.name} linked to ${p.name}`, uhPatch(p._id, { sys: prev || '' }, { sys: x.name }));
 }
-// ---- Link…: a side panel with a search and the likely people
-let linkKey = '';
+// ---- Link…: a side panel with a search and the likely people; after a name is linked, added or skipped, the next one
+let linkKey = '', linkSkip = new Set();
+const linkLeft = () => (state.issues || []).filter(i => i.key !== linkKey && !linkSkip.has(i.key));
+/** the next name not on the roster, in the same panel (each still the person's choice); none left: the panel closes */
+function linkNext(done, skip) {
+  if (skip) linkSkip.add(done);
+  const nx = (state.issues || []).find(i => i.key !== done && !linkSkip.has(i.key));
+  if (!nx) { closeDrawer(); linkSkip = new Set(); setTimeout(() => { const n = document.querySelector('#checksBody [data-linkp], #checksBody .chkhead') || $('t-checks'); if (n) n.focus(); }, 0); return; }
+  linkKey = nx.key; const q = $('linkQ'); if (q) q.value = ''; renderLink(''); if (q) q.focus();
+}
 function linkCands(x, q) {
   const qq = normName(q || ''), R = rosterRows();
   const scored = R.map(p => ({ p, s: Math.max(Core.nameScore(x.name, p.name), normSpace(p.sys) ? Core.nameScore(x.name, p.sys) : 0) }));
@@ -165,13 +173,18 @@ function renderLink(q) {
   const body = $('linkBody');
   if (!body.querySelector('#linkQ')) body.innerHTML = `<div class="field"><label for="linkQ">Search the roster</label><input id="linkQ" type="search" placeholder="Name, Genesys name or National ID" autocomplete="off"></div><div id="linkList"></div><div class="linkfoot"><button class="btn" data-ladd>Add “${esc(x.name)}” as a new person</button></div>`;
   $('linkList').innerHTML = list;
+  const ad = body.querySelector('[data-ladd]'); if (ad) ad.textContent = `Add “${x.name}” as a new person`;
+  const more = linkLeft().length; let sk = body.querySelector('[data-lskip]');
+  if (more && !sk) { sk = document.createElement('button'); sk.className = 'btn ghost'; sk.dataset.lskip = '1'; body.querySelector('.linkfoot').append(sk); }
+  if (sk) { sk.hidden = !more; sk.textContent = `Skip: ${plural(more, 'more name')} not on the roster`; }
 }
-function openLink(key, from) { linkKey = key; $('linkBody').innerHTML = ''; renderLink(''); openDrawer('dLink'); const q = $('linkQ'); if (q) q.focus(); }
+function openLink(key, from) { linkKey = key; linkSkip = new Set(); $('linkBody').innerHTML = ''; renderLink(''); openDrawer('dLink'); const q = $('linkQ'); if (q) q.focus(); }
 $('linkBody').addEventListener('input', e => { if (e.target.id === 'linkQ') renderLink(e.target.value); });
 $('linkBody').addEventListener('click', e => {
   const x = state.issues.find(i => i.key === linkKey); if (!x) return;
-  const c = e.target.closest('[data-lto]'); if (c) { const p = state.roster.find(q => q._id === c.dataset.lto); if (p) { closeDrawer(); linkIssue(x, p); setTimeout(() => { const n = document.querySelector('#checksBody [data-linkp], #checksBody .chkhead') || $('t-checks'); if (n) n.focus(); }, 0); } return; }   // the row is gone: the next check gets the focus
-  if (e.target.closest('[data-ladd]')) { closeDrawer(); const id = addPerson({ name: x.name }); undoable(`Added ${x.name}. Set the brand, team and ID in People.`, uhAdded(id)); }
+  const c = e.target.closest('[data-lto]'); if (c) { const p = state.roster.find(q => q._id === c.dataset.lto); if (p) { linkIssue(x, p); linkNext(x.key); } return; }   // the next name, or the panel closes and the next check gets the focus
+  if (e.target.closest('[data-ladd]')) { const id = addPerson({ name: x.name }); undoable(`Added ${x.name}. Set the brand, team and ID in People.`, uhAdded(id)); linkNext(x.key); return; }
+  if (e.target.closest('[data-lskip]')) linkNext(x.key, true);
 });
 
 // ---------------------------------------------------------------- the step bar: the steps-done ring, and the step change moment

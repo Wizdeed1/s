@@ -124,7 +124,7 @@ async function updFiles(list) {
   if (!canUpd()) return;
   const F = [...list]; if (!F.length) return;
   state.updBusy = true; state.updNote = ''; renderUpd();
-  const ctx = updCtx(), res = { groups: [], bad: [], table: false }, names = [], notes = [];
+  const ctx = updCtx(), res = { groups: [], bad: [], table: false }, names = [], notes = [], other = [];
   for (const f of F) {
     try {
       const buf = await f.arrayBuffer(), u8 = new Uint8Array(buf); let r = null;
@@ -135,8 +135,8 @@ async function updFiles(list) {
         for (const sh of sheets || []) { const x = UpdParse.parse({ rows: sh.rows || [] }, ctx); if (x.groups.length || x.bad.length) { r = x; break; } }
       } else if (/\.txt$/i.test(f.name)) r = UpdParse.parse({ text: new TextDecoder().decode(u8) }, ctx);
       else if (/\.(png|jpe?g|gif|bmp|webp)$/i.test(f.name)) { notes.push(`${f.name} is a picture, and the tool cannot read pictures. In the email, select the table, copy it (Ctrl+C) and paste it in the box, or save the email (.msg) and drop it here.`); continue; }
-      else { notes.push(`${f.name}: drop the email (.msg or .eml), a sheet (.xlsx, .csv) or paste the table.`); continue; }
-      if (!r || (!r.groups.length && !r.bad.length)) { notes.push(`${f.name}: no table of corrections in it (a Name column and the days, like 27-Oct).`); continue; }
+      else { other.push(f); continue; }   // not this box's kind: Recognise files
+      if (!r || (!r.groups.length && !r.bad.length)) { if (/\.(xlsx|xlsm|xls|csv)$/i.test(f.name)) other.push(f); else notes.push(`${f.name}: no table of corrections in it (a Name column and the days, like 27-Oct).`); continue; }   // a sheet that is something else: Recognise files
       names.push(f.name); res.groups.push(...r.groups); res.bad.push(...r.bad); res.table = res.table || r.table;
     } catch (e) { notes.push(`${f.name}: ${(e && e.message) || 'could not be read'}.`); }
   }
@@ -145,6 +145,7 @@ async function updFiles(list) {
   state.updBusy = false; state.updPick = {}; state.updOn = {}; state.updNote = notes.join(' ');
   if (names.length) { state.updRes = res; state.updFrom = names.join(', '); }
   renderUpd();
+  if (other.length) recogFiles(other, 'corrections');   // not a correction: Recognise files says what it is and where it goes
 }
 /** the ticked changes, ready to write */
 function updSelected() {

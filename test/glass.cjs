@@ -60,9 +60,9 @@ const ground = p => p.evaluate(() => { const cs = getComputedStyle(document.body
     const tip = await p.evaluate(() => { const t = document.getElementById('railTip'), b = document.querySelector('#wsSeg button:not([aria-current="page"]):not([hidden])'); return t && !t.hidden ? { txt: t.textContent, below: t.getBoundingClientRect().top >= b.getBoundingClientRect().bottom } : null; });
     ok(tip && tip.txt && tip.below, `pointing at an icon shows the page's name under it (${tip && tip.txt})`);
     await p.screenshot({ path: path.join(out, 'glass-admin-1024.png') });
-    await p.setViewportSize({ width: 1600, height: 900 }); await p.waitForTimeout(500);
+    await p.setViewportSize({ width: 1680, height: 900 }); await p.waitForTimeout(500);   // a wide screen: with Undo and Redo in the bar, the admin's pages all show their names from 1632 px (1600 before)
     const wide = await p.evaluate(() => ({ cls: document.getElementById('sidebar').className, names: [...document.querySelectorAll('#wsSeg button:not([hidden])')].every(b => [...b.querySelectorAll('span:not(.wsdot)')].some(x => x.getClientRects().length)) }));
-    ok(!/compact|tight/.test(wide.cls) && wide.names, `admin at 1600 px: every page with its name (${wide.cls || 'plain bar'})`);
+    ok(!/compact|tight/.test(wide.cls) && wide.names, `admin at 1680 px: every page with its name (${wide.cls || 'plain bar'})`);
     ok(!p.errs.length, `no errors on the admin's bar ${p.errs.join('; ')}`);
     await p.context().close();
   }

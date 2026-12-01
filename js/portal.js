@@ -495,15 +495,29 @@ function whyLine(r, set) {
 }
 
 // ---------------------------------------------------------------- TEAM: see team.js
-async function arrangeOneToOne(pid, k, date) {
-  if (monthLocked(k) && !isSenior()) return;
-  const id = formId('1to1', pid, k), cur = state.forms.find(f => f.id === id);
+async function arrangeOneToOne(pid, k, date, o = {}) {
+  if (monthLocked(k) && !isSenior()) return null;
+  const id = formId('1to1', pid, k), cur = state.forms.find(f => f.id === id), was = cur ? clone(cur) : null;
   const f = cur ? { ...clone(cur), plannedAt: date, status: cur.status === 'held' || cur.status === 'closed' ? cur.status : 'planned' } : { ...formDefaultsHist('1to1', pid, k), id, plannedAt: date, status: 'planned' };
   f.savedByName = whoNow(); const u = Auth.user(); if (!f.owner) f.owner = u ? u.id || '' : '';
   state.forms = state.forms.filter(x => x.id !== id).concat(f);
   if (state.db) queueWrite('forms/' + id, () => state.db.doc('forms/' + id).set(f));
-  saveFinalFormCopy(f); toast(`One-to-one with ${f.agent.name} arranged for ${Forms.fmtDate(date)}`); renderWs();
+  saveFinalFormCopy(f);
+  if (!o.quiet) undoable(`One-to-one with ${f.agent.name} arranged for ${Forms.fmtDate(date)}`, arrEntry(k, [{ id, was, now: clone(f) }]));
+  renderWs();
   if (agentHasAccount(pid)) publishAgent(pid, k, { quiet: true });
+  return { id, was, now: clone(f), name: f.agent.name };
+}
+/** one-to-ones arranged (one, or a batch from the board): Undo puts each form back as it was (or takes it away), Redo arranges it again */
+function arrEntry(k, L) {
+  return { keys: L.map(x => 'forms/' + x.id), month: k, finalOk: true, can: () => canEditForms() && (!monthLocked(k) || isSenior()),
+    undo: () => { for (const x of L) formPut(x.id, x.was); }, redo: () => { for (const x of L) formPut(x.id, x.now); } };
+}
+/** the board's ticked agents, arranged on one day: each the same record as one arranged alone, one change in the history */
+async function arrangeMany(pids, k, date) {
+  const L = []; for (const pid of pids) { const r = await arrangeOneToOne(pid, k, date, { quiet: true }); if (r) L.push(r); }
+  state.arrSel = new Set(); renderWs();
+  if (L.length) undoable(`${plural(L.length, 'one-to-one')} arranged for ${Forms.fmtDate(date)}`, arrEntry(k, L));
 }
 
 // ---------------------------------------------------------------- RESULTS: the senior manager's workspace
@@ -837,6 +851,8 @@ document.addEventListener('click', e => {
   if (!t.closest('#v-team, #v-results, #v-wfm, #v-cycle')) return;
   const x = t.closest('[data-x]'); if (x) { exportWs(x.dataset.x); return; }
   const ar = t.closest('[data-arrange]'); if (ar) { const d = document.querySelector(`[data-arrdate="${CSS.escape(ar.dataset.arrange)}"]`); arrangeOneToOne(ar.dataset.arrange, wsMonthNow(), d && d.value ? d.value : todayIso()); return; }
+  if (t.closest('[data-arrbulk]')) { const d = document.querySelector('[data-arrbulkd]'); arrangeMany([...(state.arrSel || [])], wsMonthNow(), d && d.value ? d.value : todayIso()); return; }
+  if (t.closest('[data-arrclear]')) { state.arrSel = new Set(); renderWs(); return; }
   const of = t.closest('[data-openf]'); if (of) { openSavedForm(formLookup(of.dataset.openf)); return; }
   const pf = t.closest('[data-pdff]'); if (pf) { const f = formLookup(pf.dataset.pdff); if (f) downloadForm(f); return; }
   const mo = t.closest('[data-more]'); if (mo) { state.boardAll[mo.dataset.more] = !state.boardAll[mo.dataset.more]; renderWs(); const b = document.querySelector(`[data-more="${mo.dataset.more}"]`); if (b) b.focus(); return; }

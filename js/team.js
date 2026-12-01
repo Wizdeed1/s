@@ -142,7 +142,7 @@ const agentHasAccount = pid => (state.people || []).some(a => a.role === 'agent'
 // ---------------------------------------------------------------- the agent's part: written on their own page, sent to the supervisor
 // The agent fills the places the supervisor left empty and sends them (agent/<pid>/reply/<form>). The supervisor reads it,
 // accepts or rejects it with a final comment and sends the final back; only then does the agent sign.
-Object.assign(state, { replies: new Map(), replyVer: 0, teamSort: 'adh', teamDir: '', teamQ: '', teamBrand: '', teamDep: '', teamTab: 'agents', teamPage: 0, attDeps: new Set(), attShowNs: false });
+Object.assign(state, { arrSel: new Set(), arrSelK: '', replies: new Map(), replyVer: 0, teamSort: 'adh', teamDir: '', teamQ: '', teamBrand: '', teamDep: '', teamTab: 'agents', teamPage: 0, attDeps: new Set(), attShowNs: false });
 const AGENT_TXT = { '1to1': ['discussion', 'rootCause', 'agentComments', 'reviewDate'], final: ['agentComments'] };
 const replyOf = id => (state.replies && state.replies.get(id)) || null;
 /** the agent sent their part and the supervisor has not sent the final since */
@@ -263,14 +263,19 @@ function renderTeam() {
     + tileW(A.exc == null ? '–' : String(A.exc), 'exceptions', 'late, no sign-on, short, low adherence')
     + tileW(`${held} / ${items.length}`, 'one-to-ones held', `${toReview ? `${toReview} replied, to review · ` : ''}${arranged ? `${arranged} arranged · ` : ''}${signed} signed by the agent`, toReview ? 'alert' : held < items.length ? '' : 'good');
   // the one-to-one board
+  if (state.arrSelK !== k) { state.arrSel = new Set(); state.arrSelK = k; }
   const col = (st, title, hint) => {
     const L = items.filter(x => (st === 'none' ? x.os.st === 'none' : x.os.st === st)).sort((a, b) => st === 'none' ? needScore(b.r, set) - needScore(a.r, set) : (replyNew(b.os.o) - replyNew(a.os.o)) || String((a.os.o || {}).plannedAt || '').localeCompare(String((b.os.o || {}).plannedAt || '')) || byExp(a, b));
     const cut = state.boardAll[st] || L.length <= 8 ? L.length : 6;
-    return `<div class="bcol ${st}"><div class="bhead"><b>${esc(title)}</b><span class="cnt">${L.length}</span></div><p class="hint">${esc(hint)}</p>${L.slice(0, cut).map(x => {
+    // To arrange: ticks, Select all and one day for the ticked agents (a bulk bar, as on Results)
+    const many = st === 'none' && canForm && L.length > 1, S = state.arrSel; if (st === 'none') for (const id of [...S]) if (!L.some(x => x.p._id === id)) S.delete(id);
+    const all = many ? `<label class="check arrall"><input type="checkbox" data-arrsel="*" data-arrids="${esc(L.map(x => x.p._id).join(','))}"${L.every(x => S.has(x.p._id)) ? ' checked' : ''}> Select all ${L.length}</label>` : '';   // every one in the column, also those under Show all
+    const bar = many && S.size ? `<div class="bulkbar" role="toolbar" aria-label="With the ticked agents"><b>${plural(S.size, 'agent')} ticked</b><span class="bbgrp"><input type="date" class="cell" data-arrbulkd value="${esc(todayIso())}" aria-label="Day for the ticked agents"><button class="btn sm primary" data-arrbulk>Arrange on this day</button><button class="btn sm ghost" data-arrclear>Clear</button></span></div>` : '';
+    return `<div class="bcol ${st}"><div class="bhead"><b>${esc(title)}</b><span class="cnt">${L.length}</span></div><p class="hint">${esc(hint)}</p>${all}${bar}${L.slice(0, cut).map(x => {
       const o = x.os.o, need = needScore(x.r, set), fl = o ? formFlow(o) : 'none', acct = agentHasAccount(x.p._id);
       const go = !canForm ? 'View' : fl === 'review' ? 'Review' : st === 'planned' ? (acct ? 'Open' : 'Fill in') : fl === 'held' && acct ? 'Send the final' : 'Open';
       const prim = canForm && (fl === 'review' || (st === 'planned' && !acct) || (fl === 'held' && acct));
-      const acts = st === 'none' ? (canForm ? `<span class="arr"><input type="date" class="cell" data-arrdate="${esc(x.p._id)}" value="${esc(todayIso())}" aria-label="Day for ${esc(x.exp)}"><button class="btn sm" data-arrange="${esc(x.p._id)}">Arrange</button></span>` : '')
+      const acts = st === 'none' ? (canForm ? `<span class="arr">${many ? `<input type="checkbox" data-arrsel="${esc(x.p._id)}" aria-label="Tick ${esc(x.exp)}"${S.has(x.p._id) ? ' checked' : ''}>` : ''}<input type="date" class="cell" data-arrdate="${esc(x.p._id)}" value="${esc(todayIso())}" aria-label="Day for ${esc(x.exp)}"><button class="btn sm" data-arrange="${esc(x.p._id)}">Arrange</button></span>` : '')
         : `<span class="arr">${o && o.plannedAt ? `<span class="when">${esc(Forms.fmtDate(o.plannedAt))}</span>` : ''}<button class="btn sm${prim ? ' primary' : ''}" data-openf="${esc(o.id)}">${go}</button>${st !== 'planned' ? `<button class="btn sm ghost" data-pdff="${esc(o.id)}">PDF</button>${canForm ? `<button class="btn sm ghost" data-mailf="${esc(o.id)}" title="An email draft to the agent with this form attached">Email</button>` : ''}` : ''}</span>`;
       const obN = objList({ k, pid: x.p._id, st: ['open', 'escalated', 'accepted'] }).length;
       return `<div class="bcard${(st === 'none' && need > 6) || fl === 'review' ? ' hot' : ''}"><button class="linkbtn nm" data-open="${esc(x.p._id)}" data-agent="${esc(x.p._id)}" dir="auto">${esc(x.exp)}</button>${spv ? '' : spvLine(x.p._id)}<small>${esc(whyLine(x.r, set))}</small>${x.os.fin ? `<span class="fst final">Final form${x.os.fin.outcome ? ' · ' + esc((Forms.OUTCOMES.find(z => z[0] === x.os.fin.outcome) || [, ''])[1]) : ''}</span>` : ''}${x.os.fin && replyNew(x.os.fin) ? '<span class="sgn todo">Final form: replied</span>' : ''}${st !== 'none' ? sigChip(o) + safeHtml(fuChip, o) : ''}${obN ? `<span class="fst obj">${plural(obN, 'objection')}</span>` : ''}${acts}</div>`;
@@ -589,6 +594,15 @@ $('teamBody').addEventListener('input', e => {
   const t = e.target; if (!t.matches('[data-tq]')) return;
   state.teamQ = t.value; state.teamPage = 0; clearTimeout(tqT);
   tqT = setTimeout(() => { const pos = t.selectionStart; renderWs(); const n = $('teamBody').querySelector('[data-tq]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) { /* search fields */ } } }, 120);
+});
+$('teamBody').addEventListener('change', e => {   // the board's ticks (To arrange)
+  const a = e.target.closest && e.target.closest('[data-arrsel]');
+  if (a) {
+    const S = state.arrSel, id = a.dataset.arrsel;
+    if (id === '*') { const L = String(a.dataset.arrids || '').split(',').filter(Boolean); if (a.checked) L.forEach(x => S.add(x)); else S.clear(); }
+    else if (a.checked) S.add(id); else S.delete(id);
+    renderWs(); const f = document.querySelector(`#teamBody [data-arrsel="${CSS.escape(id)}"]`); if (f) f.focus();
+  }
 });
 $('teamBody').addEventListener('change', e => {
   if (e.target.matches('[data-attns]')) { state.attShowNs = e.target.checked; renderWs(); const c = $('teamBody').querySelector('[data-attns]'); if (c) c.focus(); return; }

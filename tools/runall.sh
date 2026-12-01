@@ -53,6 +53,7 @@ legend|$PAGE|$EX|$OUT
 perfrev|$PAGE|$OUT
 viewas|$PAGE|$OUT
 undo|$PAGE|$OUT
+ux2|$PAGE|$OUT|$EX
 showcase|$PAGE|$SHOW|$OUT
 ux|$PAGE|$OUT|$EX
 glass|$PAGE|$OUT

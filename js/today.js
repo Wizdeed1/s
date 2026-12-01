@@ -63,6 +63,7 @@ function todayItems() {
     const P = (state.people || []).filter(a => a.role === 'pending' && !a.disabled && a.kind !== 'agent');
     if (P.length) add('todo', `${plural(P.length, 'account')} waiting for a role`, P.map(a => a.name).slice(0, 5).join(', '), 'accounts', 'Accounts');
   }
+  if (hasRole('admin', 'user')) { const kk = monthKey(), I = incKept(kk); if (I.old) add('todo', 'The incentive file is older than the last correction', `${ymLabel(kk)}: built ${fmtWhen(I.kept.at)}${I.last ? `, last correction ${fmtWhen(I.last)}` : ''}. Build it again before it is sent.`, 'expinc', 'Open'); }   // caught wherever the analyst is
   if (hasRole('admin', 'user') && state.ctx && (state.issues || []).length) add('info', `${plural(state.issues.length, 'name')} to check in this month's exports`, 'Link each unknown name to a person, or add them.', 'step:issues', 'Review');
   if (r === 'quality') {
     const qk = haveK ? k : qMonthNow(), Q = state.quality[qk];
@@ -171,6 +172,7 @@ function todayGo(go) {
   if (kind === 'dmail') { state.wfmTab = 'dmail'; state.dmSel = x; setWs('wfm'); renderWs(); return; }
   if (kind === 'wfm') { state.wfmTab = x; if (x === 'mail' && mk) { state.mailKind = 'ded'; state.mailStage = 'final'; state.mailStageHold = true; } setWs('wfm'); renderWs(); return; }   // the final deduction email's step: Final
   if (kind === 'obj') { openObj(x); return; }
+  if (kind === 'expinc') { setWs('build'); setStep('export'); setTimeout(() => { const b = $('buildInc'); if (b) { b.scrollIntoView({ block: 'center' }); b.focus(); } }, 60); return; }   // Export's Build incentive file
   if (kind === 'cstep') { state.cycTab = 'close'; here('cycle'); if (state.ws === 'cycle') renderWs(); setTimeout(() => uxStepGo(x), 60); return; }   // one step of the month close, opened
   if (kind === 'finalize') { here('results'); setTimeout(() => { const b = document.querySelector('#v-results [data-finalize], [data-finalize]'); if (b) { b.scrollIntoView({ block: 'center' }); b.focus(); } }, 60); return; }
   if (kind === 'objcard') { state.teamTab = 'obj'; here('team'); renderWs(); scrollTo_('#objCard'); return; }

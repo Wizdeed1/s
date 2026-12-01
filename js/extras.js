@@ -316,6 +316,13 @@ function attNewer(meta, k) {
   if (meta.edits != null && meta.made >= 2) return meta.edits !== now ? 'changed' : '';
   return now ? 'old' : '';
 }
+/** when the month's last correction was made (its newest day), or '' */
+function attLastAt(k) { const E = attEditsOf(k); let t = ''; if (E) for (const v of E.values()) for (const d of Object.values((v && v.days) || {})) if (d && d.at && String(d.at) > t) t = String(d.at); return t; }
+/** the newest incentive file kept for a month (Export › Saved workbooks), and whether it is older than the month's last correction */
+function incKept(k) {
+  const kept = REP.loaded ? REP.list.filter(x => x && x.k === k && x.kind === 'incentive').sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0] || null : null;
+  return { kept, old: kept ? attNewer(kept, k) === 'changed' : false, last: kept ? attLastAt(k) : '' };
+}
 /** the corrections on top of the supervisors' sheets, when sheets are used */
 function overlayAttEdits(byPerson) {
   const k = monthKey(); watchAttEdits(k);

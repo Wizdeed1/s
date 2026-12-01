@@ -207,7 +207,8 @@ async function rbAddFiles(list) {
   if (!RB.dateLocked) { const latest = rbLatestDay(); if (latest) rbSetDate(latest, false); }
   rbAutoSave(); rbRebuild();
   const bad = notes.filter(n => n.bad).length;
-  toast(`${plural(notes.length - bad, 'file')} read${bad ? `, ${bad} not recognised` : ''}.${RB.data && rbHasBrandData() && canDailyTool() ? ' The four brand emails are on their way to the WFM manager.' : ''}`);
+  const dm = RB.data && rbHasBrandData() && canDailyMail() ? { label: 'Open the day\'s emails', fn: () => { state.wfmTab = 'dmail'; setWs('wfm'); renderWs(); } } : null;   // Emails › Daily brand emails
+  toast(`${plural(notes.length - bad, 'file')} read${bad ? `, ${bad} not recognised` : ''}.${RB.data && rbHasBrandData() && canDailyTool() ? ' The four brand emails are on their way to the WFM manager.' : ''}`, dm);
 }
 function rbTicketSheet(name, rows, notes) {
   const E = rbE(); RB.bag.fpayTicketsFile = { name, rows };
@@ -1011,7 +1012,8 @@ function dmSetSent(key, dk, on, o = {}) {
   const was = rbSentOf(key, dk); if (!!was === !!on) return;
   rbSet(key, 'sent', on ? { at: new Date().toISOString(), by: whoNow() } : null, dk);
   dmArrive = key; dmRender(false); renderToday();
-  if (!o.quiet) toast(on ? `${rbName(key)} marked as sent.` : `${rbName(key)} is back to not sent.`, { label: 'Undo', fn: () => { if (on) dmSetSent(key, dk, false, { quiet: true }); else if (!rbSentOf(key, dk)) { rbSet(key, 'sent', was, dk); dmArrive = key; dmRender(false); renderToday(); } } });
+  if (!o.quiet) undoable(on ? `${rbName(key)} marked as sent.` : `${rbName(key)} is back to not sent.`, { undo: () => { if (on) dmSetSent(key, dk, false, { quiet: true }); else if (!rbSentOf(key, dk)) { rbSet(key, 'sent', was, dk); dmArrive = key; dmRender(false); renderToday(); } },
+    redo: () => dmSetSent(key, dk, on, { quiet: true }), keys: ['dailytool/p_' + key] });
   if (on) { const next = RB_BRANDS.find(k => !rbSentOf(k, dk)); if (next) setTimeout(() => { if (state.dmSel === dk && state.dmActive === key && rbSentOf(key, dk)) { state.dmActive = next; dmRender(true); } }, 900); }
 }
 // the drag: the card lifts under the pointer and tilts a little, the lane it may go to lights up; let go there and it is marked

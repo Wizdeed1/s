@@ -152,7 +152,9 @@ function rcAccept(k, list, fields) {
   const lbl = fields.map(f => ({ fin: 'Final %', earned: 'earned SR', days: 'days' }[f])).join(' and ');
   const what = `${lbl[0].toUpperCase() + lbl.slice(1)} taken from the old Excel (${file}) for ${list.length === 1 ? list[0].x.name : plural(list.length, 'person', 'people')}${list.length === 1 && fields.includes('earned') ? `: ${rcSR(list[0].x.o.earned)} SR, the tool had ${rcSR(list[0].x.t.earned)}` : ''}`;
   rcWriteAdj(k, adj, what);
-  toast(`${what}.`, { label: 'Undo', fn: () => rcWriteAdj(k, before, `Undone: ${what}`) });
+  const adjC = JSON.parse(JSON.stringify(adj)), beforeC = JSON.parse(JSON.stringify(before || {}));
+  undoable(`${what}.`, { undo: () => { if (!state.finals[k]) throw uhNo('the month is not here any more'); rcWriteAdj(k, JSON.parse(JSON.stringify(beforeC)), `Undone: ${what}`); },
+    redo: () => { if (!state.finals[k]) throw uhNo('the month is not here any more'); rcWriteAdj(k, JSON.parse(JSON.stringify(adjC)), what); }, keys: ['final/' + k], month: k });
 }
 function rcWriteAdj(k, adj, what) {
   const F = state.finals[k]; if (!F) return;
@@ -170,7 +172,9 @@ function rcBases(k, list, src) {
   const what = `Own bases from the old Excel (${src}): ${list.map(x => `${x.name} ${x.base} SR`).join(', ')}`, ok = saveRules(what); state.ruleEdit = keep;
   if (!ok) { if (old) C.people = old; else delete C.people; return; }
   refresh(); renderWs(); if (!$('dScore').hidden) renderScore();
-  toast(`${plural(list.length, 'own base')} saved in the incentive rules (${ruleRange(ek)}).`, { label: 'Undo', fn: () => { state.ruleEdit = ek; const C2 = ruleCards(); if (old) C2.people = old; else delete C2.people; saveRules(`Undone: ${what}`); state.ruleEdit = keep; refresh(); renderWs(); } });
+  const pplC = JSON.parse(JSON.stringify(ppl)), oldC = old ? JSON.parse(JSON.stringify(old)) : null;
+  const put = (v, w) => { const k2 = state.ruleEdit; state.ruleEdit = ek; const C2 = ruleCards(); if (v) C2.people = JSON.parse(JSON.stringify(v)); else delete C2.people; saveRules(w); state.ruleEdit = k2; refresh(); renderWs(); if (!$('dScore').hidden) renderScore(); };
+  undoable(`${plural(list.length, 'own base')} saved in the incentive rules (${ruleRange(ek)}).`, { undo: () => put(oldC, `Undone: ${what}`), redo: () => put(pplC, what), keys: [uhRulesKey(ek)], can: () => canRules() });
 }
 /** the same bases on the roster (the Base column: every month, every set of rules) */
 function rcRoster(list) {
@@ -178,7 +182,7 @@ function rcRoster(list) {
   const prev = list.map(x => ({ pid: x.pid, base: (state.roster.find(p => p._id === x.pid) || {}).base }));
   for (const x of list) updatePerson(x.pid, { base: x.base }, { quiet: true });
   refresh(); renderWs();
-  toast(`${plural(list.length, 'base')} saved on the roster.`, { label: 'Undo', fn: () => { for (const x of prev) updatePerson(x.pid, { base: x.base ?? '' }, { quiet: true }); refresh(); renderWs(); } });
+  undoable(`${plural(list.length, 'base')} saved on the roster.`, uhPatches(list.map(x => ({ id: x.pid, before: { base: (prev.find(y => y.pid === x.pid) || {}).base ?? '' }, after: { base: x.base } })), renderWs));
 }
 /** an absence penalty from the old Excel into the month's rules ('How it is counted') */
 function rcRule(k, params) {
@@ -187,9 +191,10 @@ function rcRule(k, params) {
   const old = tgt.count, a = countOf(old), b = Kpi.normCount({ ...a, ...params });
   if (JSON.stringify(a) === JSON.stringify(b)) { toast('The rules already count absences this way.'); return; }
   const what = `How it is counted: absence penalty ${Recon.ruleText(params)} (from the old Excel)`;
-  const save = (c, w) => { if (c && Object.keys(Kpi.countDiff(c)).length) tgt.count = JSON.parse(JSON.stringify(c)); else delete tgt.count; const keep = state.ruleEdit; state.ruleEdit = ek; const ok = saveRules(w); state.ruleEdit = keep; refresh(); renderWs(); if (!$('dScore').hidden) renderScore(); return ok; };
+  const save = (c, w) => { const T = ek ? state.rules[ek] : state.cards; if (!T) throw uhNo('those rules are no longer there'); if (c && Object.keys(Kpi.countDiff(c)).length) T.count = JSON.parse(JSON.stringify(c)); else delete T.count; const keep = state.ruleEdit; state.ruleEdit = ek; const ok = saveRules(w); state.ruleEdit = keep; refresh(); renderWs(); if (!$('dScore').hidden) renderScore(); return ok; };
   if (!save(b, what)) return;
-  toast(`Absence penalty saved for ${ruleRange(ek)}: ${Recon.ruleText(params)}.`, { label: 'Undo', fn: () => save(old ? countOf(old) : null, `Undone: ${what}`) });
+  const bC = JSON.parse(JSON.stringify(b)), oC = old ? JSON.parse(JSON.stringify(countOf(old))) : null;
+  undoable(`Absence penalty saved for ${ruleRange(ek)}: ${Recon.ruleText(params)}.`, { undo: () => save(oC, `Undone: ${what}`), redo: () => save(bC, what), keys: [uhRulesKey(ek)], can: () => canRules() });
 }
 
 // ---------------------------------------------------------------- the card
@@ -328,7 +333,7 @@ $('resultsBody').addEventListener('click', e => {
   const t = e.target, k = wsMonthNow();
   if (t.closest('[data-cmppick], [data-cmpdrop]')) { cmpPicker.click(); return; }
   if (t.closest('[data-cmpx]')) { exportCmp(); return; }
-  if (t.closest('[data-rcclear]')) { const keep = state.recon; state.recon = null; renderWs(); toast('The old files are cleared from this page.', { label: 'Undo', fn: () => { state.recon = keep; renderWs(); } }); return; }
+  if (t.closest('[data-rcclear]')) { const keep = state.recon; state.recon = null; renderWs(); undoable('The old files are cleared from this page.', { undo: () => { state.recon = keep; renderWs(); }, redo: () => { state.recon = null; renderWs(); }, keys: [] }); return; }
   const dr = t.closest('[data-rcdrop]'); if (dr && state.recon) { state.recon = { ...state.recon, files: state.recon.files.filter(x => x.name !== dr.dataset.rcdrop), at: new Date().toISOString() }; if (!state.recon.files.length) state.recon = null; renderWs(); return; }
   const mo = t.closest('[data-rcmonth]'); if (mo) { state.wsMonth = mo.dataset.rcmonth; renderWs(); return; }
   const us = t.closest('[data-rcuse]'); if (us && state.recon) { const [name, m] = us.dataset.rcuse.split('|'); const f = state.recon.files.find(x => x.name === name); if (f) { f.month = m; f.conflict = null; f.src = 'chosen'; state.recon.at = new Date().toISOString(); if (wsMonths().includes(m)) state.wsMonth = m; rcSave(wsMonthNow()); renderWs(); } return; }

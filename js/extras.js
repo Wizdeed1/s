@@ -330,14 +330,15 @@ function overlayAttEdits(byPerson) {
 }
 const attPubT = {};
 /** a supervisor (only) changes one day for one agent */
-function editAttDay(pid, k, day, v, note) {
+function editAttDay(pid, k, day, v, note, put) {
   const p = state.roster.find(x => x._id === pid), u = Auth.user();
   if (!p || !state.db) return false;
   const mine = roleNow() === 'spv' && u && u.pid && p.spv === u.pid;
   if (!mine) { toast('Only the agent\'s supervisor can change attendance.'); return false; }
   if (monthLocked(k)) { toast(`${ymLabel(k)} is final.`); return false; }
   watchAttEdits(k); const E = attEditsOf(k), cur = E ? E.get(pid) : null, days = { ...((cur && cur.days) || {}) };
-  if (v == null) delete days[day]; else days[day] = { v, note: normSpace(note || ''), by: whoNow(), at: new Date().toISOString() };
+  if (put !== undefined) { if (put) days[day] = put; else delete days[day]; }   // Undo and Redo: the day exactly as it was
+  else if (v == null) delete days[day]; else days[day] = { v, note: normSpace(note || ''), by: whoNow(), at: new Date().toISOString() };
   const body = { days, n: supName(pid) || p.name };
   if (E) { E.set(pid, body); state.attEditsVer++; }
   queueWrite(`att/${k}/edits/${pid}`, () => state.db.doc(`att/${k}/edits/${pid}`).set(body));

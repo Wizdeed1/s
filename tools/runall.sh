@@ -52,6 +52,7 @@ dedcycle|$PAGE|$OUT
 legend|$PAGE|$EX|$OUT
 perfrev|$PAGE|$OUT
 viewas|$PAGE|$OUT
+undo|$PAGE|$OUT
 showcase|$PAGE|$SHOW|$OUT
 ux|$PAGE|$OUT|$EX
 glass|$PAGE|$OUT

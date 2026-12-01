@@ -218,6 +218,10 @@ function findPages(role) {
     add('meobj', 'My objections', 'objection|objections|complaint|dispute|wrong number|not right|اعتراض', 'My page', () => { setWs('me'); scrollTo_('#meObj'); });
     add('memtd', 'This month so far', 'this month|month to date|so far|projection|projected|forecast|mtd', 'My page', () => { setWs('me'); scrollTo_('#meMtd'); });
   }
+  if (typeof uhOn === 'function' && uhOn()) {   // the history of this tab: the same as the two arrows and Ctrl Z, Ctrl Y
+    add('undo', 'Undo your last change', 'undo|undo last change|put back|take back|revert|mistake|ctrl z', 'Your changes in this tab', () => uhUndo());
+    add('redo', 'Redo what you undid', 'redo|do again|make again|ctrl y', 'Your changes in this tab', () => uhRedo());
+  }
   add('today', 'Notifications: what is mine to do, and the deadlines', 'today|to do|todo|my tasks|what to do|tasks|deadlines|due|late|notifications|bell', 'Today', () => openBell());
   add('help', 'How to use', 'help|how to|guide|manual|instructions', 'Help', () => openDrawer('dHelp'));
   if (Auth.isAdmin && Auth.isAdmin()) add('accounts', 'Manage accounts', 'accounts|users|roles|passwords|reset password|approve accounts', 'Admin', () => Auth.openAccounts());

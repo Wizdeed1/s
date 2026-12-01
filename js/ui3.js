@@ -862,7 +862,7 @@ function commitSup(id, v, el) {
   const pa = supPatch(v); const p = state.roster.find(x => x._id === id);
   if (!pa) { toast(`Nobody called "${v}" in the roster. Pick a name from the list.`); if (el && p) el.value = supName(p.spv); return; }
   if (pa.spv === id) { toast('A person cannot be their own supervisor.'); if (el && p) el.value = supName(p.spv); return; }
-  if (p && (p.spv || '') !== pa.spv) updatePerson(id, pa, { quiet: true });
+  if (p && (p.spv || '') !== pa.spv) { const was = p.spv || ''; updatePerson(id, pa, { quiet: true }); uhRecord({ ...uhPatch(id, { spv: was }, { spv: pa.spv }), label: `Supervisor of ${p.name}: ${pa.spv ? supName(pa.spv) || 'someone' : 'none'}` }); }
 }
 function commitActive() {
   const el = document.activeElement; if (!el || !$('roster').contains(el)) return;
@@ -870,7 +870,7 @@ function commitActive() {
   const p = state.roster.find(x => x._id === tr.dataset.id); if (!p) return;
   const v = f === 'brand' || f === 'team' ? el.value : normSpace(el.value);
   if (f === 'spvName') { commitSup(p._id, v, el); el.blur(); return; }
-  if ((p[f] ?? '') !== v) updatePerson(p._id, { [f]: v }, { quiet: true });
+  if ((p[f] ?? '') !== v) { const was = p[f] ?? ''; updatePerson(p._id, { [f]: v }, { quiet: true }); uhField(p._id, f, was, v, pfWords(p, f, was, v)); }
   el.blur();
 }
 
@@ -1159,10 +1159,17 @@ function applyMerge() {
   const plan = mergePlan; if (!plan) return;
   if (plan.join) { applyJoining(plan); return; }
   if (plan.dist) { const n = applyDistribution(plan.dist.plan); mergePlan = null; closeDrawer(); $('h-confirm').textContent = 'Import roster'; toast(`Supervisors updated for ${plural(n, 'person', 'people')} from ${plan.src}`); return; }
-  for (const u of plan.updates) updatePerson(u.id, u.patch, { quiet: true });
+  const pats = [], ids = [], blank = (k, v) => (v === undefined ? (k === 'aka' ? [] : k === 'base' ? null : '') : v);   // for Undo and Redo
+  for (const u of plan.updates) { const prev = updatePerson(u.id, u.patch, { quiet: true }); if (prev) pats.push({ id: u.id, before: Object.fromEntries(Object.entries(prev).map(([k, v]) => [k, blank(k, v)])), after: { ...u.patch } }); }
   let order = state.roster.reduce((a, p) => Math.max(a, p.order ?? 0), 0);
-  for (const a of plan.adds) { const { base, ...rest } = a; addPerson({ ...rest, ...(base ? { base } : {}), order: ++order }, { quiet: true }); }
-  if (plan.sup && plan.sup.length) { const d = planDistribution(plan.sup); for (const x of d.plan) if (x.was !== x.spv) updatePerson(x.pid, { spv: x.spv }, { quiet: true }); }
+  for (const a of plan.adds) { const { base, ...rest } = a; ids.push(addPerson({ ...rest, ...(base ? { base } : {}), order: ++order }, { quiet: true })); }
+  if (plan.sup && plan.sup.length) { const d = planDistribution(plan.sup); for (const x of d.plan) if (x.was !== x.spv) { const prev = updatePerson(x.pid, { spv: x.spv }, { quiet: true }); if (prev) pats.push({ id: x.pid, before: { spv: blank('spv', prev.spv) }, after: { spv: x.spv } }); } }
+  if (pats.length || ids.length) {   // the import as one change: Undo puts the fields back and takes the new people off; Redo brings them back with their ids
+    const on = id => state.roster.some(p => p._id === id); let gone = [];
+    uhRecord({ label: `Roster imported: ${plan.adds.length} new, ${plan.updates.length} updated`, keys: [...new Set([...pats.map(x => x.id), ...ids].map(id => 'roster/' + id))], can: () => isBuilder(),
+      undo: () => { const P = pats.filter(x => on(x.id)), A = ids.filter(on); if (!P.length && !A.length) throw uhNo('they are no longer on the roster'); for (const x of P.slice().reverse()) updatePerson(x.id, x.before, { quiet: true }); gone = A.length ? removePeople(A) : []; refresh(); },
+      redo: () => { const back = gone.filter(p => !on(p._id)); if (back.length) restorePeople(back); const P = pats.filter(x => on(x.id)); if (!P.length && !back.length) throw uhNo('they are no longer on the roster'); for (const x of P) updatePerson(x.id, x.after, { quiet: true }); refresh(); } });
+  }
   state.roster.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(String(b.name)));
   if (!state.db && !state.rosterReady) state.rosterReady = true;
   state.rosterMsg = '';
@@ -1249,8 +1256,9 @@ function applyJoining(M) {
   for (const x of L) { const prev = updatePerson(x.p._id, { joined: x.to }, { quiet: true }); if (prev) undo.push([x.p._id, normSpace(prev.joined)]); }
   mergePlan = null; closeDrawer(); $('h-confirm').textContent = 'Import roster'; refresh();
   if (undo.length) markFresh('roster', `joining dates for ${plural(undo.length, 'person', 'people')} from ${M.src}`);
-  toast(undo.length ? `Joining dates saved for ${plural(undo.length, 'person', 'people')} from ${M.src}.` : 'Nothing was changed.',
-    undo.length ? { label: 'Undo', fn: () => { for (const [id, was] of undo) updatePerson(id, { joined: was }, { quiet: true }); refresh(); toast(`The ${plural(undo.length, 'joining date')} put back as ${undo.length === 1 ? 'it was' : 'they were'}.`); } } : null);
+  if (!undo.length) { toast('Nothing was changed.'); return; }
+  const to = new Map(L.map(x => [x.p._id, x.to]));
+  undoable(`Joining dates saved for ${plural(undo.length, 'person', 'people')} from ${M.src}.`, uhPatches(undo.map(([id, was]) => ({ id, before: { joined: was }, after: { joined: to.get(id) } }))));
 }
 
 // ================================================================ STAGE 1: attendance files, notifications, incentive, final emails, logo, forms
@@ -1490,7 +1498,7 @@ function noteItemHtml(n, opts = {}) {
       acts = `<div class="acts"><button class="btn sm" data-attadd="${n.unm}">Add to the roster</button><select class="cell" data-attlink="${n.unm}" aria-label="Link ${esc(u.name)} to a person"><option value="">Same person as…</option>${free.map(p => `<option value="${esc(p._id)}">${esc(p.name)}</option>`).join('')}</select></div>`;
     }
     if (n.rmNp) acts = '<button class="btn sm" data-rmnp="1">Remove them</button>';
-    if (n.go) acts = `<button class="btn sm" data-gonote="${esc(n.go)}">${n.go === 'history' ? 'Open the history' : n.go === 'kpi' ? 'Open the KPI results' : n.go === 'dups' ? 'Review duplicates' : 'Review'}</button>`;
+    if (n.go) acts = `<button class="btn sm" data-gonote="${esc(n.go)}">${n.go === 'history' ? 'Open the history' : n.go === 'kpi' ? 'Open the KPI results' : n.go === 'dups' ? 'Review duplicates' : n.go === 'hiredates' ? 'Import hire dates' : 'Review'}</button>`;
     if (n.unlink) acts = `<button class="btn sm ghost" data-unlink="${esc(n.unlink)}">Undo</button>`;
     if (n.idsUndo) acts = `<button class="btn sm ghost" data-idsundo="${esc(n.idsUndo)}">Undo</button>`;
     if (n.idsAct) acts = `<div class="acts">${n.idsAct.map(([a, x, v, l], i) => `<button class="btn sm ${i ? 'ghost' : ''}" data-ida="${a}" data-idx="${esc(x)}" data-idv="${esc(v)}">${esc(l)}</button>`).join('')}</div>`;
@@ -1924,7 +1932,7 @@ function kpiNotes(add) {
   const shown = state.model.filter(m => m.shown), noCard = [...new Set(shown.filter(m => !cardOf(m.p, monthKey()) && !['MG', 'OP'].includes(m.p.team)).map(m => m.p.team || '–'))];
   if (noCard.length) add({ id: 'kpi:nocard', sev: 'info', group: 'Scorecards', title: `No scorecard yet for ${noCard.join(', ')}`, body: 'Their KPI results are left out until a scorecard is added in Settings › Scorecards.' });
   const mm = rulesFor(monthKey()).elig.minMonths, noJoin = mm > 0 ? shown.filter(m => cardOf(m.p, monthKey()) && !m.p.joined) : [];
-  if (noJoin.length) add({ id: 'kpi:nojoin', sev: 'info', group: 'Scorecards', title: `No joining date for ${plural(noJoin.length, 'person', 'people')}`, body: `The incentive starts after ${mm} months in the job, counted from the joining date on the roster. Without one the rule is not checked: ${noJoin.slice(0, 6).map(m => m.exp).join(', ')}${noJoin.length > 6 ? ` and ${noJoin.length - 6} more` : ''}. Add it on each person's page (Edit), or import HR's hire date file on People › Import roster (only the joining dates change).` });
+  if (noJoin.length) add({ id: 'kpi:nojoin', sev: 'info', group: 'Scorecards', go: 'hiredates', title: `No joining date for ${plural(noJoin.length, 'person', 'people')}`, body: `The incentive starts after ${mm} months in the job, counted from the joining date on the roster. Without one the rule is not checked: ${noJoin.slice(0, 6).map(m => m.exp).join(', ')}${noJoin.length > 6 ? ` and ${noJoin.length - 6} more` : ''}. Add it on each person's page (Edit), or import HR's hire date file on People › Import roster (only the joining dates change).` });
   const miss = new Map();
   for (const K of state.kpi.values()) for (const x of K.res.rows) if (x.r == null) { if (!miss.has(x.k.name)) miss.set(x.k.name, []); miss.get(x.k.name).push(K.m.exp); }
   if (!miss.size) return;
@@ -1990,11 +1998,11 @@ function figKpis(k) {
 }
 /** a stored value as it is typed: 88.5% for a percent, seconds, NA */
 const kxIn = (kk, v) => (v == null ? '' : v === Kpi.NA ? 'NA' : kk.unit === 'pct' ? `${+(v * 100).toFixed(2)}%` : String(+(+v).toFixed(3)));
-function kxSaved(col, k, what, undo) {
+function kxSaved(col, k, what, undo, redo) {
   const body = (col === 'kfig' ? state.kfig : state.khand)[k] || {};
   if (state.db) queueWrite(`${col}/${k}`, () => (Object.keys(body).length ? state.db.doc(`${col}/${k}`).set(JSON.parse(JSON.stringify(body))) : state.db.doc(`${col}/${k}`).delete()));
   state.kxVer++; if (state.ctx) state.kpi = computeKpi(); renderKpiTab(); if (state.ws !== 'build') renderWs();
-  if (what) toast(what, undo ? { label: 'Undo', fn: undo } : undefined);
+  if (what) { if (undo && redo) undoable(what, { undo, redo, keys: [`${col}/${k}`] }); else toast(what, undo ? { label: 'Undo', fn: undo } : undefined); }
 }
 function renderKpiExtra() {
   const el = $('kpiExtra'); if (!el) return;
@@ -2026,7 +2034,8 @@ $('kpiExtra').addEventListener('change', e => {
   if (v == null) delete row[col]; else row[col] = v;
   if (Object.keys(row).length) F[id] = row; else delete F[id];
   const lab = col === 'all' ? 'all brands' : col;
-  kxSaved('kfig', k, `${hit.k.name}, ${lab}: ${v == null ? 'cleared' : Kpi.fmtVal(hit.k, v)}`, () => { const G = state.kfig[k] = { ...(state.kfig[k] || {}) }; if (old) G[id] = old; else delete G[id]; kxSaved('kfig', k); });
+  const now = F[id] ? { ...F[id] } : null, put = x => () => { const G = state.kfig[k] = { ...(state.kfig[k] || {}) }; if (x) G[id] = { ...x }; else delete G[id]; kxSaved('kfig', k); };
+  kxSaved('kfig', k, `${hit.k.name}, ${lab}: ${v == null ? 'cleared' : Kpi.fmtVal(hit.k, v)}`, put(old), put(now));
 });
 $('kpiExtra').addEventListener('click', e => {
   if (!canKx()) return;
@@ -2036,13 +2045,15 @@ $('kpiExtra').addEventListener('click', e => {
     const raw = normSpace(box.querySelector('[data-khv]').value), v = Kpi.normValue(kk, raw);
     if (v == null) { toast(`Type ${kk.unit === 'pct' ? 'a % such as 91%' : kk.unit === 'sec' ? 'seconds such as 152, or 2:32' : 'a number'}, or NA.`); box.querySelector('[data-khv]').focus(); return; }
     const H = state.khand[k] = { ...(state.khand[k] || {}) }, old = H[pid] ? { ...H[pid] } : null; H[pid] = { ...(H[pid] || {}), [id]: v };
-    kxSaved('khand', k, `${K.m.exp}: ${kk.name} ${Kpi.fmtVal(kk, v)}`, () => { const G = state.khand[k] = { ...(state.khand[k] || {}) }; if (old) G[pid] = old; else delete G[pid]; kxSaved('khand', k); });
+    const now = { ...H[pid] }, put = x => () => { const G = state.khand[k] = { ...(state.khand[k] || {}) }; if (x) G[pid] = { ...x }; else delete G[pid]; kxSaved('khand', k); };
+    kxSaved('khand', k, `${K.m.exp}: ${kk.name} ${Kpi.fmtVal(kk, v)}`, put(old), put(now));
     return;
   }
   if (del) {
     const [pid, id] = del.dataset.khdel.split('|'), H = state.khand[k] = { ...(state.khand[k] || {}) }, old = H[pid] ? { ...H[pid] } : null; if (!old) return;
     const o = { ...old }; delete o[id]; if (Object.keys(o).length) H[pid] = o; else delete H[pid];
-    kxSaved('khand', k, 'Removed the value typed by hand', () => { const G = state.khand[k] = { ...(state.khand[k] || {}) }; G[pid] = old; kxSaved('khand', k); });
+    const put = x => () => { const G = state.khand[k] = { ...(state.khand[k] || {}) }; if (x) G[pid] = { ...x }; else delete G[pid]; kxSaved('khand', k); };
+    kxSaved('khand', k, 'Removed the value typed by hand', put(old), put(Object.keys(o).length ? o : null));
   }
 });
 // ---- exports
@@ -2306,9 +2317,11 @@ async function setLogoFile(file) {
     const img = await loadImg(url);
     const sc = Math.min(1, 600 / img.naturalWidth, 240 / img.naturalHeight), w = Math.max(1, Math.round(img.naturalWidth * sc)), h = Math.max(1, Math.round(img.naturalHeight * sc));
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(img, 0, 0, w, h);
+    const old = state.logo;
     state.logo = { dataUrl: cv.toDataURL('image/png'), w, h }; logoPx = null;
     if (state.db) queueWrite('config/logo', () => state.db.doc('config/logo').set(state.logo));
     renderLogo(); render(); toast('Logo saved. It is used in the app bar, on the forms, in the emails and in the Excel files.');
+    const now = state.logo; uhRecord({ label: 'New logo', keys: ['config/logo'], undo: () => logoPut(old), redo: () => logoPut(now) });
   } catch (e) { toast('Could not read that image.'); }
 }
 function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
@@ -2479,7 +2492,8 @@ async function slSetList(file) {
   if (!people.length) { toast(`${file.name} has no sheet with ID and Name headings: no list taken.`); return; }
   const old = state.slList, rec = { people, from: file.name, at: new Date().toISOString(), by: whoNow() };
   state.slList = rec; if (state.db) queueWrite('config/smartlink', () => state.db.doc('config/smartlink').set(rec));
-  renderSlExport(); toast(`Smart-Link's list: ${plural(people.length, 'agent')} from ${file.name}`, { label: 'Undo', fn: () => { state.slList = old; if (state.db) queueWrite('config/smartlink', () => (old ? state.db.doc('config/smartlink').set(old) : state.db.doc('config/smartlink').delete())); renderSlExport(); } });
+  const put = v => () => { state.slList = v; if (state.db) queueWrite('config/smartlink', () => (v ? state.db.doc('config/smartlink').set(v) : state.db.doc('config/smartlink').delete())); renderSlExport(); };
+  renderSlExport(); undoable(`Smart-Link's list: ${plural(people.length, 'agent')} from ${file.name}`, { undo: put(old), redo: put(rec), keys: ['config/smartlink'] });
 }
 const slPicker = Object.assign(document.createElement('input'), { type: 'file', accept: '.xlsx,.xlsm,.xlsb,.csv', hidden: true, id: 'slPicker' }); document.body.appendChild(slPicker);
 slPicker.addEventListener('change', () => { const f = slPicker.files[0]; slPicker.value = ''; if (f) slSetList(f); });
@@ -2653,17 +2667,32 @@ function readFormInputs() {
   $('formBody').querySelectorAll('[data-fu]').forEach(el => { const a = f.followup && f.followup.actions[+el.dataset.fu]; if (a) a.status = el.value; });
   if (normSpace(f.supervisor)) lsSet('mc-sup', normSpace(f.supervisor));
 }
-function saveForm(quiet) {
+function saveForm(quiet, o = {}) {
   if (!state.form) return;
   const fl = formLocked(state.form); if (fl) { if (!quiet) toast(`${fl} Only the senior manager can change it.`); return; }
   if (!canEditForms()) return;
   readFormInputs(); const f = clone(state.form); f.savedAt = new Date().toISOString();
   const u = Auth.user && Auth.user(); f.savedBy = u ? u.id || '' : ''; f.savedByName = whoNow(); if (!f.owner) f.owner = f.savedBy; if (!f.status) f.status = 'held';
+  const prev = state.forms.find(x => x.id === f.id) || null, bare = x => { const { savedAt, savedBy, savedByName, ...r } = x || {}; return r; };
   state.forms = state.forms.filter(x => x.id !== f.id).concat(f);
   if (state.db) queueWrite('forms/' + f.id, () => state.db.doc('forms/' + f.id).set(f));
+  if (!o.nohist && (!prev || uhCanon(bare(prev)) !== uhCanon(bare(f)))) {
+    const was = prev ? clone(prev) : null, now = clone(f);
+    uhRecord({ label: `${FORM_TITLE[f.kind]} of ${f.agent.name} saved`, keys: ['forms/' + f.id], month: fkey(f), finalOk: true, can: () => canEditForms() && !formLocked(now), undo: () => formPut(f.id, was), redo: () => formPut(f.id, now) });
+  }
   saveFinalFormCopy(f);
   if (state.db && agentHasAccount(f.pid)) publishAgent(f.pid, fkey(f), { quiet: true });
   if (!quiet) toast(state.db ? (sigOf(f.id) && sigState(f) === 'changed' ? 'Form saved. The agent had signed the earlier version: they are asked to sign again.' : agentHasAccount(f.pid) && !f.verdict ? `Form saved. ${firstName(f.agent.name)} sees it on their page; send the final (end of the form) once you have read their part.` : 'Form saved') : 'Form kept until you close the page');
+  if (!$('dPerson').hidden) renderPerson();
+  if (state.ws !== 'build') renderWs();
+}
+/** a saved form as it was (or none: it had not been saved) or as it was saved, put back by Undo and Redo; the agent's page follows */
+function formPut(id, v) {
+  const cur = state.forms.find(x => x.id === id) || null;
+  state.forms = state.forms.filter(x => x.id !== id).concat(v ? [clone(v)] : []);
+  if (state.db) queueWrite('forms/' + id, () => (v ? state.db.doc('forms/' + id).set(clone(v)) : state.db.doc('forms/' + id).delete()));
+  const g = v || cur; if (g && state.db && agentHasAccount(g.pid)) publishAgent(g.pid, fkey(g), { quiet: true });
+  if (v && state.form && state.form.id === id && openId === 'dForm') { state.form = withReply(clone(v)); renderForm(); }
   if (!$('dPerson').hidden) renderPerson();
   if (state.ws !== 'build') renderWs();
 }
@@ -2681,7 +2710,7 @@ function sendFinal(btn) {
   if (!replyOf(f.id) && !f.replyAt && !f.verdict && btn && !btn.dataset.confirm) { btn.dataset.confirm = '1'; btn.textContent = `${first} has not sent their part: click again to send anyway`; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.confirm; btn.textContent = `Send the final to ${first}`; } }, 5000); return; }
   f.verdict = { d, comment: c, at: new Date().toISOString(), by: (Auth.user() || {}).id || '', byName: whoNow() };
   if (f.status === 'planned' || !f.status) { f.status = 'held'; f.date = todayIso(); }
-  saveForm(true); delete state.form.vd; delete state.form.vc;
+  saveForm(true, { nohist: true }); delete state.form.vd; delete state.form.vc;
   toast(`Final sent to ${first} (${d}). ${first} reads it and signs it on their own page.`);
   renderForm();
 }
@@ -3065,6 +3094,7 @@ function snapNow(kind) {
 function markSent(how) {
   state.mailDone[doneKey()] = { how: how || 'Copied', at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) }; renderSteps();
   if (state.mailStage === 'review') snapNow(state.mailKind);
+  if (state.mailStage === 'review' && state.mailKind === 'ded') { const mm = mailMonth(); lsSet('mc-dedstage:' + ymKey(mm.y, mm.m), 'final'); }   // next time this month's email opens on Final
   if (state.mailStage === 'final' && state.mailKind === 'inc' && !state.incWb && state.ctx) saveMonthToHistory('final incentive email').then(k => { if (k) setTimeout(() => toast(`${ymLabel(k)} added to the history`), 3600); });
   if (state.mailKind === 'inc' && state.incK) { const im = incMonth(); incMailSent(ymKey(im.y, im.m), state.mailStage, how); }   // Supervisors › Emails says it was prepared
   if (state.mailStage === 'final' && state.mailKind === 'ded') { const mm = mailMonth(); calAuto(dedPeriod(mm.y, mm.m).closeK, 'deduction'); }   // the month-close step: the month being closed (October's, for November's 13 Oct – 12 Nov)
@@ -3887,7 +3917,12 @@ $('slots').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.hasAttribute('data-pick')) $('picker').click();
   const k = b.getAttribute('data-unslot');
-  if (k) { const old = state.slots[k], before = upInBuild(); delete state.slots[k]; impLogAdd('removed', `Removed ${KIND_BY[k].title}: ${old.name}`); refresh(); upPrune(before); toast(`Removed ${old.name}`, { label: 'Undo', fn: () => { state.slots[k] = old; impLogAdd('read', `Put back ${KIND_BY[k].title}: ${old.name}`); refresh(); upPutBack(old.upId); } }); }
+  if (k) {
+    const old = state.slots[k], title = KIND_BY[k].title, out = () => { const before = upInBuild(); delete state.slots[k]; impLogAdd('removed', `Removed ${title}: ${old.name}`); refresh(); upPrune(before); };
+    out();
+    undoable(`Removed ${old.name}`, { undo: () => { if (state.slots[k]) throw uhNo(`another ${title} file took its place`); state.slots[k] = old; impLogAdd('read', `Put back ${title}: ${old.name}`); refresh(); upPutBack(old.upId); },
+      redo: () => { if (state.slots[k] !== old) throw uhNo('it is no longer in Build'); out(); }, keys: ['build/' + k] });
+  }
 });
 $('others').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -3936,6 +3971,7 @@ $('addPerson').addEventListener('click', () => {
   state.rq = ''; $('rq').value = ''; state.rf = 'all'; setSeg($('rseg'), 'all');
   state.rteam = '';
   const id = addPerson(); $('rwrap').scrollTop = 0;
+  uhRecord({ ...uhAdded(id), label: 'Added a new row in People' });
   if (state.pview === 'cards') { state.peditOpen = true; openPerson(id); const n = $('personBody').querySelector('[data-pf="name"]'); if (n) n.focus(); return; }
   renderRoster();
   const el = $('roster').querySelector(`tr[data-id="${CSS.escape(id)}"] input[data-f="name"]`); if (el) el.focus();
@@ -3954,18 +3990,19 @@ tbody.addEventListener('change', e => {
   const v = f === 'brand' || f === 'team' ? e.target.value : normSpace(e.target.value);
   if (f !== 'brand' && f !== 'team') e.target.value = v;
   if (f === 'spvName') { commitSup(id, v, e.target); refresh({ table: false }); return; }
-  const p = state.roster.find(x => x._id === id), prev = p ? p.sys || '' : '';
+  const p = state.roster.find(x => x._id === id), prev = p ? p.sys || '' : '', was = p ? p[f] ?? '' : '';
   updatePerson(id, { [f]: v });
   if (f === 'sys' && p) afterSysEdit(p, prev, v);
+  else if (p) uhField(id, f, was, v, pfWords(p, f, was, v));
 });
 tbody.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input.cell')) { e.preventDefault(); e.target.blur(); e.target.focus(); } });
 tbody.addEventListener('click', e => {
   const tr = e.target.closest('tr[data-id]'); if (!tr) return; const id = tr.dataset.id;
-  if (e.target.closest('[data-sw]')) { const p = state.roster.find(x => x._id === id); const prev = updatePerson(id, { status: p.status === 'Inactive' ? 'Active' : 'Inactive' }); return prev; }
+  if (e.target.closest('[data-sw]')) { const p = state.roster.find(x => x._id === id), to = p.status === 'Inactive' ? 'Active' : 'Inactive'; const prev = updatePerson(id, { status: to }); if (prev) uhField(id, 'status', prev.status || 'Active', to, `${p.name}: ${to}`); return prev; }
   if (e.target.closest('[data-open]')) { openPerson(id); return; }
   if (e.target.closest('[data-del]')) {
     const gone = removePeople([id]); const nm = normSpace(gone[0] && gone[0].name) || 'the new row';
-    toast(`Removed ${nm}`, { label: 'Undo', fn: () => restorePeople(gone) });
+    if (gone.length) undoable(`Removed ${nm}`, uhRemoved(gone)); else toast(`Removed ${nm}`);
   }
 });
 tbody.addEventListener('focusout', () => { setTimeout(() => { if (state.pendingRender && !tableHasFocus()) renderRoster(); }, 0); });
@@ -3978,7 +4015,7 @@ $('bulk').addEventListener('click', e => {
   const before = ids.map(id => [id, state.roster.find(x => x._id === id).status || 'Active']);
   ids.forEach(id => updatePerson(id, { status: v }, { quiet: true }));
   state.sel.clear(); refresh({ table: true });
-  toast(ids.length ? `Set ${plural(ids.length, 'person', 'people')} to ${v}` : `Already ${v}`, ids.length ? { label: 'Undo', fn: () => { before.forEach(([id, s]) => updatePerson(id, { status: s }, { quiet: true })); refresh({ table: true }); } } : null);
+  if (ids.length) undoable(`Set ${plural(ids.length, 'person', 'people')} to ${v}`, uhPatches(before.map(([id, s]) => ({ id, before: { status: s }, after: { status: v } })))); else toast(`Already ${v}`);
 });
 
 // issues
@@ -3988,15 +4025,15 @@ $('issues').addEventListener('click', e => {
   if (e.target.closest('[data-matchall]')) { openMatch(null, e.target.closest('button')); return; }
   if (!li) return; const x = state.issues.find(i => i.key === li.dataset.key); if (!x) return;
   const link = e.target.closest('[data-link]');
-  if (link) { const id = link.dataset.link, p = state.roster.find(q => q._id === id), prev = p.sys; updatePerson(id, { sys: x.name }); toast(`${x.name} linked to ${p.name}`, { label: 'Undo', fn: () => updatePerson(id, { sys: prev || '' }) }); return; }
-  if (e.target.closest('[data-addnew]')) { const id = addPerson({ name: x.name }); toast(`Added ${x.name}. Set the brand, team and ID in People.`, { label: 'Undo', fn: () => removePeople([id]) }); return; }
+  if (link) { const id = link.dataset.link, p = state.roster.find(q => q._id === id), prev = p.sys; updatePerson(id, { sys: x.name }); undoable(`${x.name} linked to ${p.name}`, uhPatch(id, { sys: prev || '' }, { sys: x.name })); return; }
+  if (e.target.closest('[data-addnew]')) { const id = addPerson({ name: x.name }); undoable(`Added ${x.name}. Set the brand, team and ID in People.`, { ...uhAdded(id), label: `Added ${x.name}` }); return; }
   if (e.target.closest('[data-ignore]')) { state.ignored.add(x.key); refresh(); }
 });
 $('issues').addEventListener('change', e => {
   const s = e.target.closest('[data-linkto]'); if (!s || !s.value) return;
   const x = state.issues.find(i => i.key === s.dataset.linkto), p = state.roster.find(q => q._id === s.value); if (!x || !p) return;
   const prev = p.sys; updatePerson(p._id, { sys: x.name });
-  toast(`${x.name} linked to ${p.name}`, { label: 'Undo', fn: () => updatePerson(p._id, { sys: prev || '' }) });
+  undoable(`${x.name} linked to ${p.name}`, uhPatch(p._id, { sys: prev || '' }, { sys: x.name }));
 });
 
 // preview + person
@@ -4060,7 +4097,7 @@ $('v-email').addEventListener('click', e => {
 });
 $('revPicker').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; loadRevFile(f); });
 $('mSrc').addEventListener('click', e => { const f = e.target.closest('button')?.dataset.f; if (!f) return; state.mailPick = f; lastMailHtml = ''; renderWs(); const b = $('mSrc').querySelector(`[data-f="${f}"]`); if (b) b.focus(); });
-$('mStage').addEventListener('click', e => { const f = e.target.closest('button')?.dataset.f; if (!f) return; state.mailStage = f; lastMailHtml = ''; renderEmail(); renderSteps(); });
+$('mStage').addEventListener('click', e => { const f = e.target.closest('button')?.dataset.f; if (!f) return; state.mailStage = f; if (state.mailKind === 'ded') { const mm = mailMonth(); lsSet('mc-dedstage:' + ymKey(mm.y, mm.m), f); } lastMailHtml = ''; renderEmail(); renderSteps(); });   // the deduction email opens on it next time
 let mailRaf = 0; const mailRender = () => { cancelAnimationFrame(mailRaf); mailRaf = requestAnimationFrame(renderEmail); };
 for (const [id, key] of [['mTo', 'to'], ['mCc', 'cc'], ['mGreeting', 'greeting'], ['mSign', 'sign']]) $(id).addEventListener('input', e => { mailCfg()[key] = e.target.value; if (key === 'to') mToHint(); mailRender(); persistMail(); });
 /** under To: nobody in it yet (the tool ships with no address) says so, and that what is typed is kept for every month */
@@ -4127,32 +4164,35 @@ noteOn('click', e => {
   if (b.dataset.redo) { state.attUndo.delete(b.dataset.redo); persistAtt(); refresh(); renderNotes(); return; }
   if (b.dataset.rmnp) {
     const gone = removePeople(rosterRows().filter(p => Core.notAPerson(p.name)).map(p => p._id)); renderNotes();
-    toast(`Removed ${plural(gone.length, 'entry', 'entries')} that ${gone.length === 1 ? 'was' : 'were'} not a person.`, { label: 'Undo', fn: () => { restorePeople(gone); refresh(); renderNotes(); } }); return;
+    const m = `Removed ${plural(gone.length, 'entry', 'entries')} that ${gone.length === 1 ? 'was' : 'were'} not a person.`; if (gone.length) undoable(m, uhRemoved(gone)); else toast(m); return;
   }
   if (b.dataset.attadd != null && state.attRes) {
     const u = state.attRes.unmatched[+b.dataset.attadd]; if (!u) return;
     if (Core.notAPerson(u.name)) { toast(`"${normSpace(u.name)}" is a day code or a heading from the sheet, not a person: it is not added.`); return; }
     const brand = BRANDS.find(x => normName(x) === normName(u.team)) || 'Virgin', team = DEP_ORDER.find(x => normName(x) === normName(u.dep)) || 'CC';
     const id = addPerson({ name: normSpace(u.name), nid: Core.cleanId(u.idRaw) || '', brand, team });
-    renderNotes(); toast(`Added ${u.name} (${brand} · ${team}). Check them in People.`, { label: 'Undo', fn: () => { removePeople([id]); renderNotes(); } }); return;
+    renderNotes(); undoable(`Added ${u.name} (${brand} · ${team}). Check them in People.`, { ...uhAdded(id), label: `Added ${normSpace(u.name)}` }); return;
   }
+  if (b.dataset.gonote === 'hiredates') { closeDrawer(); setStep('review'); setTab('people', false); $('rosterPicker').click(); return; }   // People › Import roster reads HR's hire dates
   if (b.dataset.gonote) { closeDrawer(); if (b.dataset.gonote === 'dups') openDups(); else if (b.dataset.gonote === 'history' || b.dataset.gonote === 'kpi') { setStep('review'); setTab(b.dataset.gonote, false); } else setStep(b.dataset.gonote); }
 });
 noteOn('change', e => {
   const s = e.target.closest('[data-attlink]'); if (!s || !s.value || !state.attRes) return;
   const u = state.attRes.unmatched[+s.dataset.attlink], p = state.roster.find(q => q._id === s.value); if (!u || !p) return;
-  state.attLinks.set(normName(u.name), p._id); persistLinks(); refresh(); renderNotes();
-  toast(`${u.name} is now read as ${p.name}`, { label: 'Undo', fn: () => { state.attLinks.delete(normName(u.name)); persistLinks(); refresh(); renderNotes(); } });
+  const n = normName(u.name), was = state.attLinks.get(n), put = pid => () => { if (pid) state.attLinks.set(n, pid); else state.attLinks.delete(n); persistLinks(); refresh(); renderNotes(); };
+  put(p._id)();
+  undoable(`${u.name} is now read as ${p.name}`, { undo: put(was), redo: put(p._id), keys: ['config/attLinks'] });
 });
 
 // attendance card on Import
 $('attCard').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.unatt) {
-    const f = state.attFiles.find(x => x.name === b.dataset.unatt), before = upInBuild(), kx = f ? ksrcOf(f.name) : [];
-    state.attFiles = state.attFiles.filter(x => x !== f); kx.forEach(([k]) => ksrcSet(k, f.name, null));   // its Utilization goes with it
-    if (f) impLogAdd('removed', `Removed attendance sheet: ${f.name}`); refresh(); upPrune(before);
-    if (f) toast(`Removed ${f.name}`, { label: 'Undo', fn: () => { state.attFiles.push(f); kx.forEach(([k, rec]) => ksrcSet(k, f.name, rec)); impLogAdd('read', `Put back attendance sheet: ${f.name}`); refresh(); upPutBack(f.upId); } });
+    const f = state.attFiles.find(x => x.name === b.dataset.unatt), kx = f ? ksrcOf(f.name) : [];
+    const out = () => { const before = upInBuild(); state.attFiles = state.attFiles.filter(x => x !== f); kx.forEach(([k]) => ksrcSet(k, f.name, null)); if (f) impLogAdd('removed', `Removed attendance sheet: ${f.name}`); refresh(); upPrune(before); };   // its Utilization goes with it
+    out();
+    if (f) undoable(`Removed ${f.name}`, { undo: () => { if (state.attFiles.some(x => x.name === f.name)) throw uhNo('a sheet of that name is back in Build'); state.attFiles.push(f); kx.forEach(([k, rec]) => ksrcSet(k, f.name, rec)); impLogAdd('read', `Put back attendance sheet: ${f.name}`); refresh(); upPutBack(f.upId); },
+      redo: () => { if (!state.attFiles.includes(f)) throw uhNo('it is no longer in Build'); out(); }, keys: ['build/att:' + f.name, ...kx.map(([k]) => 'ksrc/' + k)] });
   }
   if (b.id === 'attNotes') openNotes();
   if (b.id === 'attPick') $('picker').click();
@@ -4161,7 +4201,7 @@ $('attCard').addEventListener('click', e => {
 // IDs file card + note actions
 $('idsCard').addEventListener('click', e => {
   if (e.target.closest('#idsNotes')) openNotes();
-  if (e.target.closest('#idsRemove')) { const old = state.idsFile; state.idsFile = null; persistIds(); refresh(); toast('IDs file removed. The IDs already added to the roster stay.', { label: 'Undo', fn: () => { state.idsFile = old; persistIds(); refresh(); } }); }
+  if (e.target.closest('#idsRemove')) { const old = state.idsFile, put = v => () => { state.idsFile = v; persistIds(); refresh(); }; put(null)(); undoable('IDs file removed. The IDs already added to the roster stay.', { undo: put(old), redo: put(null), keys: ['config/ids'], label: 'IDs file removed' }); }
 });
 noteOn('click', e => {
   const u = e.target.closest('[data-idsundo]');
@@ -4169,9 +4209,9 @@ noteOn('click', e => {
   const b = e.target.closest('[data-ida]'); if (!b) return;
   const a = b.dataset.ida, x = b.dataset.idx, v = b.dataset.idv, F = state.idsFile;
   if (a === 'keep') keepIds(x);
-  if (a === 'useid' || a === 'fuzzyyes') { const p = state.roster.find(q => q._id === x); if (p) { const prev = p.nid; updatePerson(x, { nid: v }, { quiet: true }); toast(`${p.name}: ID ${v}`, { label: 'Undo', fn: () => { updatePerson(x, { nid: prev || '' }); renderNotes(); } }); } }
-  if (a === 'usebt') { const [brand, team] = v.split('|'); const p = state.roster.find(q => q._id === x); if (p) { const prev = { brand: p.brand, team: p.team }; updatePerson(x, { brand, team }, { quiet: true }); toast(`${p.name}: ${brand} · ${team}`, { label: 'Undo', fn: () => { updatePerson(x, prev); renderNotes(); } }); } }
-  if (a === 'addrow' && state.idSync) { const r = state.idSync.notOn[+x]; if (r) { const id = addPerson({ name: r.name, nid: r.id, brand: BRANDS.includes(r.brand) ? r.brand : 'Virgin', team: DEP_ORDER.includes(r.team) ? r.team : 'CC' }, { quiet: true }); toast(`Added ${r.name}`, { label: 'Undo', fn: () => { removePeople([id]); renderNotes(); } }); } }
+  if (a === 'useid' || a === 'fuzzyyes') { const p = state.roster.find(q => q._id === x); if (p) { const prev = p.nid; updatePerson(x, { nid: v }, { quiet: true }); undoable(`${p.name}: ID ${v}`, uhPatch(x, { nid: prev || '' }, { nid: v })); } }
+  if (a === 'usebt') { const [brand, team] = v.split('|'); const p = state.roster.find(q => q._id === x); if (p) { const prev = { brand: p.brand, team: p.team }; updatePerson(x, { brand, team }, { quiet: true }); undoable(`${p.name}: ${brand} · ${team}`, uhPatch(x, prev, { brand, team })); } }
+  if (a === 'addrow' && state.idSync) { const r = state.idSync.notOn[+x]; if (r) { const id = addPerson({ name: r.name, nid: r.id, brand: BRANDS.includes(r.brand) ? r.brand : 'Virgin', team: DEP_ORDER.includes(r.team) ? r.team : 'CC' }, { quiet: true }); undoable(`Added ${r.name}`, uhAdded(id)); } }
   refresh(); renderNotes();
 });
 
@@ -4180,9 +4220,10 @@ $('buildInc').addEventListener('click', buildInc);
 $('buildSl').addEventListener('click', buildSl);
 $('slListBtn').addEventListener('click', () => slPicker.click());
 $('histAdd').addEventListener('click', async () => {
-  const k0 = ymKey(state.y, state.m), old = state.history[k0];
+  const was = { ...state.history };
   const k = await saveMonthToHistory('this page'); if (!k) return; renderExport();
-  toast(`${ymLabel(k)} ${old ? 'updated in' : 'added to'} the history`, { label: 'Undo', fn: () => { if (old) putHistory(old); else dropHistory(k); render(); } });
+  const old = was[k], now = state.history[k];
+  undoable(`${ymLabel(k)} ${old ? 'updated in' : 'added to'} the history`, { undo: () => { if (old) putHistory(old); else dropHistory(k); render(); }, redo: () => { putHistory(now); render(); }, keys: ['history/' + k] });
 });
 // KPI results tab, person card, import card
 $('kTeam').addEventListener('change', e => { state.kpiTeam = e.target.value; renderKpiTab(); });
@@ -4204,23 +4245,45 @@ $('personBody').addEventListener('click', async e => {
 });
 $('kpiCardImp').addEventListener('click', e => {
   if (e.target.closest('[data-gokpi]')) { setStep('review'); setTab('kpi', false); }
-  if (e.target.closest('#kpiRemove')) { const k = monthKey(), old = state.kpiFiles[k]; delete state.kpiFiles[k]; if (state.db) queueWrite('kpi/' + k, () => state.db.doc('kpi/' + k).delete()); refresh(); toast('KPI file removed', { label: 'Undo', fn: () => { state.kpiFiles[k] = old; if (state.db) queueWrite('kpi/' + k, () => state.db.doc('kpi/' + k).set(old)); refresh(); } }); }
+  if (e.target.closest('#kpiRemove')) { const k = monthKey(), old = state.kpiFiles[k], put = v => () => { if (v) state.kpiFiles[k] = v; else delete state.kpiFiles[k]; if (state.db) queueWrite('kpi/' + k, () => (v ? state.db.doc('kpi/' + k).set(v) : state.db.doc('kpi/' + k).delete())); refresh(); }; put(null)(); undoable('KPI file removed', { undo: put(old), redo: put(null), keys: ['kpi/' + k] }); }
 });
 // scorecard editor
+/** an Undo or a Redo in the scorecard editor: it runs on the set it was made in (found again by its month), then saves it */
+function scoreRun(ek, fn, what) {
+  if (ek && !state.rules[ek]) throw uhNo('those rules are no longer there');
+  const keep = state.ruleEdit; state.ruleEdit = ek;
+  try { fn(ruleCards()); scoreChanged(what); } finally { state.ruleEdit = keep; }
+}
 $('scoreBtn').addEventListener('click', () => { renderScore(); openDrawer('dScore'); });
 $('scoreBody').addEventListener('click', e => {
   const tb = e.target.closest('#scTeams button'); if (tb) { state.scoreTeam = tb.dataset.f; renderScore(); return; }
   if (e.target.closest('#ruleNew')) { startRules($('ruleFrom').value); return; }
-  const rd = e.target.closest('#ruleDel'); if (rd) { if (!rd.dataset.confirm) { rd.dataset.confirm = '1'; rd.textContent = 'Click again to remove'; return; } dropRules(ruleEditKey()); return; }
+  const rd = e.target.closest('#ruleDel'); if (rd) { dropRules(ruleEditKey()); return; }   // at once: Undo puts the set back
   if (countClick(e)) return;   // How it is counted (rules.js)
   if (!canRules()) return;
   const C = ruleCards(), card = C.teams[state.scoreTeam], T = state.scoreTeam;
   const sc = e.target.closest('[data-cscope]'); if (sc) { const v = sc.dataset.cscope; if ((card.scope || 'all') === v) return; if (v === 'brand') card.scope = 'brand'; else delete card.scope; scoreChanged(`${T}: month figures ${v === 'brand' ? 'of the person\'s brand' : 'of all brands'}`); return; }
   if (e.target.closest('#scAdd')) { const t = $('scAddTeam').value; C.teams[t] = { title: `${DEP_NAMES[t] || t} scorecard`, kpis: JSON.parse(JSON.stringify(C.teams.CC ? C.teams.CC.kpis : [])) }; state.scoreTeam = t; scoreChanged(`Added a ${t} scorecard, copied from CC`); toast(`Added a ${t} scorecard, copied from CC. Change the KPIs to match.`); return; }
   if (e.target.closest('#scKpiAdd')) { card.kpis.push({ id: 'k' + Date.now().toString(36), name: 'New KPI', src: 'file', unit: 'pct', dir: 'high', weight: 0, bands: [0.95, 0.9, 0.85, 0.8], aliases: [] }); scoreChanged(`${T}: added a KPI`); return; }
-  const d = e.target.closest('[data-sdel]'); if (d) { const i = +d.dataset.sdel, old = card.kpis[i]; card.kpis.splice(i, 1); scoreChanged(`${T}: removed ${old.name}`); toast(`Removed ${old.name}`, { label: 'Undo', fn: () => { card.kpis.splice(i, 0, old); scoreChanged(`${T}: put ${old.name} back`); } }); return; }
-  if (e.target.closest('#scReset')) { const def = Kpi.DEFAULTS().teams[T], old = JSON.parse(JSON.stringify(card)); if (!def) return; C.teams[T] = def; scoreChanged(`${T}: back to kpi.xlsx`); toast(`${T} reset to kpi.xlsx`, { label: 'Undo', fn: () => { C.teams[T] = old; scoreChanged(`${T}: the reset undone`); } }); return; }
-  if (e.target.closest('#scRemove')) { const old = C.teams[T]; delete C.teams[T]; state.scoreTeam = 'CC'; scoreChanged(`Removed the ${T} scorecard`); toast(`Removed the ${T} scorecard`, { label: 'Undo', fn: () => { C.teams[T] = old; state.scoreTeam = T; scoreChanged(`Put the ${T} scorecard back`); } }); }
+  const d = e.target.closest('[data-sdel]'); if (d) {
+    const i = +d.dataset.sdel, old = clone(card.kpis[i]), ek = ruleEditKey(), same = q => q && (old.id ? q.id === old.id : q.name === old.name);
+    card.kpis.splice(i, 1); scoreChanged(`${T}: removed ${old.name}`);
+    undoable(`Removed ${old.name}`, {   // the KPI is found by its id, not by its row
+      undo: () => scoreRun(ek, C2 => { const c = C2.teams[T]; if (!c) throw uhNo(`the ${T} scorecard is no longer there`); if (c.kpis.some(same)) throw uhNo(`${old.name} is there again`); c.kpis.splice(Math.min(i, c.kpis.length), 0, clone(old)); }, `${T}: put ${old.name} back`),
+      redo: () => scoreRun(ek, C2 => { const c = C2.teams[T], j = c ? c.kpis.findIndex(same) : -1; if (j < 0) throw uhNo(`${old.name} is no longer on the ${T} scorecard`); c.kpis.splice(j, 1); }, `${T}: removed ${old.name}`),
+      keys: [uhRulesKey(ek)], can: () => canRules() });
+    return;
+  }
+  if (e.target.closest('#scReset')) {
+    const def = Kpi.DEFAULTS().teams[T], old = JSON.parse(JSON.stringify(card)), ek = ruleEditKey(); if (!def) return; C.teams[T] = def; scoreChanged(`${T}: back to kpi.xlsx`);
+    undoable(`${T} reset to kpi.xlsx`, { undo: () => scoreRun(ek, C2 => { C2.teams[T] = clone(old); }, `${T}: the reset undone`), redo: () => scoreRun(ek, C2 => { C2.teams[T] = Kpi.DEFAULTS().teams[T]; }, `${T}: back to kpi.xlsx`), keys: [uhRulesKey(ek)], can: () => canRules() });
+    return;
+  }
+  if (e.target.closest('#scRemove')) {
+    const old = clone(C.teams[T]), ek = ruleEditKey(); delete C.teams[T]; state.scoreTeam = 'CC'; scoreChanged(`Removed the ${T} scorecard`);
+    undoable(`Removed the ${T} scorecard`, { undo: () => scoreRun(ek, C2 => { if (C2.teams[T]) throw uhNo(`a ${T} scorecard is there again`); C2.teams[T] = clone(old); state.scoreTeam = T; }, `Put the ${T} scorecard back`),
+      redo: () => scoreRun(ek, C2 => { if (!C2.teams[T]) throw uhNo(`the ${T} scorecard is no longer there`); delete C2.teams[T]; state.scoreTeam = 'CC'; }, `Removed the ${T} scorecard`), keys: [uhRulesKey(ek)], can: () => canRules() });
+  }
 });
 $('scoreBody').addEventListener('change', e => {
   const el = e.target;
@@ -4242,7 +4305,8 @@ $('scoreBody').addEventListener('change', e => {
     if (v == null) delete o[b]; else o[b] = v;
     if (Object.keys(o).length) card.pay = o; else delete card.pay;
     const what = `${T}: base for ${b} ${was ? `${was} SR` : 'the brand\'s'} → ${v ? `${v} SR` : 'the brand\'s'}`; scoreChanged(what);
-    toast(what, { label: 'Undo', fn: () => { if (old === undefined) delete card.pay; else card.pay = old; scoreChanged(`${T}: base for ${b} back`); } }); return;
+    const ek = ruleEditKey(), now = card.pay === undefined ? undefined : clone(card.pay), put = (x, w) => () => scoreRun(ek, C2 => { const c = C2.teams[T]; if (!c) throw uhNo(`the ${T} scorecard is no longer there`); if (x === undefined) delete c.pay; else c.pay = clone(x); }, w);
+    undoable(what, { undo: put(old, `${T}: base for ${b} back`), redo: put(now, what), keys: [uhRulesKey(ek)], can: () => canRules() }); return;
   }
   if (el.id === 'scTitle') { const old = card.title; card.title = normSpace(el.value) || card.title; scoreChanged(`${T}: scorecard name "${old}" → "${card.title}"`); return; }
   const tr = el.closest('tr[data-ki]'); if (!tr) return; const k = card.kpis[+tr.dataset.ki];
@@ -4269,7 +4333,11 @@ $('p-history').addEventListener('click', async e => {
   if (e.target.closest('[data-hdrop]')) { $('histPicker').click(); return; }
   const o = e.target.closest('[data-open]'); if (o) { openPerson(o.dataset.open); return; }
   const s = e.target.closest('[data-hsort]'); if (s) { state.histSort = s.dataset.hsort; renderHistory(); return; }
-  const d = e.target.closest('[data-histdrop]'); if (d) { const k = d.dataset.histdrop, old = dropHistory(k); renderHistory(); toast(`${ymLabel(k)} removed from the history`, { label: 'Undo', fn: () => { putHistory(old); renderHistory(); } }); return; }
+  const d = e.target.closest('[data-histdrop]'); if (d) {
+    const k = d.dataset.histdrop, old = dropHistory(k), m = `${ymLabel(k)} removed from the history`; renderHistory();
+    if (old) undoable(m, { undo: () => { if (state.history[k]) throw uhNo(`${ymLabel(k)} is in the history again`); putHistory(old); renderHistory(); }, redo: () => { if (!state.history[k]) throw uhNo(`${ymLabel(k)} is no longer in the history`); dropHistory(k); renderHistory(); }, keys: ['history/' + k] }); else toast(m);
+    return;
+  }
   if (e.target.closest('[data-histsave]')) { const k = await saveMonthToHistory('this page'); if (k) { renderHistory(); toast(`${ymLabel(k)} added to the history`); } }
 });
 
@@ -4281,7 +4349,12 @@ $('personBody').addEventListener('click', e => {
 });
 $('formBody').addEventListener('click', e => {
   if (e.target.closest('[data-fadd]')) { readFormInputs(); state.form.results.push({ on: true, metric: '', target: '', result: '', status: '' }); renderForm(); const ins = $('formBody').querySelectorAll('[data-k="metric"]'); if (ins.length) ins[ins.length - 1].focus(); return; }
-  if (e.target.closest('[data-freset]')) { readFormInputs(); const d = formDefaults(state.form.kind, state.form.pid), old = clone(state.form.results); state.form.results = d.results; state.form.details = d.details; renderForm(); toast('Results replaced with the KPI metrics', { label: 'Undo', fn: () => { state.form.results = old; renderForm(); } }); return; }
+  if (e.target.closest('[data-freset]')) {
+    readFormInputs(); const F = state.form, id = F.id, d = formDefaults(F.kind, F.pid), old = clone({ results: F.results, details: F.details || null }), now = clone({ results: d.results, details: d.details || null });
+    F.results = d.results; F.details = d.details; renderForm();
+    const put = v => () => { const G = state.form; if (!G || G.id !== id || openId !== 'dForm') throw uhNo('that form is no longer open'); readFormInputs(); const x = clone(v); G.results = x.results; G.details = x.details || undefined; renderForm(); };
+    undoable('Results replaced with the KPI metrics', { undo: put(old), redo: put(now), keys: ['formdraft/' + id] }); return;
+  }
   const o = e.target.closest('[data-fout]'); if (o) { readFormInputs(); state.form.outcome = o.dataset.fout; renderForm(); $('formBody').querySelector(`[data-fout="${o.dataset.fout}"]`).focus(); return; }
   const st = e.target.closest('[data-fstatus]'); if (st) { readFormInputs(); state.form.status = st.dataset.fstatus; renderForm(); $('formBody').querySelector(`[data-fstatus="${st.dataset.fstatus}"]`).focus(); return; }
   const vd = e.target.closest('[data-fvd]'); if (vd) { readFormInputs(); state.form.vd = vd.dataset.fvd; renderForm(); $('formBody').querySelector(`[data-fvd="${vd.dataset.fvd}"]`).focus(); return; }
@@ -4294,7 +4367,12 @@ $('formSwitch').addEventListener('click', () => { if (!state.form) return; if (!
 // settings: logo, incentive teams, manager
 $('logoPick').addEventListener('click', () => $('logoPicker').click());
 $('logoPicker').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; setLogoFile(f); });
-$('logoRemove').addEventListener('click', () => { const old = state.logo; state.logo = BUILTIN_LOGO; logoPx = null; if (state.db) queueWrite('config/logo', () => state.db.doc('config/logo').delete()); renderLogo(); render(); toast('Back to the Beyond One logo', { label: 'Undo', fn: () => { state.logo = old; logoPx = null; if (state.db) queueWrite('config/logo', () => state.db.doc('config/logo').set(old)); renderLogo(); render(); } }); });
+/** the logo as it is put by Undo and Redo, and by Back to the Beyond One logo: the built-in one is no record */
+function logoPut(v) { state.logo = v; logoPx = null; if (state.db) queueWrite('config/logo', () => (!v || v === BUILTIN_LOGO ? state.db.doc('config/logo').delete() : state.db.doc('config/logo').set(v))); renderLogo(); render(); }
+$('logoRemove').addEventListener('click', () => {
+  const old = state.logo; logoPut(BUILTIN_LOGO);
+  undoable('Back to the Beyond One logo', { undo: () => logoPut(old), redo: () => logoPut(BUILTIN_LOGO), keys: ['config/logo'] });
+});
 $('incFull').addEventListener('change', () => { state.settings.incFullAdhTeams = [...$('incFull').querySelectorAll('input:checked')].map(i => i.value); refresh(); persistSettings(); });
 $('attTplTeams').addEventListener('change', () => { state.settings.attTplTeams = [...$('attTplTeams').querySelectorAll('input:checked')].map(i => i.value); refresh(); persistSettings(); });
 for (const [id, key] of [['mgrName', 'manager'], ['mgrTitle', 'managerTitle']]) $(id).addEventListener('change', e => { state.settings[key] = normSpace(e.target.value) || DEFAULTS[key]; e.target.value = state.settings[key]; persistSettings(); });
@@ -4315,7 +4393,7 @@ $('pgrid').addEventListener('click', e => { const b = e.target.closest('[data-op
 $('personBody').addEventListener('change', e => {
   const f = e.target.dataset && e.target.dataset.pf; if (!f || !state.personId) return;
   if (f === 'spvName') { commitSup(state.personId, normSpace(e.target.value), e.target); refresh(); return; }
-  if (f === 'base') { const n = normSpace(e.target.value) === '' ? null : Math.round(+e.target.value); if (n != null && !(n > 0)) { toast('Type the base in SR, or leave it empty for the brand\'s.'); return; } updatePerson(state.personId, { base: n }); return; }
+  if (f === 'base') { const n = normSpace(e.target.value) === '' ? null : Math.round(+e.target.value); if (n != null && !(n > 0)) { toast('Type the base in SR, or leave it empty for the brand\'s.'); return; } const p0 = state.roster.find(x => x._id === state.personId), was = p0 ? p0.base ?? null : null; updatePerson(state.personId, { base: n }); if (p0) uhField(p0._id, 'base', was, n, `Incentive base of ${p0.name}: ${n == null ? 'the brand\'s' : n + ' SR'}`); return; }
   if (f === 'email' && normSpace(e.target.value) && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normSpace(e.target.value))) { toast('That does not look like an email address.'); return; }
   if (f === 'joined') {
     const v = normSpace(e.target.value) === '' ? '' : Core.cleanDate(e.target.value), p = state.roster.find(x => x._id === state.personId); if (!p) return;
@@ -4323,16 +4401,22 @@ $('personBody').addEventListener('change', e => {
     if ((p.joined || '') === v) return;
     const prev = p.joined || ''; updatePerson(p._id, { joined: v });
     const from = eligFrom({ joined: v }, rulesFor(monthKey()).elig.minMonths);
-    toast(v ? `Joined ${Forms.fmtDate(v)}${from ? `: earns the incentive from ${ymLabel(from)}` : ''}.` : 'Joining date cleared.', { label: 'Undo', fn: () => updatePerson(p._id, { joined: prev }) }); return;
+    undoable(v ? `Joined ${Forms.fmtDate(v)}${from ? `: earns the incentive from ${ymLabel(from)}` : ''}.` : 'Joining date cleared.', { ...uhPatch(p._id, { joined: prev }, { joined: v }), label: `Joining date of ${p.name}: ${v ? Forms.fmtDate(v) : 'cleared'}` }); return;
   }
   const v = f === 'brand' || f === 'team' ? e.target.value : normSpace(e.target.value);
   const p = state.roster.find(x => x._id === state.personId); if (!p || (p[f] ?? '') === v) return;
   const prev = p[f] ?? '';
   updatePerson(p._id, { [f]: v });
   if (f === 'sys') afterSysEdit(p, prev, v);
-  else if (f === 'card') { const c = cardOf({ ...p, card: v }, monthKey()); toast(`Scored with ${c ? c.title : 'no scorecard'}${v ? '' : ' (the team\'s)'}.`, { label: 'Undo', fn: () => updatePerson(p._id, { card: prev }) }); }
-  else if (f === 'name') toast(`Saved. Name: ${v || '(empty)'}`, { label: 'Undo', fn: () => updatePerson(p._id, { [f]: prev }) });
+  else if (f === 'card') { const c = cardOf({ ...p, card: v }, monthKey()); undoable(`Scored with ${c ? c.title : 'no scorecard'}${v ? '' : ' (the team\'s)'}.`, { ...uhPatch(p._id, { card: prev }, { card: v }), label: `${p.name} scored with ${c ? c.title : 'no scorecard'}` }); }
+  else if (f === 'name') undoable(`Saved. Name: ${v || '(empty)'}`, { ...uhPatch(p._id, { name: prev }, { name: v }), label: `Renamed ${prev || 'a person'} to ${v || '(empty)'}` });
+  else uhField(p._id, f, prev, v, pfWords(p, f, prev, v));
 });
+/** the words of a person's field changed in a box, for Undo and Redo */
+function pfWords(p, f, was, v) {
+  const L = { name: 'Name', nid: 'National ID', email: 'Work email', brand: 'Brand', team: 'Team', sys: 'System name', spv: 'Supervisor', status: 'Status', joined: 'Joining date' };
+  return f === 'name' ? `Renamed ${was || 'a person'} to ${v || '(empty)'}` : `${L[f] || f} of ${p.name || 'a person'}: ${v || '(empty)'}`;
+}
 $('personBody').addEventListener('toggle', e => { if (e.target.classList && e.target.classList.contains('pedit')) state.peditOpen = e.target.open; }, true);
 $('personBody').addEventListener('click', e => {
   const m = e.target.closest('[data-phm]'); if (m) { state.phMetric = m.dataset.phm; renderPerson(); const b = $('personBody').querySelector(`[data-phm="${m.dataset.phm}"]`); if (b) b.focus(); return; }
@@ -4341,7 +4425,7 @@ $('personBody').addEventListener('click', e => {
   if (e.target.closest('[data-hdrop]')) { $('histPicker').click(); return; }
   if (e.target.closest('[data-premove]')) {
     const id = state.personId, gone = removePeople([id]); closeDrawer();
-    toast(`Removed ${normSpace(gone[0] && gone[0].name) || 'the person'}`, { label: 'Undo', fn: () => restorePeople(gone) });
+    const m = `Removed ${normSpace(gone[0] && gone[0].name) || 'the person'}`; if (gone.length) undoable(m, uhRemoved(gone)); else toast(m);
   }
 });
 $('personBody').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-hdrop]')) { e.preventDefault(); $('histPicker').click(); } });

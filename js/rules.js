@@ -86,15 +86,24 @@ async function startRules(from) {
   if (state.db) { try { await queueWrite('rules/' + from, () => state.db.doc('rules/' + from).set(JSON.parse(JSON.stringify(v)))); } catch (e) { toast(`Not saved (${(e && e.code) || 'error'}).`); } }
   toast(`New rules from ${ymLabel(from)}. Change them here; earlier months keep theirs.`);
   renderScore(); refresh(); if (state.ws !== 'build') renderWs();
+  const v0 = JSON.parse(JSON.stringify(v));   // Undo removes the new set (as Remove does, without a second entry); Redo puts it back as it was made
+  uhRecord({ label: `New rules from ${ymLabel(from)}`, keys: ['rules/' + from], can: () => canRules(), undo: () => dropRules(from, true),
+    redo: () => {
+      if (state.rules[from]) throw uhNo(`rules from ${ymLabel(from)} are there again`);
+      state.rules[from] = JSON.parse(JSON.stringify(v0)); state.ruleEdit = from; state.rulesVer++; state.incModelCache = null;
+      if (state.db) queueWrite('rules/' + from, () => state.db.doc('rules/' + from).set(JSON.parse(JSON.stringify(v0))));
+      renderScore(); refresh(); if (state.ws !== 'build') renderWs();
+    } });
 }
-async function dropRules(from) {
-  if (!canRules() || !state.rules[from]) return;
-  const old = state.rules[from]; delete state.rules[from]; state.ruleEdit = null; state.rulesVer++; state.incModelCache = null;
+async function dropRules(from, again) {   // again: the Redo of a removal (no new entry in the history)
+  if (!canRules() || !state.rules[from]) { if (again) throw uhNo('those rules are not there any more'); return; }
+  const old = state.rules[from], oldC = JSON.parse(JSON.stringify(old)); delete state.rules[from]; state.ruleEdit = null; state.rulesVer++; state.incModelCache = null;
   const prev = rulesFor(from), at = new Date().toISOString(), what = `Removed the rules from ${ymLabel(from)}: those months use ${prev.from ? `the rules from ${ymLabel(prev.from)}` : 'the first rules'} again`;
   if (prev.v) { prev.v.log = [...(prev.v.log || []), { at, by: whoNow(), what }]; const body = JSON.parse(JSON.stringify(prev.v)); if (state.db) queueWrite('rules/' + prev.from, () => state.db.doc('rules/' + prev.from).set(body)).catch(() => {}); }
   else { state.cards.log = [...(state.cards.log || []), { at, by: whoNow(), what }]; persistCards(); }
   if (state.db) queueWrite('rules/' + from, () => state.db.doc('rules/' + from).delete()).catch(() => {});
-  toast(what, { label: 'Undo', fn: () => { state.rules[from] = old; state.rulesVer++; if (state.db) queueWrite('rules/' + from, () => state.db.doc('rules/' + from).set(JSON.parse(JSON.stringify(old)))); renderScore(); refresh(); } });
+  if (!again) undoable(what, { undo: () => { if (state.rules[from]) throw uhNo(`rules from ${ymLabel(from)} are there again`); state.rules[from] = JSON.parse(JSON.stringify(oldC)); state.rulesVer++; if (state.db) queueWrite('rules/' + from, () => state.db.doc('rules/' + from).set(JSON.parse(JSON.stringify(oldC)))); renderScore(); refresh(); },
+    redo: () => dropRules(from, true), keys: ['rules/' + from, uhRulesKey(prev.from)], can: () => canRules() });
   renderScore(); refresh(); if (state.ws !== 'build') renderWs();
 }
 /** the rules collection, live */
@@ -228,7 +237,9 @@ function countSet(patch, reset) {
   state.cntOpen = true;
   scoreChanged(what);
   const after = cntEarned(); let n = 0; for (const [x, e] of after) if (before.has(x) && before.get(x) !== e) n++;
-  toast(`${what.replace(/^How it is counted: /, '')}.${n ? ` ${plural(n, 'earned SR')} change in the open months.` : ''}`, { label: 'Undo', fn: () => { if (old === undefined) delete tgt.count; else tgt.count = old; scoreChanged(`How it is counted: undone (${what.replace(/^How it is counted: /, '')})`); } });
+  const oldC = old === undefined ? undefined : JSON.parse(JSON.stringify(old)), bC = JSON.parse(JSON.stringify(b));
+  const put = (c, w) => { const T = ek ? state.rules[ek] : state.cards; if (!T) throw uhNo('those rules are no longer there'); if (c === undefined || !Object.keys(Kpi.countDiff(c)).length) delete T.count; else T.count = JSON.parse(JSON.stringify(c)); const k2 = state.ruleEdit; state.ruleEdit = ek; scoreChanged(w); state.ruleEdit = k2; };
+  undoable(`${what.replace(/^How it is counted: /, '')}.${n ? ` ${plural(n, 'earned SR')} change in the open months.` : ''}`, { undo: () => put(oldC, `How it is counted: undone (${what.replace(/^How it is counted: /, '')})`), redo: () => put(bC, what), keys: [uhRulesKey(ek)], can: () => canRules() });
 }
 /** a change in the section: a code ticked, a number or a choice */
 function countChange(el) {
@@ -295,7 +306,7 @@ function peopleBasesHtml() {
 }
 function peopleBasesClick(e) {
   const d = e.target.closest('[data-pbdel]'), ek = ruleEditKey();
-  if (d) { const pid = d.dataset.pbdel, old = (ruleCards().people || {})[pid]; if (old && setSetBase(ek, pid, null, '')) toast('Own base taken away', { label: 'Undo', fn: () => setSetBase(ek, pid, old.base, old.src || '') }); return true; }
+  if (d) { const pid = d.dataset.pbdel, old = (ruleCards().people || {})[pid]; if (old && setSetBase(ek, pid, null, '')) undoable('Own base taken away', { undo: () => setSetBase(ek, pid, old.base, old.src || ''), redo: () => setSetBase(ek, pid, null, ''), keys: [uhRulesKey(ek)], can: () => canRules() }); return true; }
   if (e.target.closest('#pbAdd')) { const pid = $('pbWho').value, b = Number($('pbBase').value); if (!pid || !(b > 0)) { toast('Choose a person and type the base in SR.'); return true; } setSetBase(ek, pid, b, 'set by hand'); return true; }
   return false;
 }

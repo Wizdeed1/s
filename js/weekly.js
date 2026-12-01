@@ -292,7 +292,8 @@ document.addEventListener('click', e => {
   } else if (t.matches('[data-odel]')) {
     const id = t.closest('[data-oid]').dataset.oid, old = outagesNow(), x = old.find(o => o.id === id); if (!x) return;
     state.outages = old.filter(o => o.id !== id); wcSaveOutages(true); renderWeeklyWs();
-    toast(`Removed: ${x.title || 'the outage'} (${WcDeck.dShort(x.date)})`, { label: 'Undo', fn: () => { state.outages = outagesNow().concat([x]); wcSaveOutages(true); renderWeeklyWs(); } });
+    undoable(`Removed: ${x.title || 'the outage'} (${WcDeck.dShort(x.date)})`, { undo: () => { if (outagesNow().some(o => o.id === x.id)) throw uhNo('the outage is there again'); state.outages = outagesNow().concat([x]); wcSaveOutages(true); renderWeeklyWs(); },
+      redo: () => { const cur = outagesNow(); if (!cur.some(o => o.id === x.id)) throw uhNo('the outage is not there'); state.outages = cur.filter(o => o.id !== x.id); wcSaveOutages(true); renderWeeklyWs(); }, keys: ['config/outages'] });
   } else if (t.matches('[data-opastego]')) {
     const ta = $('wfmBody').querySelector('[data-opaste]'), add = wcPasteRows(ta ? ta.value : '', wcDateNow());
     if (!add.length) { toast('No rows with a day: paste Date, Outage and issue, Affected brand and Description from Excel.'); return; }

@@ -363,20 +363,22 @@ const DEPT = [
     '<b>Showcase</b>: how Cadence counts every bonus, for a meeting. <b>Present</b> shows it full screen; <b>Try it</b> lets the room move a made-up champion\'s numbers and watch the bonus follow; <b>View</b> opens a role\'s page live (a preview: nothing is saved, and it has no daily or weekly reports). The same story is also a file of its own, <b>Cadence - Showcase.html</b>, made-up only.',
     'Keep the HTML in the common folder next to the <b>MC Data</b> folder; everyone opens it from there in Edge or Chrome. Opening the shared data shows what it waits for: if it is slow on a computer, MC Data is often in OneDrive or SharePoint with its files not downloaded yet. Right-click it in File Explorer and choose <b>Always keep on this device</b>.']],
 ];
+/** for every department that changes things (not the agent): Undo and Redo */
+const DEPT_UNDO = '<b>Undo</b> and <b>Redo</b> (the two arrows before Refresh data; in the account menu on a phone): <kbd>Ctrl</kbd> <kbd>Z</kbd> puts your last change back, <kbd>Ctrl</kbd> <kbd>Y</kbd> makes it again (on a Mac <kbd>⌘</kbd> <kbd>Z</kbd> and <kbd>⌘</kbd> <kbd>Shift</kbd> <kbd>Z</kbd>). Your last 50 changes in this tab, one at a time, until you reload or sign out.';
 /** for everyone, after the role's own steps */
 const DEPT_ALL = 'The <b>account menu</b> (your initials at the top right): <b>Appearance</b> (System, Light or Dark) and <b>Less transparency</b> (solid panels and no blur, easier on an older computer); both are kept in this browser.';
 let deptSel = '', deptRole = '';
 /** a preview (View as) says nothing of the WFM team's daily report, nor of the weekly presentation and the performance review: their steps
     left out, the steps that name the daily report in passing without it */
-const deptSteps = L => (dailyShown() ? L : L.filter(t => !/Report builder<\/b>|Daily brand emails|Weekly commercial<\/b>|Performance Review<\/b>/.test(t))
-  .map(t => t.replace('the four daily brand emails and the month\'s deduction and absences emails', 'the month\'s deduction and absences emails').replace('(Import, Review, Export, Report builder)', '(Import, Review, Export)'))).concat([DEPT_ALL]);
+const deptSteps = (L, id) => (dailyShown() ? L : L.filter(t => !/Report builder<\/b>|Daily brand emails|Weekly commercial<\/b>|Performance Review<\/b>/.test(t))
+  .map(t => t.replace('the four daily brand emails and the month\'s deduction and absences emails', 'the month\'s deduction and absences emails').replace('(Import, Review, Export, Report builder)', '(Import, Review, Export)'))).concat(id === 'agent' ? [] : [DEPT_UNDO], [DEPT_ALL]);
 function renderDeptGuide(force) {
   const tabs = $('deptTabs'), body = $('deptBody'); if (!tabs || !body) return;
   const r = roleNow(), key = r + (dailyShown() ? '' : ':preview'); if (!force && deptRole === key && tabs.childElementCount) return;   // a preview's steps differ
   if (deptRole !== key) { deptRole = key; deptSel = DEPT.some(d => d[0] === r) ? r : 'user'; }
   const D = DEPT.find(d => d[0] === deptSel) || DEPT[0], ar = deptSel === 'agent' && langNow() === 'ar' && D[3];
   tabs.innerHTML = DEPT.map(([id, l]) => `<button type="button" role="tab" data-dept="${id}" aria-selected="${id === deptSel}" aria-pressed="${id === deptSel}"${id === deptSel ? '' : ' tabindex="-1"'}>${esc(l)}${id === r ? ' <small>you</small>' : ''}</button>`).join('');
-  body.innerHTML = `<ol class="deptsteps"${ar ? ' dir="rtl" lang="ar"' : ''}>${deptSteps(ar ? D[3] : D[2]).map(t => `<li>${t}</li>`).join('')}</ol>${D[3] && !ar ? `<details class="deptar"><summary>بالعربية</summary><ol class="deptsteps" dir="rtl" lang="ar">${D[3].map(t => `<li>${t}</li>`).join('')}</ol></details>` : ''}`;
+  body.innerHTML = `<ol class="deptsteps"${ar ? ' dir="rtl" lang="ar"' : ''}>${deptSteps(ar ? D[3] : D[2], D[0]).map(t => `<li>${t}</li>`).join('')}</ol>${D[3] && !ar ? `<details class="deptar"><summary>بالعربية</summary><ol class="deptsteps" dir="rtl" lang="ar">${D[3].map(t => `<li>${t}</li>`).join('')}</ol></details>` : ''}`;
 }
 $('deptTabs').addEventListener('click', e => { const b = e.target.closest('[data-dept]'); if (!b) return; deptSel = b.dataset.dept; renderDeptGuide(true); const n = $('deptTabs').querySelector(`[data-dept="${deptSel}"]`); if (n) n.focus(); });
 $('deptTabs').addEventListener('keydown', e => {

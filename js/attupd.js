@@ -37,11 +37,19 @@ function updNow(pid, k, day) {
   if (state.ctx && monthKey() === k && state.ctx.attendance) { const a = state.ctx.attendance.get(pid); if (a) return a.days[day - 1] ?? null; }
   return undefined;
 }
+/** the one person among the choices whose name is exactly the name written (case, spaces and a final dot aside), or whose
+    Genesys name is: the box starts on them, and stays there to change; nobody when two or none are */
+function updExact(g) {
+  if (g.pid || !g.cands || g.cands.length < 2) return '';
+  const nk = s => normName(String(s || '').replace(/\.\s*$/, '')), t = nk(g.who && g.who.name); if (!t) return '';
+  const hit = g.cands.filter(id => { const q = state.roster.find(x => x._id === id); return q && [q.name, q.sys, supName(id)].some(n => n && nk(n) === t); });
+  return hit.length === 1 ? hit[0] : '';
+}
 /** every change with its state: on (ticked), and why one is not (no person, a final month, already so, an OFF day in a range) */
 function updRowsOf(R) {
   return R.groups.map((g, gi) => {
-    const pid = state.updPick[gi] || g.pid || '';
-    return { g, gi, pid, rows: g.changes.map((c, ci) => {
+    const exact = gi in state.updPick ? '' : updExact(g), pid = state.updPick[gi] || g.pid || exact || '';
+    return { g, gi, pid, exact, rows: g.changes.map((c, ci) => {
       const k = c.date.slice(0, 7), day = +c.date.slice(8), fin = monthLocked(k), fix = fin && inDedPeriod(k, day), lock = fin && !fix, now = pid ? updNow(pid, k, day) : undefined;
       const E = pid ? (fix ? dedFixOf(k) : attEditsOf(k)) : null, had = E && E.get(pid) && E.get(pid).days ? E.get(pid).days[day] : null, isX = c.exc != null;
       const same = isX ? !!(had && had.x && had.exc === c.exc) : !c.clear && now !== undefined && now === c.v, offDay = isX ? now === 'OFF' : c.wide && (now === 'OFF' || now === null);
@@ -60,10 +68,10 @@ function renderUpd() {
   let prev = '';
   if (R) {
     const G = updRowsOf(R), n = G.reduce((a, x) => a + x.rows.filter(r => r.on).length, 0), people = G.filter(x => x.rows.some(r => r.on)).length;
-    const grp = G.map(({ g, gi, pid, rows }) => {
+    const grp = G.map(({ g, gi, pid, exact, rows }) => {
       const p = pid ? state.roster.find(x => x._id === pid) : null;
-      const who = p ? `<b dir="auto">${esc(supName(pid) || p.name)}</b><span class="sg">${esc([p.brand, p.team].filter(Boolean).join(' · '))}</span>${g.who.name && normName(g.who.name) !== normName(p.name) ? `<span class="sg" dir="auto">from “${esc(g.who.name)}”</span>` : ''}`
-        : g.cands && g.cands.length ? `<label class="updpick"><span class="sr">Who is “${esc(g.who.name)}”?</span><select class="cell" data-updwho="${gi}"><option value="">Choose who “${esc(g.who.name)}” is</option>${g.cands.map(c => { const q = state.roster.find(x => x._id === c); return q ? `<option value="${esc(c)}">${esc(supName(c) || q.name)} · ${esc([q.brand, q.team].filter(Boolean).join(' '))}</option>` : ''; }).join('')}</select></label>`
+      const who = p && !exact ? `<b dir="auto">${esc(supName(pid) || p.name)}</b><span class="sg">${esc([p.brand, p.team].filter(Boolean).join(' · '))}</span>${g.who.name && normName(g.who.name) !== normName(p.name) ? `<span class="sg" dir="auto">from “${esc(g.who.name)}”</span>` : ''}`
+        : g.cands && g.cands.length ? `<label class="updpick"><span class="sr">Who is “${esc(g.who.name)}”?</span><select class="cell" data-updwho="${gi}"><option value="">Choose who “${esc(g.who.name)}” is</option>${g.cands.map(c => { const q = state.roster.find(x => x._id === c); return q ? `<option value="${esc(c)}"${c === exact ? ' selected' : ''}>${esc(supName(c) || q.name)} · ${esc([q.brand, q.team].filter(Boolean).join(' '))}</option>` : ''; }).join('')}</select></label>`
         : `<b dir="auto">${esc(g.who.name || g.who.id || '?')}</b><span class="sg bad">${esc(g.why || 'not found in the roster')}</span>`;
       const tr = rows.map(r => {
         const note = r.lock ? `${ymLabel(r.k)} is final` : !pid ? '' : r.same ? 'already so' : r.fix ? `for the deduction only (${ymLabel(r.k)} is final)` : r.offDay ? 'OFF that day: tick it to change' : r.now === undefined ? (r.c.exc != null ? 'no attendance that day: only the deduction' : 'no days for them that month') : '';
@@ -147,7 +155,7 @@ function updApply() {
   if (!canUpd() || !state.updRes) return;
   const sel = updSelected(); if (!sel.length) return;
   const by = new Map(); for (const c of sel) { const key = `${c.pid}|${c.k}`; if (!by.has(key)) by.set(key, []); by.get(key).push(c); }
-  const undo = [], at = new Date().toISOString(), who = whoNow(), ks = new Set(), names = new Set(); let n = 0;
+  const undo = [], redoL = [], at = new Date().toISOString(), who = whoNow(), ks = new Set(), names = new Set(); let n = 0;
   for (const [key, L] of by) {
     const [pid, k] = key.split('|'), fix = monthLocked(k); if (fix && !L.every(c => inDedPeriod(k, c.day))) continue;   // a final month: only its days in the period, for the deduction
     const E = updStore(k, fix), cur = E.get(pid), prev = cur ? JSON.parse(JSON.stringify(cur)) : null, days = { ...((cur && cur.days) || {}) };
@@ -158,7 +166,7 @@ function updApply() {
       n++;
     }
     const p = state.roster.find(x => x._id === pid), body = { days, n: supName(pid) || (p && p.name) || '' };
-    E.set(pid, body); undo.push({ pid, k, prev, fix }); ks.add(k); names.add(body.n);
+    E.set(pid, body); undo.push({ pid, k, prev, fix }); redoL.push({ pid, k, prev: JSON.parse(JSON.stringify(body)), fix }); ks.add(k); names.add(body.n);
     const at2 = `${fix ? 'dedfix' : 'att'}/${k}/edits/${pid}`;
     if (state.db) queueWrite(at2, () => state.db.doc(at2).set(body)).catch(e => toast(`Not saved (${(e && e.code) || 'error'}).`));
     if (!fix && agentHasAccount(pid)) setTimeout(() => publishAgent(pid, k, { quiet: true }), 900);   // the agent's own page follows (a final month's stays)
@@ -169,7 +177,7 @@ function updApply() {
   state.updRes = null; state.updText = ''; state.updPick = {}; state.updOn = {}; state.updNote = '';
   updAfter(ks);
   const kept = REP.loaded && [...ks].some(k => REP.list.some(x => x && x.k === k && x.kind === 'incentive'));   // an incentive file the senior manager has already
-  toast(`Applied: ${plural(n, 'day')} for ${plural(names.size, 'person', 'people')}. Every sheet, the workbooks and the final email have them${kept ? '; build the incentive file again (Export) so the senior manager has them too' : ''}.`, { label: 'Undo', fn: () => updRestore(undo, 'Undone: the days are as they were.') });
+  undoable(`Applied: ${plural(n, 'day')} for ${plural(names.size, 'person', 'people')}. Every sheet, the workbooks and the final email have them${kept ? '; build the incentive file again (Export) so the senior manager has them too' : ''}.`, { undo: () => updRestore(undo), redo: () => updRestore(redoL), keys: undo.map(u => `${u.fix ? 'dedfix' : 'att'}/${u.k}/edits/${u.pid}`), finalOk: true, can: () => canUpd() });
 }
 /** the corrections as they were before (Undo), or without the ones made from here (Remove) */
 function updRestore(L, msg) {
@@ -194,7 +202,7 @@ function updRemove(pid) {
   }
   if (!L.length) return;
   updRestore(L);
-  toast(`Removed the corrections made from here for ${supName(pid) || n || 'them'}.`, { label: 'Undo', fn: () => updRestore(before, 'Back.') });
+  undoable(`Removed the corrections made from here for ${supName(pid) || n || 'them'}.`, { undo: () => updRestore(before), redo: () => updRestore(L), keys: L.map(u => `${u.fix ? 'dedfix' : 'att'}/${u.k}/edits/${u.pid}`), finalOk: true, can: () => canUpd() });
 }
 /** where a month's corrections are kept here: the month's attendance corrections, or the deduction's own once the month is final */
 function updStore(k, fix) {

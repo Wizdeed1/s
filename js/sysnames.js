@@ -203,9 +203,29 @@ function applySysMatches(list, asName = state.matchAsName, o = {}) {
   if (openId === 'dMatch' && !o.keepOpen) closeDrawer();
   refresh({ noAuto: true, table: true });
   if (o.keepOpen && openId === 'dMatch') matchRecompute();
+  if (o.again) return batch;   // a Redo: the history keeps the new batch
   const rn = batch.filter(b => b.renamed).length;
-  toast(`${plural(batch.length, 'system name')} saved${rn ? `; ${plural(rn, 'person', 'people')} now go by the Genesys name` : ''}`, { label: 'Undo', fn: () => undoSysMatches(batch) });
+  undoable(`${plural(batch.length, 'system name')} saved${rn ? `; ${plural(rn, 'person', 'people')} now go by the Genesys name` : ''}`, sysMatchesEntry(batch, asName));
   return batch.length;
+}
+/** the history entry of saved system names: Undo puts the earlier ones back (where nobody changed them since), Redo saves them again */
+function sysMatchesEntry(batch, asName) {
+  let cur = batch, added = [];
+  const live = () => cur.some(b => { const p = state.roster.find(x => x._id === b.pid); return p && normName(p.sys) === b.key; });
+  return {
+    undo: () => {
+      if (!live()) throw uhNo('their system names were changed since');
+      const had = new Set(state.settings.noAutoLink || []); added = cur.map(b => b.key).filter(k => !had.has(k));
+      undoSysMatches(cur);
+    },
+    redo: () => {
+      const b = applySysMatches(cur.map(x => ({ pid: x.pid, name: x.name })), asName, { again: true, keepOpen: true });
+      if (!b || !b.length) throw uhNo('they are no longer on the roster');
+      cur = b;
+      if (added.length) { const drop = new Set(added); state.settings.noAutoLink = (state.settings.noAutoLink || []).filter(k => !drop.has(k)); persistSettings(); }   // as before the Undo
+    },
+    keys: batch.map(b => 'roster/' + b.pid), can: () => isBuilder(),
+  };
 }
 function undoSysMatches(batch, one) {
   let n = 0;
@@ -236,11 +256,12 @@ $('matchBody').addEventListener('click', e => {
     const r = S.rows.find(x => x.key === li.dataset.mk); if (!r) return; const pk = state.matchPick.get(r.key) || { on: false, pid: r.pid };
     if (e.target.closest('[data-mno]') && pk.pid) {
       const pid = pk.pid; sayNo(r.name, pid); state.matchPick.delete(r.key); matchRecompute();
-      toast(`${nameOfPid(pid)} is never offered for "${r.name}" again`, { label: 'Undo', fn: () => { unsayNo(r.name, pid); state.matchPick.delete(r.key); if (openId === 'dMatch') matchRecompute(); } }); return;
+      const run = f => () => { f(r.name, pid); state.matchPick.delete(r.key); if (openId === 'dMatch') matchRecompute(); };
+      undoable(`${nameOfPid(pid)} is never offered for "${r.name}" again`, { undo: run(unsayNo), redo: run(sayNo), keys: ['config/nameLinks'], can: () => isBuilder() }); return;
     }
     if (e.target.closest('[data-madd]')) {
       const id = addPerson({ name: r.name }, { quiet: true }); refresh({ noAuto: true }); matchRecompute();
-      toast(`Added ${r.name}. Set the brand, team and ID in People.`, { label: 'Undo', fn: () => { removePeople([id]); if (openId === 'dMatch') matchRecompute(); } }); return;
+      undoable(`Added ${r.name}. Set the brand, team and ID in People.`, { ...uhAdded(id), label: `Added ${r.name}` }); return;
     }
   }
   const fu = e.target.closest('[data-fuse]');
@@ -281,7 +302,8 @@ function afterSysEdit(p, prev, v) {
   const e = v ? genesysNames().get(normName(v)) : null, others = e ? e.pids.filter(id => id !== p._id) : [];
   const msg = !normSpace(v) ? 'Saved. No system name: the roster name is matched.' : !state.ctx ? `Saved. Genesys name: ${v}` : !e ? `Saved. "${v}" is not in this month's exports, so nothing matches it yet.`
     : others.length ? `Saved. "${v}" is also ${nameOfPid(others[0])}'s Genesys name: both now get the same numbers. See People › Duplicates.` : `Saved. Genesys name: ${v}`;
-  toast(msg, { label: 'Undo', fn: () => updatePerson(p._id, { sys: prev || '' }) });
+  if (normSpace(prev) === normSpace(v)) { toast(msg); return; }   // saved already (a value typed, then another action)
+  undoable(msg, { ...uhPatch(p._id, { sys: prev || '' }, { sys: v || '' }), label: `System name of ${p.name}: ${normSpace(v) || 'none'}` });
 }
 const sysFor = el => { const d = el.closest('#personBody') ? null : el.closest('[data-id]') || el.closest('[data-fid]'), id = d ? d.dataset.id || d.dataset.fid : el.closest('#personBody') ? state.personId : ''; return state.roster.find(x => x._id === id) || null; };
 ['roster', 'personBody', 'dupPanel', 'matchBody'].forEach(id => $(id).addEventListener('focusin', e => { if (e.target.matches && e.target.matches('input[list="sysNames"]')) fillSysList(sysFor(e.target)); }));
@@ -294,24 +316,27 @@ function useSysNames(list) {
   const batch = list.map(p => ({ pid: p._id, name: normSpace(p.sys), prev: { name: p.name, aka: akaOf(p) } }));
   for (const b of batch) { const p = state.roster.find(x => x._id === b.pid); updatePerson(b.pid, { name: b.name, aka: akaWith(p.aka, [p.name], b.name) }, { quiet: true }); }
   refresh({ noAuto: true, table: true });
-  toast(`${plural(batch.length, 'person', 'people')} now go by their Genesys name; the roster names are kept as other spellings`, { label: 'Undo', fn: () => {
-    for (const b of batch) { const p = state.roster.find(x => x._id === b.pid); if (p && normName(p.name) === normName(b.name)) updatePerson(b.pid, { name: b.prev.name, aka: b.prev.aka }, { quiet: true }); }
-    refresh({ noAuto: true, table: true });
-  } });
+  undoable(`${plural(batch.length, 'person', 'people')} now go by their Genesys name; the roster names are kept as other spellings`, {
+    undo: () => {   // only where the name is still the Genesys one
+      const L = batch.filter(b => { const p = state.roster.find(x => x._id === b.pid); return p && normName(p.name) === normName(b.name); }); if (!L.length) throw uhNo('their names were changed since');
+      for (const b of L) updatePerson(b.pid, { name: b.prev.name, aka: b.prev.aka }, { quiet: true });
+      refresh({ noAuto: true, table: true });
+    },
+    redo: () => {   // only where the name is still the roster one
+      const L = batch.filter(b => { const p = state.roster.find(x => x._id === b.pid); return p && normName(p.name) === normName(b.prev.name); }); if (!L.length) throw uhNo('their names were changed since');
+      for (const b of L) { const p = state.roster.find(x => x._id === b.pid); updatePerson(b.pid, { name: b.name, aka: akaWith(p.aka, [p.name], b.name) }, { quiet: true }); }
+      refresh({ noAuto: true, table: true });
+    },
+    keys: batch.map(b => 'roster/' + b.pid), can: () => isBuilder(),
+  });
   return batch.length;
 }
-function askSysNames(btn) {
+/** the Genesys names as the names, at once (the roster names kept as other spellings), with Undo and Redo */
+function askSysNames() {
   const L = sysNameCands(); if (!L.length) { toast('Everyone\'s name is already their Genesys name.'); return; }
-  $('h-names').textContent = `Use ${plural(L.length, 'Genesys name')} as the name${L.length > 1 ? 's' : ''}?`;
-  $('namesDlgBody').innerHTML = `<p>${plural(L.length, 'person', 'people')} get the name Genesys has for them. The emails, the workbook and the history show the new names from now on.</p>
-    <ul class="dlglist">${L.slice(0, 8).map(p => `<li><span dir="auto">${esc(p.name)}</span> → <b dir="auto">${esc(normSpace(p.sys))}</b></li>`).join('')}${L.length > 8 ? `<li class="subtle">and ${L.length - 8} more</li>` : ''}</ul>
-    <p class="hint">The old names are kept as other spellings, so the Final EVAL, the supervisors' sheets and the IDs file still match these people. Undo is offered afterwards.</p>`;
-  $('namesGo').textContent = `Use ${plural(L.length, 'Genesys name')}`;
-  openDlg('dNames', btn);
+  useSysNames(L);
 }
-$('sysAsName').addEventListener('click', e => askSysNames(e.currentTarget));
-$('namesCancel').addEventListener('click', () => closeDlg());
-$('namesGo').addEventListener('click', () => { closeDlg(); useSysNames(sysNameCands()); });
+$('sysAsName').addEventListener('click', () => askSysNames());
 
 // ---------------------------------------------------------------- (c) people entered twice
 const DUP_KIND = { exp: 'Same Genesys name', nid: 'Same National ID', alias: 'Another person\'s name', name: 'Same name', same: 'Same person twice?' };
@@ -399,7 +424,7 @@ function dupSure(g, pl) {
   return false;
 }
 /** combine: one person stays (the Genesys name as the name, every other spelling kept), the others go; one Undo puts everything back */
-function combineApply(plans) {
+function combineApply(plans, o = {}) {
   const done = [], gone = new Set(), rec = { patches: [], spv: [], links: [], memo: null, forms: [], q: [], att: [], inc: null, removed: [] };
   const memo0 = { no: JSON.parse(JSON.stringify(state.nameMemo.no)), distinct: [...state.nameMemo.distinct] };
   const inc0 = state.incList ? JSON.parse(JSON.stringify(state.incList)) : null;
@@ -431,8 +456,30 @@ function combineApply(plans) {
   if (rec.inc && state.db) { const body = state.incList; queueWrite('config/inclist', () => state.db.doc('config/inclist').set(body)).catch(() => {}); }
   rec.removed = removePeople([...gone]);   // refreshes the page
   const what = done.length === 1 ? `${done[0].from.map(f => f.name).join(', ')} combined into ${done[0].G}` : `${plural(done.length, 'duplicate')} combined`;
-  toast(what, { label: 'Undo', fn: () => combineUndo(rec, memo0, inc0) });
+  if (o.again) return { rec, memo0, inc0 };   // a Redo: the history keeps what to put back
+  undoable(what, combineEntry(done, rec, memo0, inc0));
   return done.length;
+}
+/** the history entry of a combine: Undo puts every record back as it was; Redo combines the same people again */
+function combineEntry(done, rec, memo0, inc0) {
+  const groups = done.map(pl => ({ keep: pl.keep._id, from: pl.from.map(f => f._id) }));
+  let cur = { rec, memo0, inc0 };
+  return {
+    undo: () => {
+      const R = cur.rec, back = R.removed.filter(p => !state.roster.some(q => q._id === p._id)); if (!back.length) throw uhNo('they are already back on the roster');
+      const fin = [...R.q.map(([k]) => k), ...R.forms.map(([id]) => { const f = state.forms.find(x => x.id === id); return f ? fkey(f) : ''; })].find(k => k && monthLocked(k));
+      if (fin) throw uhNo(`${ymLabel(fin)} is final`);
+      combineUndo(R, cur.memo0, cur.inc0);
+    },
+    redo: () => {
+      const plans = groups.map(g => combinePlan([g.keep, ...g.from], g.keep)), bad = plans.find(pl => !pl || pl.block.length);
+      if (bad) throw uhNo(bad.block ? bad.block[0].replace(/\.$/, '') : 'they are no longer on the roster');
+      const r = combineApply(plans, { again: true }); if (!r) throw uhNo('there is nothing left to combine');
+      cur = r;
+    },
+    keys: () => { const R = cur.rec; return ['config/nameLinks', ...groups.flatMap(g => [g.keep, ...g.from]).map(id => 'roster/' + id), ...R.spv.map(([id]) => 'roster/' + id), ...(R.links.length ? ['config/attLinks'] : []), ...R.forms.map(([id]) => 'forms/' + id), ...R.q.map(([k]) => 'quality/' + k), ...R.att.flatMap(([k, f, K]) => [`att/${k}/edits/${f}`, `att/${k}/edits/${K}`]), ...(R.inc ? ['config/inclist'] : [])]; },
+    can: () => isBuilder(),
+  };
 }
 function combineUndo(rec, memo0, inc0) {
   restorePeople(rec.removed);
@@ -500,10 +547,10 @@ $('dupPanel').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const grp = k => (state.dups || []).find(g => g.kind + ':' + g.key === k);
   if (b.dataset.dopen) { openPerson(b.dataset.dopen); return; }
-  if (b.dataset.ddel) { const gone = removePeople([b.dataset.ddel]); toast(`Removed ${normSpace(gone[0] && gone[0].name) || 'the person'}`, { label: 'Undo', fn: () => restorePeople(gone) }); return; }
+  if (b.dataset.ddel) { const gone = removePeople([b.dataset.ddel]), m = `Removed ${normSpace(gone[0] && gone[0].name) || 'the person'}`; if (gone.length) undoable(m, uhRemoved(gone)); else toast(m); return; }
   if (b.dataset.dkeep) { const g = (state.dups || []).find(x => x.pids.includes(b.dataset.dkeep) && b.closest('[data-dg]') && b.closest('[data-dg]').dataset.dg === x.kind + ':' + x.key); if (g) { state.dupKeep.set(g.kind + ':' + g.key, b.dataset.dkeep); renderDupPanel(); } return; }
   if (b.dataset.dcomb) { const g = grp(b.dataset.dcomb); if (!g) return; const pl = combinePlan(g.pids, state.dupKeep.get(b.dataset.dcomb)); if (pl && pl.block.length) { toast(pl.block[0]); return; } combineApply([pl]); return; }
-  if (b.dataset.ddistinct) { const g = grp(b.dataset.ddistinct); if (!g) return; const add = []; g.pids.forEach((x, i) => g.pids.forEach((y, j) => { if (j > i) add.push(pairKey(x, y)); })); add.forEach(k => state.nameMemo.distinct.add(k)); persistNameMemo(); refresh({ table: true }); toast('Kept as different people. They are not offered as duplicates again.', { label: 'Undo', fn: () => { add.forEach(k => state.nameMemo.distinct.delete(k)); persistNameMemo(); refresh({ table: true }); } }); return; }
+  if (b.dataset.ddistinct) { const g = grp(b.dataset.ddistinct); if (!g) return; const add = []; g.pids.forEach((x, i) => g.pids.forEach((y, j) => { if (j > i) add.push(pairKey(x, y)); })); add.forEach(k => state.nameMemo.distinct.add(k)); persistNameMemo(); refresh({ table: true }); const run = f => () => { add.forEach(k => state.nameMemo.distinct[f](k)); persistNameMemo(); refresh({ table: true }); }; undoable('Kept as different people. They are not offered as duplicates again.', { undo: run('delete'), redo: run('add'), keys: ['config/nameLinks'], can: () => isBuilder(), label: 'Kept as different people' }); return; }
   if (b.hasAttribute('data-dall')) { state.dupReview = true; state.dupSkip = new Set(); renderDupPanel(); const f = $('dupPanel').querySelector('[data-dsel]'); if (f) f.focus(); return; }
   if (b.hasAttribute('data-dcancel')) { state.dupReview = false; renderDupPanel(); return; }
   if (b.hasAttribute('data-dgo')) {
@@ -517,5 +564,5 @@ $('dupPanel').addEventListener('change', e => {
   const p = state.roster.find(x => x._id === card.dataset.id); if (!p) return;
   const v = normSpace(e.target.value), prev = p[f] ?? ''; e.target.value = v; if ((p[f] ?? '') === v) return;
   updatePerson(p._id, { [f]: v });
-  if (f === 'sys') afterSysEdit(p, prev, v); else toast(`Saved. ${f === 'nid' ? 'National ID' : 'Name'}: ${v || '(empty)'}`, { label: 'Undo', fn: () => updatePerson(p._id, { [f]: prev }) });
+  if (f === 'sys') afterSysEdit(p, prev, v); else undoable(`Saved. ${f === 'nid' ? 'National ID' : 'Name'}: ${v || '(empty)'}`, { ...uhPatch(p._id, { [f]: prev }, { [f]: v }), label: `${f === 'nid' ? 'National ID' : 'Name'} of ${p.name || 'a person'}: ${v || '(empty)'}` });
 });

@@ -45,7 +45,7 @@ function recogSaveLearned() {
   if (state.db) queueWrite('config/recog', () => state.db.doc('config/recog').set({ fps: L, at: new Date().toISOString(), by: whoNow() })).catch(() => {});
 }
 function recogLearn(fp, kind) { if (!fp || !Recog.KINDS[kind]) return; const L = { ...recogLearned() }, cur = L[fp]; L[fp] = { kind, at: new Date().toISOString(), n: (cur && cur.kind === kind ? cur.n || 1 : 0) + 1 }; state.recogLearned = L; recogSaveLearned(); }
-function recogForget() { const keep = recogLearned(); state.recogLearned = {}; recogSaveLearned(); renderRecog(); toast('The tool forgot what you taught it about files.', { label: 'Undo', fn: () => { state.recogLearned = keep; recogSaveLearned(); renderRecog(); } }); }
+function recogForget() { const keep = recogLearned(); state.recogLearned = {}; recogSaveLearned(); renderRecog(); undoable('The tool forgot what you taught it about files.', { undo: () => { state.recogLearned = keep; recogSaveLearned(); renderRecog(); }, redo: () => { state.recogLearned = {}; recogSaveLearned(); renderRecog(); }, keys: ['config/recog'] }); }
 /** the KPI names a KPI file can have as columns (every scorecard of every set) */
 const recogKpiNames = () => [...new Set(allTeamCards().flatMap(c => (c.kpis || []).filter(x => x.src === 'file').flatMap(x => [x.name, ...(x.aliases || [])])))].filter(Boolean);
 const recogOpts = () => ({ today: new Date(), kpiNames: recogKpiNames(), learned: recogLearned() });

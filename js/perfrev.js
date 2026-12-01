@@ -288,10 +288,10 @@ document.addEventListener('click', e => {
   if (t.matches('[data-prcallsrm]')) {
     const old = state.callDays, oc = PR.calls, st = prStamp(); PR.calls = null;
     prCallsChange(cd => (cd ? { ...cd, days: {}, base: null, ...st } : null)); renderPerfWs();
-    toast('The OTP and final termination calls kept are cleared (the old deck\'s and the Call history\'s).', { label: 'Undo', fn: () => { PR.calls = oc; prCallsChange(() => old); renderPerfWs(); } });
+    undoable('The OTP and final termination calls kept are cleared (the old deck\'s and the Call history\'s).', { undo: () => { PR.calls = oc; prCallsChange(() => old); renderPerfWs(); }, redo: () => { PR.calls = null; prCallsChange(cd => (cd ? { ...cd, days: {}, base: null, ...st } : null)); renderPerfWs(); }, keys: ['config/calldays'] });
     return;
   }
-  if (t.matches('[data-prlogosrm]')) { const old = state.deckLogos; state.deckLogos = null; if (state.db) queueWrite('config/decklogos', () => state.db.doc('config/decklogos').delete()).catch(() => {}); renderPerfWs(); toast('Logos removed: the tool\'s logo and the brands\' names again.', { label: 'Undo', fn: () => { state.deckLogos = old; if (state.db && old) queueWrite('config/decklogos', () => state.db.doc('config/decklogos').set(old)).catch(() => {}); renderPerfWs(); } }); return; }
+  if (t.matches('[data-prlogosrm]')) { const old = state.deckLogos; state.deckLogos = null; if (state.db) queueWrite('config/decklogos', () => state.db.doc('config/decklogos').delete()).catch(() => {}); renderPerfWs(); undoable('Logos removed: the tool\'s logo and the brands\' names again.', { undo: () => { state.deckLogos = old; if (state.db && old) queueWrite('config/decklogos', () => state.db.doc('config/decklogos').set(old)).catch(() => {}); renderPerfWs(); }, redo: () => { state.deckLogos = null; if (state.db) queueWrite('config/decklogos', () => state.db.doc('config/decklogos').delete()).catch(() => {}); renderPerfWs(); }, keys: ['config/decklogos'] }); return; }
   if (t.matches('[data-prdeck]')) prMake('deck');
   else if (t.matches('[data-prmail]')) prMake('mail');
   else if (t.matches('[data-prdrop]')) prPick(t);

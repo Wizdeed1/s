@@ -36,6 +36,7 @@
   <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.6L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4.6L20 16"/><path d="M20 20v-4h-4"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7 4.5 11.5 9 16"/><path d="M5 11.5h9.5a5 5 0 0 1 0 10H12"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 7 19.5 11.5 15 16"/><path d="M19 11.5H9.5a5 5 0 0 0 0 10H12"/></symbol>
   <symbol id="i-eyeoff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12s3-6 8.5-6c1.6 0 3 .5 4.2 1.2M20.5 12s-3 6-8.5 6c-1.6 0-3-.5-4.2-1.2"/><path d="M9.9 14.1a3 3 0 0 1 4.2-4.2"/><path d="m4 20 16-16"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
   <symbol id="i-table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10"/></symbol>
@@ -107,6 +108,8 @@
         <button class="btn ghost periodbtn" id="periodBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="periodMenu" hidden><svg class="pl" aria-hidden="true"><use href="#i-day"/></svg><span id="periodLbl">Month</span><span class="pst" id="periodSt"></span><svg class="cv" aria-hidden="true"><use href="#i-chev"/></svg></button>
         <div class="menu periodmenu" id="periodMenu" role="menu" aria-label="Reporting period" hidden></div>
       </div>
+      <button class="btn ghost icon" id="undoBtn" aria-label="Nothing to undo" title="Nothing to undo" aria-disabled="true" hidden><svg><use href="#i-undo"/></svg></button>
+      <button class="btn ghost icon" id="redoBtn" aria-label="Nothing to redo" title="Nothing to redo" aria-disabled="true" hidden><svg><use href="#i-redo"/></svg></button>
       <button class="btn ghost icon" id="refreshBtn" aria-label="Refresh data" title="Refresh data: read the shared data again and count the month again"><svg><use href="#i-refresh"/></svg></button>
       <button class="btn ghost icon bell" id="bell" aria-label="Notifications" title="Checks and notifications"><svg><use href="#i-bell"/></svg><span class="bn" id="bellN" hidden>0</span></button>
       <button class="btn ghost icon hlp" id="helpBtn" aria-label="How to use" title="How to use"><svg><use href="#i-help"/></svg></button>
@@ -116,6 +119,8 @@
         <div class="acctmenu menu" id="acctMenu" role="menu" hidden>
           <div class="who"><b id="acctName" dir="auto"></b><span id="acctEmail"></span><span><span class="pill" id="acctRole">User</span></span></div>
           <div class="appear" role="group" aria-labelledby="l-appear"><span id="l-appear">Appearance</span><div class="seg appearseg"><button role="menuitemradio" aria-checked="true" data-theme-set="system"><svg aria-hidden="true"><use href="#i-monitor"/></svg>System</button><button role="menuitemradio" aria-checked="false" data-theme-set="light"><svg aria-hidden="true"><use href="#i-sun"/></svg>Light</button><button role="menuitemradio" aria-checked="false" data-theme-set="dark"><svg aria-hidden="true"><use href="#i-moon"/></svg>Dark</button></div></div>
+          <button role="menuitem" class="uxundo" id="acctUndo" data-nocase aria-disabled="true" hidden><svg aria-hidden="true"><use href="#i-undo"/></svg><span>Nothing to undo</span></button>
+          <button role="menuitem" class="uxundo" id="acctRedo" data-nocase aria-disabled="true" hidden><svg aria-hidden="true"><use href="#i-redo"/></svg><span>Nothing to redo</span></button>
           <button role="menuitemcheckbox" aria-checked="false" data-glassless title="Solid panels and no blur: easier on an older computer"><svg aria-hidden="true"><use href="#i-eyeoff"/></svg><span>Less transparency</span></button>
           <button role="menuitemcheckbox" aria-checked="false" data-uxguide><svg aria-hidden="true"><use href="#i-info"/></svg><span>Show guidance</span></button>
           <button role="menuitem" data-uxkeys><svg aria-hidden="true"><use href="#i-grid"/></svg><span>Keyboard shortcuts</span><kbd aria-hidden="true">?</kbd></button>
@@ -547,6 +552,13 @@
     <div class="dlgfoot"><button class="btn" id="buildCancel">Cancel</button><button class="btn primary" id="buildGo"><svg width="16" height="16" aria-hidden="true"><use href="#i-down"/></svg>Build the workbook</button></div>
   </div>
 </div>
+<div class="dlg" id="dUndo" role="dialog" aria-modal="true" aria-labelledby="h-undo" aria-describedby="uhDlgBody" hidden>
+  <div class="dlgbox">
+    <h2 id="h-undo">Someone else changed this</h2>
+    <div class="dlgbody" id="uhDlgBody"></div>
+    <div class="dlgfoot"><button class="btn" id="uhKeep">Keep Their Change</button><button class="btn" id="uhAnyway">Undo Anyway</button></div>
+  </div>
+</div>
 <div class="dlg" id="dFinal" role="dialog" aria-modal="true" aria-labelledby="h-final" aria-describedby="finalDlgBody" hidden>
   <div class="dlgbox">
     <h2 id="h-final">Finalize the month?</h2>
@@ -555,13 +567,6 @@
   </div>
 </div>
 
-<div class="dlg" id="dNames" role="dialog" aria-modal="true" aria-labelledby="h-names" aria-describedby="namesDlgBody" hidden>
-  <div class="dlgbox">
-    <h2 id="h-names">Use the Genesys names as the names?</h2>
-    <div class="dlgbody" id="namesDlgBody"></div>
-    <div class="dlgfoot"><button class="btn" id="namesCancel">Cancel</button><button class="btn primary" id="namesGo">Use the Genesys names</button></div>
-  </div>
-</div>
 
 <aside class="drawer panel" id="dLink" role="dialog" aria-modal="true" aria-labelledby="h-link" hidden>
   <header><div><h2 id="h-link">Link a name</h2><div class="sub" id="linkSub"></div></div><button class="btn ghost icon" data-close aria-label="Close"><svg><use href="#i-x"/></svg></button></header>
@@ -684,6 +689,7 @@
         <li><b>Steps</b> (Supervisors, Quality): each step is one line; the next one opens by itself, and the bar above them says how many are done and takes you to the next.</li>
         <li><b>Tables</b>: the copy button in a card's header copies its table for Excel or Outlook (on Team, every agent shown, every page); the search button filters the rows of a long table; a click on a National ID copies it.</li>
         <li><b>Typing in a table</b> (Quality, Results, the supervisors' scorecard): Enter saves and goes down a row, ↑ and ↓ move, Esc puts the value back; the cursor stays where you are while the page saves. On Quality, paste a whole column from Excel into the first box: it is saved as one change.</li>
+        <li id="helpUndo" hidden><b>Undo and Redo</b>: the two arrows before Refresh data (in the account menu on a phone), or <kbd>Ctrl</kbd> <kbd>Z</kbd> and <kbd>Ctrl</kbd> <kbd>Y</kbd> (<kbd>⌘</kbd> <kbd>Z</kbd> and <kbd>⌘</kbd> <kbd>Shift</kbd> <kbd>Z</kbd> on a Mac). They keep your last 50 changes in this tab, until you reload or sign out; point at one to read what it puts back. In a box you are typing in, <kbd>Ctrl</kbd> <kbd>Z</kbd> undoes the typing. If someone else changed the same thing since, you are asked first; a final month and a save still waiting for Try again are not undone.</li>
         <li><b>Results</b>: <b>Show</b> narrows the list (not eligible, decided or changed by hand, no earned SR, below the target); tick agents to decide their eligibility together (each change is logged, with Undo) or to copy their names or National IDs.</li>
       </ul>
     </section>

@@ -120,3 +120,14 @@ li.uxmoreoff { display: none !important; }
 .uxi.uxfld { position: absolute; top: -3px; inset-inline-end: 0; margin: 0; }
 .field > .lbl > .uxi, .cntrow > .lbl > .uxi { margin-inline-start: 4px; vertical-align: -4px; }
 .drawer header h2 > .uxi { vertical-align: -2px; }
+
+/* Undo and Redo (UX round 2): two buttons before Refresh data; in the account menu on a phone, or when the pages no longer fit
+   at the bar's last step (.uxundo-out on the bar) */
+.acctmenu .uxundo { display: none; }
+.appbar.uxundo-out .acctmenu .uxundo:not([hidden]) { display: flex; }
+.appbar.uxundo-out .tools #undoBtn, .appbar.uxundo-out .tools #redoBtn { display: none; }
+@media (max-width: 767.98px) {
+  .acctmenu .uxundo:not([hidden]) { display: flex; }
+  .appbar .tools #undoBtn, .appbar .tools #redoBtn { display: none; }
+}
+.appbar .tools #undoBtn[aria-disabled="true"], .appbar .tools #redoBtn[aria-disabled="true"], .acctmenu .uxundo[aria-disabled="true"] { color: var(--disabled); }

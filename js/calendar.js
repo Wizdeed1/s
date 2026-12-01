@@ -8,13 +8,13 @@ Object.assign(state, { calCfg: null, calMarks: {}, calDaysOpen: false });
 const CAL_STEPS = [
   { id: 'built', label: 'Month built from the Genesys exports', who: 'WFM analysts', roles: ['user', 'admin'], day: 2, go: 'step:import' },
   { id: 'eval', label: 'Final EVAL in, every name linked', who: 'Quality team', roles: ['quality', 'admin'], day: 3, go: 'ws:quality' },
-  { id: 'shared', label: 'Results on the agents\' pages', who: 'Senior manager', roles: ['senior', 'admin'], day: 5, go: 'ws:cycle' },
-  { id: 'ready', label: '"One-to-ones are ready" email to the supervisors', who: 'Senior manager', roles: ['senior', 'admin'], day: 5, go: 'ws:cycle' },
-  { id: 'objections', label: 'Agents\' objections answered', who: 'Supervisors', roles: ['spv'], day: 8, go: 'ws:team' },
-  { id: 'done', label: 'One-to-ones held, every team finished', who: 'Supervisors', roles: ['spv'], day: 9, go: 'ws:team' },
-  { id: 'review', label: 'Results for review sent to the VP', who: 'Senior manager', roles: ['senior', 'admin'], day: 9, go: 'ws:cycle' },
-  { id: 'final', label: 'Month finalized', who: 'Senior manager', roles: ['senior'], day: 10, go: 'ws:results' },
-  { id: 'finalmail', label: 'Final result form sent', who: 'Senior manager', roles: ['senior', 'admin'], day: 10, go: 'ws:cycle' },
+  { id: 'shared', label: 'Results on the agents\' pages', who: 'Senior manager', roles: ['senior', 'admin'], day: 5, go: 'cstep:st-shared' },
+  { id: 'ready', label: '"One-to-ones are ready" email to the supervisors', who: 'Senior manager', roles: ['senior', 'admin'], day: 5, go: 'cstep:st-ready' },
+  { id: 'objections', label: 'Agents\' objections answered', who: 'Supervisors', roles: ['spv'], day: 8, go: 'objcard' },
+  { id: 'done', label: 'One-to-ones held, every team finished', who: 'Supervisors', roles: ['spv'], day: 9, go: 'board' },
+  { id: 'review', label: 'Results for review sent to the VP', who: 'Senior manager', roles: ['senior', 'admin'], day: 9, go: 'cstep:st-review' },
+  { id: 'final', label: 'Month finalized', who: 'Senior manager', roles: ['senior'], day: 10, go: 'finalize' },
+  { id: 'finalmail', label: 'Final result form sent', who: 'Senior manager', roles: ['senior', 'admin'], day: 10, go: 'cstep:st-form' },
   { id: 'deduction', label: 'Final deduction and absences email', who: 'WFM manager', roles: ['wfm', 'user', 'admin'], day: 10, go: 'wfm:mail' },
 ];
 /** the month being closed now: the one before this calendar month */
@@ -40,10 +40,11 @@ function calSteps(k) {
   const past = k < closeMonthNow();   // a month closed before: what the tool did not see is "not recorded", not late
   const pages = Object.values(state.cycleLog || {}).filter(x => x && x.k === k && / own pages$/.test(x.what || '')).sort((a, b) => String(a.at).localeCompare(String(b.at))).pop();
   const R = spvList(), doneL = R.map(s => state.spvDone[`${k}_${s.pid}`]).filter(Boolean);
-  return CAL_STEPS.map(s => {
+  return CAL_STEPS.map(s0 => {
+    let s = s0;
     const due = calDue(k, s.id); let done = null, note = '';
     if (s.id === 'built') { if (H && !H.daily) done = { at: H.at, by: H.by || '' }; else if (H && dailyShown()) note = 'only the daily data so far'; }
-    if (s.id === 'eval' && Q) { const n = (Q.unmatched || []).length; if (n) note = `${plural(n, 'name')} still to link`; else done = { at: Q.at, by: Q.by || '' }; }
+    if (s.id === 'eval' && Q) { const n = (Q.unmatched || []).length; if (n) { note = `${plural(n, 'name')} still to link`; s = { ...s, go: 'qnames' }; } else done = { at: Q.at, by: Q.by || '' }; }   // to the names to link while there are some
     if ((s.id === 'ready' || s.id === 'review') && sent[s.id]) done = sent[s.id];
     if (s.id === 'shared' && pages) done = { at: pages.at, by: pages.by || '' };   // "Update the agents' pages" (also from before the month close came in)
     if (s.id === 'finalmail' && sent.final) done = sent.final;
@@ -69,8 +70,10 @@ async function calMark(k, id, on) {
 }
 /** a step the tool sees done somewhere it does not keep (the agents' pages updated, the final deduction email saved) */
 function calAuto(k, id) { if (!k || !state.db || ((state.calMarks[k] || {}).marks || {})[id]) return; calMark(k, id, 'auto').catch(() => {}); }
-async function calSaveDays(days) {
+async function calSaveDays(days, o = {}) {
   if (!canCycle() || !state.db) return;
+  const was = JSON.parse(JSON.stringify((state.calCfg && state.calCfg.days) || {})), now = JSON.parse(JSON.stringify(days || {}));
+  if (!o.nohist && uhCanon(was) !== uhCanon(now)) uhRecord({ label: o.label || 'Due days', keys: ['config/calendar'], can: () => canCycle(), undo: () => calSaveDays(was, { nohist: true }), redo: () => calSaveDays(now, { nohist: true }) });
   state.calCfg = { days, at: new Date().toISOString(), by: whoNow() };
   try { await queueWrite('config/calendar', () => state.db.doc('config/calendar').set(state.calCfg)); toast('Saved: every month closes on these days.'); } catch (e) { toast(`Not saved (${(e && e.code) || 'error'}).`); }
   renderWs();
@@ -103,6 +106,10 @@ function calCanGo(go, any) {
   if (kind === 'ws') return W.includes(x) && (any || state.ws !== x);
   if (kind === 'step') return W.includes('build');
   if (kind === 'wfm') return W.includes('wfm');
+  if (kind === 'cstep') return W.includes('cycle');   // a step of the month close on Supervisors
+  if (kind === 'objcard' || kind === 'board') return W.includes('team');
+  if (kind === 'qnames') return W.includes('quality');
+  if (kind === 'finalize') return W.includes('results');
   return false;
 }
 // events: Mark done on a step's line in the bell (the close month), and the due days
@@ -110,11 +117,11 @@ document.addEventListener('click', e => {
   const m = e.target.closest && e.target.closest('[data-calmark]'); if (!m) return;
   const k = m.closest('#today, #notesTodo') ? closeMonthNow() : wsMonthNow(), id = m.dataset.calmark, on = !!m.dataset.on, s = CAL_STEPS.find(x => x.id === id);
   calMark(k, id, on);
-  if (on && s && state.db) toast(`Marked done: ${s.label}`, { label: 'Undo', fn: () => calMark(k, id, false) });   // the line leaves the bell: a tick by mistake is undone here
+  if (on && s && state.db) undoable(`Marked done: ${s.label}`, { undo: () => calMark(k, id, false), redo: () => calMark(k, id, true), keys: ['steps/' + k], finalOk: true });   // the line leaves the bell: a tick by mistake is undone here
 });
 document.addEventListener('change', e => {
   const t = e.target; if (!t.matches || !t.matches('[data-calday]')) return;
   const v = Math.round(+t.value); if (!(v >= 1 && v <= 28)) { toast('Type a day from 1 to 28.'); renderWs(); return; }
-  calSaveDays({ ...((state.calCfg && state.calCfg.days) || {}), [t.dataset.calday]: v });
+  calSaveDays({ ...((state.calCfg && state.calCfg.days) || {}), [t.dataset.calday]: v }, { label: `Due day: ${uhName(t) || t.dataset.calday} on the ${v}${v % 10 === 1 && v !== 11 ? 'st' : v % 10 === 2 && v !== 12 ? 'nd' : v % 10 === 3 && v !== 13 ? 'rd' : 'th'}` });
 });
 document.addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details[data-det="caldays"]')) state.calDaysOpen = d.open; }, true);

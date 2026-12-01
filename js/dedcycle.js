@@ -339,7 +339,8 @@ function dnClear() {
   const id = prev.k, o = { ...state.dedNext }; delete o[id]; state.dedNext = o; state.dnMsg = ''; state.dnGen = { k: '', sch: [], tl: [] };
   queueWrite('dednext/' + id, () => state.db.doc('dednext/' + id).delete()).catch(() => {});
   renderEmail();
-  toast(`What was dropped for ${MONTH_LONG[P.head.m - 1]}'s first days is cleared.`, { label: 'Undo', fn: () => { state.dedNext = { ...state.dedNext, [id]: prev }; queueWrite('dednext/' + id, () => state.db.doc('dednext/' + id).set(prev)).catch(() => {}); renderEmail(); } });
+  undoable(`What was dropped for ${MONTH_LONG[P.head.m - 1]}'s first days is cleared.`, { undo: () => { state.dedNext = { ...state.dedNext, [id]: prev }; queueWrite('dednext/' + id, () => state.db.doc('dednext/' + id).set(prev)).catch(() => {}); renderEmail(); },
+    redo: () => { const o2 = { ...state.dedNext }; delete o2[id]; state.dedNext = o2; queueWrite('dednext/' + id, () => state.db.doc('dednext/' + id).delete()).catch(() => {}); renderEmail(); }, keys: ['dednext/' + id], finalOk: true, can: () => dnCan() });
 }
 (() => {
   const card = $('dnCard'), pick = $('dnPicker'); if (!card || !pick) return;

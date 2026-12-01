@@ -94,8 +94,13 @@ $('v-email').before(mailHome);
 const MAIL_HOSTS = { wfm: 'wfmMail', cyc: 'cycMail' };
 function mountMail(where) {
   const v = $('v-email'), host = where ? $(MAIL_HOSTS[where]) : null;
-  if (host) { const moved = v.parentNode !== host; if (moved) { host.appendChild(v); lastMailHtml = ''; } if (where === 'wfm') mailSrcSync(); else incMailSync(moved); v.hidden = false; v.classList.add('inws'); return; }
+  if (host) { const moved = v.parentNode !== host; if (moved) { host.appendChild(v); lastMailHtml = ''; } if (where === 'wfm') { mailSrcSync(); if (moved) dedStageNext(); } else incMailSync(moved); v.hidden = false; v.classList.add('inws'); return; }
   if (Object.values(MAIL_HOSTS).some(id => v.parentNode === $(id))) { mailHome.after(v); state.mailSrc = ''; v.classList.remove('inws'); v.hidden = true; }
+}
+/** the deduction email, opened: For review until this browser made the review email for its month, then Final (the switch stays) */
+function dedStageNext() {
+  if (state.mailStageHold) { state.mailStageHold = false; return; }   // a link chose the stage
+  const mm = mailMonth(); state.mailStage = lsGet('mc-dedstage:' + ymKey(mm.y, mm.m)) === 'final' ? 'final' : 'review';
 }
 /** where the deduction email takes its numbers: the shared month, with the supervisors' corrections (everyone), or the month being
     built or a dropped workbook (the WFM analysts, when they choose it) */

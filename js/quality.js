@@ -133,7 +133,7 @@ async function relinkLeft(k, quiet) {
     if (!quiet) toast('Nobody in the roster fits these names yet. Add them to the roster, or link them by hand.');
     return 0;
   }
-  await qEdit(k, Q2 => {
+  await qEdit(k, Q2 => {   // on its own (quiet): not kept in the history
     const keep = new Set();
     for (const x of got) {
       if ((Q2.rows || {})[x.pid] || (Q2.leaders || {})[x.pid]) continue;
@@ -144,7 +144,7 @@ async function relinkLeft(k, quiet) {
     }
     Q2.unmatched = (Q2.unmatched || []).filter(u => !keep.has(qKey(u.name))).map(u => ({ ...u, alts: alts.get(qKey(u.name)) || u.alts || [] }));
     Q2.rsig = rosterSig();
-  }, `The tool linked ${plural(got.length, 'more name')}`);
+  }, `The tool linked ${plural(got.length, 'more name')}`, { nohist: !!quiet });
   if (!quiet) toast(`${plural(got.length, 'more name')} linked.`);
   return got.length;
 }
@@ -162,7 +162,7 @@ function qualityHtml(pid, k) {
 }
 /** the quality numbers of a month moved to another month (the EVAL counts for that month's incentive instead) */
 let qMoveTo = '';
-async function qMove(from, to, sure) {
+async function qMove(from, to, sure, nohist) {
   if (!to || from === to || !canQuality()) return;
   if (monthLocked(from) || monthLocked(to)) { toast('A final month cannot change.'); return; }
   const Q = await qFresh(from); if (!Q) return;
@@ -174,6 +174,14 @@ async function qMove(from, to, sure) {
   delete state.quality[from]; state.qualityVer++; state.qMonth = to; qMoveTo = '';
   markFresh('quality', `${ymLabel(to)} (moved from ${ymLabel(from)})`);
   toast(`The Final EVAL now counts for ${ymLabel(to)}.`); renderWs();
+  if (!nohist) uhRecord({ label: `Final EVAL moved from ${ymLabel(from)} to ${ymLabel(to)}`, keys: ['quality/' + from, 'quality/' + to], month: from, can: () => canQuality(),
+    undo: async () => {   // back to its month; the month it replaced gets its own numbers back
+      if (monthLocked(to)) throw uhNo(`${ymLabel(to)} is final`);
+      await qWrite(from, Q);
+      if (T) await qWrite(to, T); else { await queueWrite('quality/' + to, () => state.db.doc('quality/' + to).delete()); delete state.quality[to]; state.qualityVer++; }
+      state.qMonth = from; renderWs();
+    },
+    redo: () => qMove(from, to, true, true) });
 }
 const canQuality = () => hasRole('quality', 'admin', 'user');
 /** read a dropped workbook as the Final EVAL; true when it was one */
@@ -209,16 +217,21 @@ async function qWrite(k, body) {
   if (state.ws !== 'build') renderWs(); else render();
 }
 /** one change by hand: re-read, change, write (so two people editing different agents do not undo each other) */
-async function qEdit(k, fn, what) {
+async function qEdit(k, fn, what, o = {}) {
   if (!canQuality()) return;
   if (monthLocked(k)) { toast(`${ymLabel(k)} is final.`); return; }
   const cur = (await qFresh(k)) || { k, rows: {}, leaders: {}, links: {}, unmatched: [] };
   const next = JSON.parse(JSON.stringify(cur));
   for (const pid of Object.keys(next.rows || {})) next.rows[pid] = qUp(next.rows[pid], k);   // rows saved before Call QA counted are written the way they count now
+  const base = o.nohist ? null : JSON.parse(JSON.stringify(next));
   fn(next);
   next.log = [...(next.log || []), { at: new Date().toISOString(), by: whoNow(), what }].slice(-300);
   next.at = new Date().toISOString(); next.by = whoNow();
   await qWrite(k, next);
+  if (base) {   // one entry: only the values this change touched are put back
+    const D = uhDiff(base, next).filter(d => !['log', 'at', 'by'].includes(d.path[0]));
+    if (D.length) uhRecord({ label: what, keys: ['quality/' + k], month: k, can: () => canQuality(), undo: () => qEdit(k, Q => uhApply(Q, D, 'before'), `Undone: ${what}`, { nohist: true }), redo: () => qEdit(k, Q => uhApply(Q, D, 'after'), what, { nohist: true }) });
+  }
 }
 function qMonths() { const s = new Set([...wsMonths(), ...Object.keys(state.quality), monthKey()]); return [...s].filter(Boolean).sort(); }
 function qMonthNow() { const L = qMonths(); if (!L.includes(state.qMonth)) { const w = wsMonthNow(); state.qMonth = w && L.includes(w) ? w : L[L.length - 1] || monthKey(); } return state.qMonth; }
@@ -248,9 +261,10 @@ document.addEventListener('change', e => {
   const k = t.dataset.csat, raw = normSpace(t.value), v = raw === '' ? null : qPct(raw), prev = csatAll(k);
   if (raw !== '' && (v == null || v < 0 || v > 1.0001)) { toast('Type the DRC-CSAT as a percentage, like 87 or 87%.'); t.value = prev == null ? '' : +(prev * 100).toFixed(2); return; }
   const nv = v == null ? null : Math.round(v * 10000) / 10000; if (nv === prev) return;
-  qEdit(k, Q => { if (nv == null) delete Q.csat; else Q.csat = nv; }, `DRC-CSAT for every agent: ${nv == null ? 'empty (each agent\'s own value)' : pct(nv, 1)}`).then(() => {
-    toast(nv == null ? 'DRC-CSAT cleared: each agent\'s own value counts again.' : `DRC-CSAT ${pct(nv, 1)} counts for every agent in ${ymLabel(k)}.`,
-      { label: 'Undo', fn: () => qEdit(k, Q => { if (prev == null) delete Q.csat; else Q.csat = prev; }, `DRC-CSAT back to ${prev == null ? 'empty' : pct(prev, 1)}`) });
+  qEdit(k, Q => { if (nv == null) delete Q.csat; else Q.csat = nv; }, `DRC-CSAT for every agent: ${nv == null ? 'empty (each agent\'s own value)' : pct(nv, 1)}`, { nohist: true }).then(() => {
+    undoable(nv == null ? 'DRC-CSAT cleared: each agent\'s own value counts again.' : `DRC-CSAT ${pct(nv, 1)} counts for every agent in ${ymLabel(k)}.`,
+      { undo: () => qEdit(k, Q => { if (prev == null) delete Q.csat; else Q.csat = prev; }, `DRC-CSAT back to ${prev == null ? 'empty' : pct(prev, 1)}`, { nohist: true }),
+        redo: () => qEdit(k, Q => { if (nv == null) delete Q.csat; else Q.csat = nv; }, `DRC-CSAT for every agent: ${nv == null ? 'empty (each agent\'s own value)' : pct(nv, 1)}`, { nohist: true }), keys: ['quality/' + k], month: k });
   });
 });
 /** the quality team's table, as in their Final EVAL: one table per team; CT has the Evaluation score instead of Call QA, Ticket QA

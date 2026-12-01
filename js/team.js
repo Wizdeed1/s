@@ -490,7 +490,16 @@ function openAttPop(btn) {
   document.body.appendChild(el); attPopEl = el;
   const b = btn.getBoundingClientRect(), w = 300; el.style.width = w + 'px';
   el.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.left + b.width / 2 - w / 2)) + 'px'; el.style.top = Math.min(innerHeight - el.offsetHeight - 8, b.bottom + 6) + 'px';
-  const go = v => { const note = el.querySelector('[data-note]').value; closeAttPop(); if (editAttDay(pid, k, +d, v, note)) { toast(v == null ? `Day ${d} is back to what Genesys says` : `Day ${d}: ${typeof v === 'number' ? `late ${v} min` : v}`); renderWs(); } };
+  const go = v => {
+    const note = el.querySelector('[data-note]').value, E0 = attEditsOf(k), d0 = E0 && E0.get(pid) && E0.get(pid).days ? E0.get(pid).days[+d] : undefined, was = d0 ? clone(d0) : null; closeAttPop();
+    if (editAttDay(pid, k, +d, v, note)) {
+      toast(v == null ? `Day ${d} is back to what Genesys says` : `Day ${d}: ${typeof v === 'number' ? `late ${v} min` : v}`); renderWs();
+      const E1 = attEditsOf(k), d1 = E1 && E1.get(pid) && E1.get(pid).days ? E1.get(pid).days[+d] : undefined, now = d1 ? clone(d1) : null, p = state.roster.find(x => x._id === pid), u = Auth.user();
+      const run = x => () => { if (!editAttDay(pid, k, +d, null, '', x)) throw uhNo('it could not be saved'); renderWs(); };
+      uhRecord({ label: `${p ? gname(effP(pid) || p) || p.name : 'An agent'}, day ${d}: ${v == null ? 'what Genesys says' : typeof v === 'number' ? `late ${v} min` : v}`, keys: [`att/${k}/edits/${pid}`], month: k,
+        can: () => { const q = state.roster.find(x => x._id === pid), w = Auth.user(); return !!(q && w && u && w.pid === u.pid && q.spv === w.pid); }, undo: run(was), redo: run(now) });
+    }
+  };
   el.addEventListener('click', e => {
     const o = e.target.closest('[data-v]'); if (o) { go(o.dataset.v === '__clear' ? null : o.dataset.v); return; }
     if (e.target.closest('[data-latego]')) { const n = Math.round(+el.querySelector('[data-late]').value); if (!(n > 0)) { toast('Type the minutes late.'); return; } go(n); return; }
@@ -513,8 +522,10 @@ async function finishTeam(k) {
   state.spvDone[id] = body; state.spvDoneVer++;
   try { await queueWrite('spvdone/' + id, () => state.db.doc('spvdone/' + id).set(body)); }
   catch (e) { delete state.spvDone[id]; toast(`Not saved (${(e && e.code) || 'error'}).`); renderWs(); return; }
-  logCycle(k, `${body.name} finished the team: ${held}/${team.length} one-to-ones held, ${signed} signed`);
+  const fin = `${body.name} finished the team: ${held}/${team.length} one-to-ones held, ${signed} signed`;
+  logCycle(k, fin);
   renderWs();
+  uhRecord({ label: `Finished the team for ${ymLabel(k)}`, keys: ['spvdone/' + id], month: k, can: () => roleNow() === 'spv', undo: () => spvDonePut(k, id, null, `${body.name} reopened the team`), redo: () => spvDonePut(k, id, body, fin) });
   const pids = team.map(p => p._id).filter(agentHasAccount); if (pids.length) publishMonthToAgents(k, pids).catch(() => {});
   const C = contactsNow(), to = splitAddr(C.senior), cc = [addrOf(u.pid)].filter(Boolean);
   const rows = st.sort((a, b) => byExp({ exp: gname(a.p) }, { exp: gname(b.p) })).map(x => [esc(gname(effP(x.p._id) || x.p) || x.p.name), esc((FORM_STATUS.find(z => z[0] === x.os.st) || [, 'None'])[1]), esc(x.os.o && x.os.o.date ? Forms.fmtDate(x.os.o.date) : ''), x.os.o && sigState(x.os.o) === 'signed' ? 'Yes' : 'No']);
@@ -530,6 +541,14 @@ async function reopenTeam(k) {
   delete state.spvDone[id]; state.spvDoneVer++;
   try { await queueWrite('spvdone/' + id, () => state.db.doc('spvdone/' + id).delete()); } catch (e) { state.spvDone[id] = old; }
   logCycle(k, `${old.name} reopened the team`); renderWs(); toast('Your team is open again.');
+  if (!state.spvDone[id]) uhRecord({ label: `Reopened the team for ${ymLabel(k)}`, keys: ['spvdone/' + id], month: k, can: () => roleNow() === 'spv', undo: () => spvDonePut(k, id, old, `${old.name} finished the team again`), redo: () => spvDonePut(k, id, null, `${old.name} reopened the team`) });
+}
+/** the team's finish as a record only, for Undo and Redo (the email draft and the agents' pages are not made again) */
+async function spvDonePut(k, id, body, what) {
+  if (body) state.spvDone[id] = body; else delete state.spvDone[id];
+  state.spvDoneVer++;
+  await queueWrite('spvdone/' + id, () => (body ? state.db.doc('spvdone/' + id).set(body) : state.db.doc('spvdone/' + id).delete()));
+  logCycle(k, what); renderWs();
 }
 /** the one-to-one, as a PDF in an email draft to the agent (the supervisor in copy) */
 async function mailFormToAgent(f) {

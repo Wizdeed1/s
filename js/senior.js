@@ -28,14 +28,18 @@ function cycleBadge() {
 
 // ---------------------------------------------------------------- the month's cycle record (the senior manager writes it)
 const cycleOf = k => state.cycles[k] || { k };
-async function cycleUpdate(k, fn, what) {
+async function cycleUpdate(k, fn, what, o = {}) {
   if (!state.db || !canCycle()) return;
   let cur = null; try { const s = await state.db.doc('cycle/' + k).get(); cur = s.exists ? s.data() : null; } catch (e) { cur = state.cycles[k] || null; }
-  const next = JSON.parse(JSON.stringify(cur || { k })); fn(next); next.k = k; next.at = new Date().toISOString(); next.by = whoNow();
+  const next = JSON.parse(JSON.stringify(cur || { k })), base = o.hist ? JSON.parse(JSON.stringify(next)) : null; fn(next); next.k = k; next.at = new Date().toISOString(); next.by = whoNow();
   state.cycles[k] = next;
   await queueWrite('cycle/' + k, () => state.db.doc('cycle/' + k).set(next));
   if (what) logCycle(k, what);
   renderWs();
+  if (base) {   // a change by hand (the deadline, a scorecard value): only what it touched is put back
+    const D = uhDiff(base, next).filter(d => !['k', 'at', 'by'].includes(d.path[0]));
+    if (D.length) uhRecord({ label: what, keys: ['cycle/' + k], month: k, can: () => canCycle(), undo: () => cycleUpdate(k, c => uhApply(c, D, 'before'), `Undone: ${what}`), redo: () => cycleUpdate(k, c => uhApply(c, D, 'after'), what) });
+  }
 }
 /** supervisors with their progress for a month */
 function cycleRows(k) {
@@ -111,9 +115,9 @@ function renderCycle() {
       cap: 'Who finished their team and who has not, and what the agents raised. The reminder goes to the supervisors not finished yet.',
       acts: () => `<button class="btn sm" data-mail4="warn"${can && notYet.length ? '' : ' disabled'}>Deadline reminder</button>`,
       body: `${safeHtml(spvDoneHtml, k)}${notes}${safeHtml(objSeniorHtml, k)}`, open: true },   // who finished: the page's own content, open unless the person closes it
-    { id: 'st-review', short: 'Results for review', title: 'Send the results for review', done: calDone('review'), skip: calPast('review'), note: sentTxt('review') || calNote('review'),
+    { id: 'st-review', short: 'Results for review', title: 'Send the results for review', done: calDone('review'), skip: calPast('review'), note: sentTxt('review') || (can && !calDone('review') && !who('vp') ? 'No address in To yet' : calNote('review')),
       cap: `To ${toWho('vp', 'the VP')}: “Hi All”, with the ID, name, final % and earned SR of everyone on the incentive list who earned it, and the same table as an Excel file.`,
-      acts: on => `<button class="${btn(on)}" data-mail4="review"${dis}>Make the email</button>`, body: can ? safeHtml(incListHtml, k) : '' },
+      acts: on => `${can && !calDone('review') && !who('vp') ? '<button class="btn sm ghost" data-cycct="vp">Add the VP\'s address</button>' : ''}<button class="${btn(on)}" data-mail4="review"${dis}>Make the email</button>`, body: can ? safeHtml(incListHtml, k) : '' },
     { id: 'st-final', short: 'Finalize', title: 'Finalize the month', done: calDone('final'), skip: calPast('final'), note: calNote('final'),
       cap: 'On Results: decide who is eligible where the rules say otherwise, then Finalize. After that only you can change the results.',
       acts: on => `<button class="${btn(on)}" data-cycgo="results">Open Results</button>` },
@@ -209,7 +213,10 @@ function scEditorHtml(card) {
     <div class="formbtns"><button class="btn sm" data-scadd>Add an item</button><button class="btn sm ghost" data-screset>Back to the default</button><label class="wsfield"><span>Incentive base (SR, 0 = none)</span><input class="cell w" data-scbase value="${+card.base || 0}" inputmode="numeric"></label><span class="${Math.abs(w - 1) > 0.001 ? 'bad' : 'hint'}">Weights add up to ${+(w * 100).toFixed(1)}%${Math.abs(w - 1) > 0.001 ? ', not 100%' : ''}.</span></div>`;
 }
 let scTimer = 0;
-function saveSpvCard(card, what) {
+function saveSpvCard(card, what, o = {}) {
+  const was = o.nohist ? null : scClone(), now = JSON.parse(JSON.stringify(card));
+  if (was && uhCanon(was) !== uhCanon(now)) uhRecord({ label: what || 'The supervisor scorecard', keys: ['config/spvcard'], can: () => canCycle(),
+    undo: () => saveSpvCard(JSON.parse(JSON.stringify(was)), what ? `Undone: ${what}` : '', { nohist: true }), redo: () => saveSpvCard(JSON.parse(JSON.stringify(now)), what, { nohist: true }) });
   state.spvCard = card;
   clearTimeout(scTimer);
   scTimer = setTimeout(() => { if (state.db) queueWrite('config/spvcard', () => state.db.doc('config/spvcard').set({ ...card, at: new Date().toISOString(), by: whoNow() })).catch(() => {}); if (what) logCycle(wsMonthNow(), what); }, 500);
@@ -231,16 +238,17 @@ function resultsList(k, onlyEligible) {
 function ctSummaryHtml() { const C = contactsNow(), n = CONTACT_NEED.filter(f => !splitAddr(C[f]).length).length; return `Email addresses${n ? ` · <span class="bad">${n} not filled in yet</span>` : ''}`; }
 /** the month close's Email addresses card (under Set once), open and in view: where an email with an address missing sends the
     senior manager (the button on its message, and Search) */
-function openContacts() {
+function openContacts(f) {
   if (!canCycle()) { toast(`The senior manager fills in the email addresses on ${CONTACTS_AT}.`); return; }
   state.ctEdit = true; state.cycTab = 'close'; if (state.ws !== 'cycle') setWs('cycle'); else renderWs();
   requestAnimationFrame(() => {
     const d = $('cycleBody').querySelector('details[data-det="ct"]'); if (!d) return;
     d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    const empty = [...d.querySelectorAll('[data-contact]')].find(i => !normSpace(i.value)); if (empty) empty.focus({ preventScroll: true });
+    const want = typeof f === 'string' ? d.querySelector(`[data-contact="${f}"]`) : null;   // one address asked for (step 5: the VP's)
+    const empty = want || [...d.querySelectorAll('[data-contact]')].find(i => !normSpace(i.value)); if (empty) empty.focus({ preventScroll: true });
   });
 }
-const CT_FIX = { label: 'Email addresses', fn: openContacts };
+const CT_FIX = { label: 'Email addresses', fn: () => openContacts() };
 async function mail4(kind) {
   const k = wsMonthNow(); if (!k || !canCycle()) return;
   const C = cycleOf(k), dl = C.deadline, R = cycleRows(k), con = contactsNow(), me = whoNow(), M = ymLabel(k);
@@ -321,7 +329,10 @@ function incListNow() {
   const L = INC_NAMES0.map(n => { const p = incMatch(n, R.filter(x => !used.has(x._id))); if (p) used.add(p._id); return { pid: p ? p._id : '', n }; });
   incMemo = { sig, L }; return L;
 }
-function saveIncList(items, what) {
+function saveIncList(items, what, o = {}) {
+  const was = o.nohist ? undefined : state.incList && Array.isArray(state.incList.items) ? JSON.parse(JSON.stringify(state.incList.items)) : null, now = items ? JSON.parse(JSON.stringify(items)) : null;
+  if (was !== undefined && uhCanon(was) !== uhCanon(now)) uhRecord({ label: what || 'The incentive list', keys: ['config/inclist'], can: () => canCycle(),
+    undo: () => saveIncList(was && JSON.parse(JSON.stringify(was)), what ? `Undone: ${what}` : '', { nohist: true }), redo: () => saveIncList(now && JSON.parse(JSON.stringify(now)), what, { nohist: true }) });
   state.incList = items ? { items, at: new Date().toISOString(), by: whoNow() } : null; incMemo.sig = '';
   if (state.db) queueWrite('config/inclist', () => (items ? state.db.doc('config/inclist').set(state.incList) : state.db.doc('config/inclist').delete())).catch(() => {});
   if (what) logCycle(wsMonthNow(), what);
@@ -444,7 +455,7 @@ async function exportCycle() {
 
 // ---------------------------------------------------------------- events
 /** the one-to-ones' deadline (step 3) and the agents' pages (step 2), from the page */
-function cycDeadline(t) { const k = wsMonthNow(), v = t.value; cycleUpdate(k, c => { c.deadline = v; }, v ? `Set the one-to-one deadline to ${Forms.fmtDate(v)}` : 'Removed the deadline'); }
+function cycDeadline(t) { const k = wsMonthNow(), v = t.value; cycleUpdate(k, c => { c.deadline = v; }, v ? `Set the one-to-one deadline to ${Forms.fmtDate(v)}` : 'Removed the deadline', { hist: true }); }
 async function cycPublish(b) { const k = wsMonthNow(); b.disabled = true; const n = await publishMonthToAgents(k).catch(() => 0); b.disabled = false; toast(n ? `${plural(n, 'agent')} now see their latest ${ymLabel(k)} numbers and forms.` : 'No agent has an account yet.'); if (n) logCycle(k, `Updated ${plural(n, 'agent')}'s own pages`); }
 $('cycleBar').addEventListener('change', e => { if (e.target.matches('[data-deadline]')) cycDeadline(e.target); });
 $('cycleBar').addEventListener('click', async e => {
@@ -467,19 +478,23 @@ $('cycleBody').addEventListener('click', e => {
   const cm = t.closest('[data-cycmail]'); if (cm) { openIncMail(cm.dataset.cycmail); return; }
   if (t.closest('[data-cycgo="results"]')) { setWs('results'); return; }
   const pb = t.closest('[data-cyc="publish"]'); if (pb) { cycPublish(pb); return; }
+  const cc = t.closest('[data-cycct]'); if (cc) { openContacts(cc.dataset.cycct); return; }   // step 5 without the VP's address: straight to that box
   const m4 = t.closest('[data-mail4]'); if (m4) { mail4(m4.dataset.mail4); return; }
   if (t.closest('[data-cyc="seen"]')) { lsSet(seenKey(), new Date().toISOString()); state.cycleSeenPrev = seenAt(); renderWs(); return; }
   const tm = t.closest('[data-cyc="team"]'); if (tm) { state.wsSpv = tm.dataset.spv; setWs('team'); return; }
   if (t.closest('[data-scadd]')) { const c = scClone(); c.items.push({ id: 'i' + Date.now().toString(36), name: 'New item', src: 'manual', key: '', dir: 'high', weight: 0, bands: [0.95, 0.9, 0.85, 0.8] }); saveSpvCard(c, 'Added a scorecard item'); return; }
-  if (t.closest('[data-screset]')) { if (!t.dataset.confirm) { t.dataset.confirm = '1'; t.textContent = 'Click again to reset'; return; } saveSpvCard(SPVCARD0(), 'Reset the supervisor scorecard to the default'); return; }
+  if (t.closest('[data-screset]')) { uhSaid(() => saveSpvCard(SPVCARD0(), 'Reset the supervisor scorecard to the default'), 'The supervisor scorecard is back to the default.'); return; }   // at once, with Undo
   const del = t.closest('[data-scdel]'); if (del) { const i = +del.closest('[data-sci]').dataset.sci, c = scClone(), it = c.items[i]; c.items.splice(i, 1); saveSpvCard(c, `Removed "${it ? it.name : ''}" from the scorecard`); }
 });
 $('cycleBody').addEventListener('toggle', e => { const d = e.target.closest && e.target.closest('details[data-det]'); if (!d) return; if (d.dataset.det === 'sc') state.scEdit = d.open; if (d.dataset.det === 'ct') state.ctEdit = d.open; if (d.dataset.det === 'inc') state.incOpen = d.open; }, true);
 // the incentive list: add, choose, remove, back to the usual list
 $('cycleBody').addEventListener('click', e => {
   const t = e.target, L = () => incListNow().map(x => ({ ...x }));
-  const del = t.closest('[data-incdel]'); if (del) { const i = +del.closest('[data-inci]').dataset.inci, it = L(), x = it[i]; if (!x) return; it.splice(i, 1); const p = x.pid ? state.roster.find(q => q._id === x.pid) : null; saveIncList(it, `Removed ${p ? gname(effP(p._id) || p) || p.name : x.n} from the incentive list`); toast('Removed from the incentive list', { label: 'Undo', fn: () => { const b = L(); b.splice(i, 0, x); saveIncList(b, 'Undid a removal from the incentive list'); } }); return; }
-  if (t.closest('[data-increset]')) { if (!t.dataset.confirm) { t.dataset.confirm = '1'; t.textContent = 'Click again: back to the usual list'; return; } saveIncList(null, 'The incentive list is back to the usual one'); toast('The incentive list is the usual one again.'); }
+  const del = t.closest('[data-incdel]'); if (del) { const i = +del.closest('[data-inci]').dataset.inci, it = L(), x = it[i]; if (!x) return; it.splice(i, 1); const p = x.pid ? state.roster.find(q => q._id === x.pid) : null; const what = `Removed ${p ? gname(effP(p._id) || p) || p.name : x.n} from the incentive list`; saveIncList(it, what, { nohist: true });
+    const kx = o => o.pid || 'n:' + normName(o.n), xc = { ...x }, after = i > 0 ? kx(L()[i - 1] || {}) : null;   // put back after the one it followed, found by who it is (not by its place)
+    undoable('Removed from the incentive list', { undo: () => { const b = L(); if (b.some(o => kx(o) === kx(xc))) throw uhNo('they are on the incentive list again'); const j = after ? b.findIndex(o => kx(o) === after) + 1 : 0; b.splice(j, 0, { ...xc }); saveIncList(b, 'Undid a removal from the incentive list', { nohist: true }); },
+      redo: () => { const b = L(), j = b.findIndex(o => kx(o) === kx(xc)); if (j < 0) throw uhNo('they are not on the incentive list'); b.splice(j, 1); saveIncList(b, what, { nohist: true }); }, keys: ['config/inclist'], can: () => canCycle() }); return; }
+  if (t.closest('[data-increset]')) uhSaid(() => saveIncList(null, 'The incentive list is back to the usual one'), 'The incentive list is the usual one again.');   // at once, with Undo
 });
 $('cycleBody').addEventListener('change', e => {
   const t = e.target;
@@ -506,23 +521,28 @@ $('cycleBody').addEventListener('change', e => {
     const it = spvCardNow().items.find(x => x.id === t.dataset.it); if (!it) return;
     const raw = normSpace(t.value), v = raw === '' ? null : parseFloat(raw.replace('%', '')); if (raw !== '' && !Number.isFinite(v)) { toast('Type a number.'); return; }
     const val = v == null ? null : spvItemUnit(it) === 'pct' ? v / 100 : v, pid = t.dataset.man;
-    cycleUpdate(k, c => { c.manual = c.manual || {}; c.manual[pid] = { ...(c.manual[pid] || {}) }; if (val == null) delete c.manual[pid][it.id]; else c.manual[pid][it.id] = val; }, `${it.name} for ${supName(pid)}: ${raw || 'empty'}`); return;
+    cycleUpdate(k, c => { c.manual = c.manual || {}; c.manual[pid] = { ...(c.manual[pid] || {}) }; if (val == null) delete c.manual[pid][it.id]; else c.manual[pid][it.id] = val; }, `${it.name} for ${supName(pid)}: ${raw || 'empty'}`, { hist: true }); return;
   }
   if (t.matches('[data-signers]')) {   // "name | designation" a line; "| designation" keeps the designation with no name
     const v = String(t.value || '').split('\n').map(l => { const [n = '', d = ''] = l.split('|').map(normSpace); return d ? `${n} | ${d}`.trim() : n; }).filter(Boolean).join('\n');
-    saveContact('signers', v);
+    contactRec('signers', v, 'Who signs the final result form');
     toast(v ? 'Saved: the final result form shows these people.' : 'Back to the usual four designations (VP, HR Director, Finance Director and CEO), with the names left blank.'); renderWs(); return;
   }
   if (t.matches('[data-contact]')) {
     const f = t.dataset.contact, v = splitAddr(t.value).join('; ');
     if (v && !splitAddr(v).every(a => /@/.test(a))) { toast('Type addresses like Name <name@company.com>, separated by a semicolon.'); return; }
-    saveContact(f, v);
+    contactRec(f, v, `Email addresses: ${uhName(t) || f}`);
     const sm = t.closest('details[data-det="ct"]'); if (sm && sm.firstElementChild) sm.firstElementChild.innerHTML = ctSummaryHtml();   // no new drawing: the next field keeps the focus
     toast('Saved');
   }
 });
 /** one contact (or who signs) changed: merged into the record as it is stored now, so an address another senior manager saved,
     or one this browser has not read yet, is kept */
+/** a contact typed on the Supervisors page, kept in the history (only that field is put back) */
+function contactRec(f, v, label) {
+  const was = (state.contacts || {})[f]; saveContact(f, v);
+  if ((was ?? '') !== (v ?? '')) uhRecord({ label, keys: ['config/contacts'], can: () => canCycle(), undo: () => { saveContact(f, was ?? ''); renderWs(); }, redo: () => { saveContact(f, v); renderWs(); } });
+}
 function saveContact(f, v) {
   state.contacts = { ...(state.contacts || {}), [f]: v };
   if (!state.db) return;

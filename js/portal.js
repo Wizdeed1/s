@@ -358,8 +358,9 @@ async function finalizeMonth(k) {
     await queueWrite('final/' + k, () => state.db.doc('final/' + k).set(body));
     for (const f of forms) queueWrite(`final/${k}/forms/${f.id}`, () => state.db.doc(`final/${k}/forms/${f.id}`).set(f));
     state.finals[k] = body; state.finVer++; state.frozen[k] = new Map(forms.map(f => [f.id, f]));
-    toast(`${ymLabel(k)} is final. Supervisors can no longer change its results or one-to-ones.`); renderWs();
-    publishMonthToAgents(k).then(n => { if (n) toast(`${ymLabel(k)} is final. Shared with ${plural(n, 'agent')} on their own page.`); }).catch(() => {});
+    const next = wsOfNow().includes('cycle') ? { label: 'Next: final result form', fn: () => todayGo('cstep:st-form') } : null;   // step 7 of the month close
+    toast(`${ymLabel(k)} is final. Supervisors can no longer change its results or one-to-ones.`, next); renderWs();
+    publishMonthToAgents(k).then(n => { if (n) toast(`${ymLabel(k)} is final. Shared with ${plural(n, 'agent')} on their own page.`, next); }).catch(() => {});
   } catch (e) { toast(e && e.code === 'invalid_argument' ? 'Only people the page is shared with as Editor can finalize a month.' : `Could not finalize (${(e && e.code) || 'error'}).`); }
 }
 async function reopenMonth(k) {
@@ -386,6 +387,21 @@ function adjustResult(k, rk, field, raw, note) {
   const body = made ? JSON.parse(JSON.stringify(F)) : null;
   queueWrite('final/' + k, () => (made ? state.db.doc('final/' + k).set(body) : state.db.doc('final/' + k).update({ adj }))).then(() => logFinal(k, what), e => toast(`Not saved (${(e && e.code) || 'error'}).`));
   if (!locked) renderWs();
+  return what;
+}
+/** adjustResult from a box on Results, kept in the history */
+function adjRec(k, rk, f, v) {
+  const A = () => { const F = state.finals[k]; return F && F.adj && F.adj[rk] ? JSON.parse(JSON.stringify(F.adj[rk])) : null; };
+  const was = A(), what = adjustResult(k, rk, f, v); if (!what) return;
+  const now = A();
+  uhRecord({ label: what, keys: ['final/' + k], month: k, finalOk: true, can: () => (f === 'elig' ? canCycle() : isSenior() && monthLocked(k)), undo: () => adjPut(k, rk, was, `Undone: ${what}`), redo: () => adjPut(k, rk, now, what) });
+}
+function adjPut(k, rk, v, what) {
+  const F = state.finals[k]; if (!F) throw uhNo('the month\'s results are no longer there');
+  const adj = { ...(F.adj || {}) }; if (v) adj[rk] = JSON.parse(JSON.stringify(v)); else delete adj[rk];
+  F.adj = adj; state.finVer++;
+  queueWrite('final/' + k, () => state.db.doc('final/' + k).update({ adj })).then(() => logFinal(k, what), e => toast(`Not saved (${(e && e.code) || 'error'}).`));
+  renderWs();
 }
 
 // ---------------------------------------------------------------- workspaces
@@ -846,7 +862,9 @@ $('resultsBody').addEventListener('click', async e => {
   const before = P.map(x => { const F = state.finals[k], a = F && F.adj && F.adj[rowKey(x.r)]; return [rowKey(x.r), a && a.elig != null ? (a.elig ? 'yes' : 'no') : '']; });
   for (const x of P) adjustResult(k, rowKey(x.r), 'elig', act);
   S.clear(); renderWs();
-  toast(`${plural(P.length, 'agent')}: ${act === 'yes' ? 'eligible' : act === 'no' ? 'not eligible' : 'by the rules'} (each change logged)`, { label: 'Undo', fn: () => { for (const [rk, v] of before) adjustResult(k, rk, 'elig', v); renderWs(); } });
+  const after = before.map(([rk]) => rk);
+  undoable(`${plural(P.length, 'agent')}: ${act === 'yes' ? 'eligible' : act === 'no' ? 'not eligible' : 'by the rules'} (each change logged)`, { undo: () => { for (const [rk, v] of before) adjustResult(k, rk, 'elig', v); renderWs(); },
+    redo: () => { for (const rk of after) adjustResult(k, rk, 'elig', act); renderWs(); }, keys: ['final/' + k], month: k, finalOk: true, can: () => canCycle() });
 });
 $('resultsBody').addEventListener('change', e => {
   const t = e.target;
@@ -859,7 +877,7 @@ $('resultsBody').addEventListener('change', e => {
     else if (t.checked) S.add(v); else S.delete(v);
     renderWs(); const n = $('resultsBody').querySelector(`input[data-ressel="${CSS.escape(v)}"]`); if (n) n.focus({ preventScroll: true });
   }
-  if (t.matches('[data-adj]')) adjustResult(wsMonthNow(), t.dataset.adj, t.dataset.f, t.value);
-  if (t.matches('[data-elig]')) adjustResult(wsMonthNow(), t.dataset.elig, 'elig', t.value);
+  if (t.matches('[data-adj]')) adjRec(wsMonthNow(), t.dataset.adj, t.dataset.f, t.value);
+  if (t.matches('[data-elig]')) adjRec(wsMonthNow(), t.dataset.elig, 'elig', t.value);
 });
 $('personBody').addEventListener('click', e => { if (e.target.closest('[data-adhexporth]')) exportDailyAdhHist(state.personId); });

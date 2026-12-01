@@ -169,8 +169,10 @@ function todayGo(go) {
   if (kind === 'ws') { if (state.ws !== x) setWs(x); else renderWs(); return; }
   if (kind === 'step') { setWs('build'); setStep(x); return; }
   if (kind === 'dmail') { state.wfmTab = 'dmail'; state.dmSel = x; setWs('wfm'); renderWs(); return; }
-  if (kind === 'wfm') { state.wfmTab = x; if (x === 'mail' && mk) { state.mailKind = 'ded'; state.mailStage = 'final'; } setWs('wfm'); renderWs(); return; }
+  if (kind === 'wfm') { state.wfmTab = x; if (x === 'mail' && mk) { state.mailKind = 'ded'; state.mailStage = 'final'; state.mailStageHold = true; } setWs('wfm'); renderWs(); return; }   // the final deduction email's step: Final
   if (kind === 'obj') { openObj(x); return; }
+  if (kind === 'cstep') { state.cycTab = 'close'; here('cycle'); if (state.ws === 'cycle') renderWs(); setTimeout(() => uxStepGo(x), 60); return; }   // one step of the month close, opened
+  if (kind === 'finalize') { here('results'); setTimeout(() => { const b = document.querySelector('#v-results [data-finalize], [data-finalize]'); if (b) { b.scrollIntoView({ block: 'center' }); b.focus(); } }, 60); return; }
   if (kind === 'objcard') { state.teamTab = 'obj'; here('team'); renderWs(); scrollTo_('#objCard'); return; }
   if (kind === 'board') { state.teamTab = 'one'; here('team'); renderWs(); scrollTo_('#teamBody .board'); return; }
   if (kind === 'approvals') { state.teamTab = 'wait'; here('team'); renderWs(); scrollTo_('#teamBody .approvals'); return; }

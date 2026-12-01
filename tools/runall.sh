@@ -55,6 +55,7 @@ viewas|$PAGE|$OUT
 undo|$PAGE|$OUT
 ux2|$PAGE|$OUT|$EX
 flows|$PAGE|$EX|$OUT
+rosterfix|$PAGE|$EX|$OUT
 showcase|$PAGE|$SHOW|$OUT
 ux|$PAGE|$OUT|$EX
 glass|$PAGE|$OUT

@@ -195,17 +195,26 @@ const JOBS = [
       await p.click('#t-people'); await p.waitForTimeout(300);
       await p.click('#matchSys'); await H.waitFor('#dMatch:not([hidden])', 'Match system names');
       const rows = await p.$$eval('#matchBody li[data-mk]', L => L.map(li => li.dataset.mk)); H.note(`${rows.length} names in the exports match nobody: ${rows.join(', ')}`);
-      const free = await p.$$eval('#matchBody li.mfree', L => L.length); H.note(`and ${free} roster people are listed as not found in any export, most of them in teams Genesys does not count`);
+      const nf = await p.evaluate(() => { const s = [...document.querySelectorAll('#matchBody .msec')].find(x => /not found in any export/.test(x.querySelector('h3').textContent)); return s ? { listed: s.querySelectorAll(':scope > .mlist > li').length, folded: s.querySelectorAll('details.mfold li').length } : { listed: 0, folded: 0 }; });
+      H.note(nf.folded ? `the roster people not found in any export: ${nf.listed} of the teams the exports count, listed; ${nf.folded} in teams with nobody in the exports, folded (R15)` : `and ${nf.listed} roster people are listed as not found in any export, most of them in teams Genesys does not count`);
       // the first is a new joiner: added; the second is someone the analyst knows by another name: picked from the list
       H.decide(`"${rows[0]}" is a new joiner, not on the roster yet`); H.remember(`who "${rows[0]}" is (ask the supervisor)`);
       await p.click(`#matchBody li[data-mk="${rows[0]}"] [data-madd]`); await p.waitForTimeout(300);
       const added = await H.look(() => p.evaluate(n => window.__mc.state.roster.some(x => x.name.toLowerCase() === n), rows[0]));
       H.check(added, `"${rows[0]}" added as a new person`);
       const opts = await p.$$eval(`#matchBody li[data-mk="${rows[1]}"] [data-mpid] option`, L => L.map(o => o.value).filter(Boolean));
-      H.note(`the list to choose from has ${opts.length} people, in alphabetical order, with no search`);
-      H.decide(`who "${rows[1]}" is: picked from the list`); H.remember(`who "${rows[1]}" is (ask the supervisor or look in Genesys)`);
-      const who = opts[3];
-      await p.selectOption(`#matchBody li[data-mk="${rows[1]}"] [data-mpid]`, who); await p.waitForTimeout(300);
+      const who = opts[3], fb = await p.$(`#matchBody li[data-mk="${rows[1]}"] [data-mfind]`);
+      H.decide(`who "${rows[1]}" is`); H.remember(`who "${rows[1]}" is (ask the supervisor or look in Genesys)`);
+      if (fb) {   // the finder (R16): the person's name typed, picked from the few that match
+        const nm = await H.look(() => p.evaluate(id => window.__mc.state.roster.find(x => x._id === id).name, who));
+        await fb.click(); await H.waitFor('#mfList', 'the finder'); await H.fill('#matchBody [data-mfq]', nm); await p.waitForTimeout(250);
+        const n = await H.look(() => p.$$eval('#mfList [data-mfto]', L => L.length));
+        await p.click(`#mfList [data-mfto="${who}"]`); await p.waitForTimeout(300);
+        H.note(`found with the finder (R16): the name typed, ${n} on the roster match; the list holds ${opts.length} people`);
+      } else {
+        H.note(`the list to choose from has ${opts.length} people, in alphabetical order, with no search`);
+        await p.selectOption(`#matchBody li[data-mk="${rows[1]}"] [data-mpid]`, who); await p.waitForTimeout(300);
+      }
       await p.click('#matchGo'); await p.waitForTimeout(400);
       const sys = () => H.look(() => p.evaluate(id => (window.__mc.state.roster.find(x => x._id === id) || {}).sys || '', who));
       H.check((await sys()).toLowerCase() === rows[1], `"${rows[1]}" saved as that person's system name`);
@@ -380,7 +389,7 @@ const JOBS = [
         await p.click('#bell'); await p.waitForTimeout(400); const item = await p.evaluate(() => { const g = document.querySelector('#dNotes [data-tgo="accounts"]'); const li = g && (g.closest('li') || g.parentElement); return li ? li.textContent.replace(/\s+/g, ' ').trim() : ''; });
         await p.keyboard.press('Escape'); await p.waitForTimeout(200); return { n, item }; });
       H.check(!!bell.item, `the admin's bell lists it: ${bell.item}`);
-      H.note(`the bell's number: ${bell.n || 'none'} (it counts what is late or due soon; an account waiting for a role is a to-do, so it is in the list only)`);
+      H.check(bell.n === '1', `the bell's number counts it too (R19): ${bell.n || 'no number'}`);
       await p.click('#acctBtn'); await p.click('[data-acct="accounts"]'); await H.waitFor('#accList .accrow', 'the accounts');
       H.note(`Manage accounts: ${await H.look(() => p.textContent('#accSub'))}`);
       const row = await H.look(() => p.evaluate(() => { const r = [...document.querySelectorAll('#accList .accrow')].find(x => /Yousef/.test(x.textContent)); return r ? r.dataset.id : ''; }));
@@ -401,6 +410,52 @@ const JOBS = [
       H.check(await H.look(() => p.evaluate(() => document.getElementById('acctRole').textContent === 'WFM analyst' && !!window.__mc.state.db.folder && window.__mc.state.ws !== 'wait')), 'signed in: in, as WFM analyst, with the shared data open');
       H.note(`the person lands on: ${await H.look(() => p.evaluate(() => window.__mc.state.ws))}; the message: ${await H.look(() => p.textContent('#toastMsg'))}`);
       await H.mark('the person signs in');
+    } },
+  { id: 'RF1', role: 'user', job: 'Fix the roster: every problem the month shows, in one place (the same problems test/rosterfix.cjs plants)', freq: 'monthly, and after each roster import',
+    setup: async p => {
+      await p.evaluate(() => {
+        const M = window.__mc, S = M.state, F = window.__FIX__, by = id => S.roster.find(x => x._id === id);
+        S.history = Object.fromEntries(Object.entries(F.history).filter(([k]) => k !== '2026-09')); S.finals = F.finals; S.histVer++; S.finVer++;
+        S.roster.push({ _id: 'pnp1', name: 'Absent', nid: '', brand: 'Virgin', team: 'CC', status: 'Active', order: 990 }, { _id: 'pnp2', name: 'AL', nid: '', brand: 'Virgin', team: 'CC', status: 'Active', order: 991 });
+        const h = by('p17'); h.sys = h.name; h.name = 'Hassan Example Mansour'; S.roster.push({ ...JSON.parse(JSON.stringify(h)), _id: 'pdup1', order: 999 });
+        const w = by('p19'); w.name = 'Waleed Example Saleh'; S.roster.push({ ...JSON.parse(JSON.stringify(w)), _id: 'pdup2', name: 'Walid Example Saleh', nid: '', order: 1000 });
+        const a = by('p22'), aId = a.nid; a.sys = a.name; for (const k of Object.keys(S.history)) for (const r of S.history[k].rows) if (r.id === aId) r.gn = a.name; a.nid = '';
+        by('p27').nid = ''; by('p32').nid = '12345';
+        const q = by('p42'), t = by('p47');
+        S.idsFile = { name: 'IDs - made up.xlsx', at: '2026-10-01T09:00:00Z', keep: [], rows: [{ id: '1999000777', name: q.name, brand: q.brand, team: q.team }, { id: t.nid, name: t.name, brand: t.brand, team: 'SM' }, { id: '1999000888', name: 'Rana Example Test', brand: 'Virgin', team: 'CC' }] };
+        S.ver++; M.refresh(); M.setWs('build'); M.setStep('import');
+      });
+      await p.setInputFiles('#picker', EXPORTS.filter(f => !/Book1/.test(f))); await p.waitForFunction(() => window.__mc.state.ctx && Object.keys(window.__mc.state.slots).length >= 4, null, { timeout: 60000 });
+      await p.evaluate(() => { const S = window.__mc.state, m = S.model.find(x => x.shown && S.byId.get(x.p._id) && S.byId.get(x.p._id).any && !['p17', 'p19', 'p22', 'p27', 'p32', 'p42', 'p47'].includes(x.p._id)); m.p.status = 'Inactive'; window.__rfInact = m.p._id; window.__mc.refresh(); window.__mc.setStep('review'); window.__mc.setTab('people'); });
+    },
+    async run(H) {
+      const { p } = H, items = () => H.look(() => p.$$eval('#rfBody .rfitem', L => L.map(li => li.dataset.rfid)));
+      const pick = async (id, i, what) => { H.decide(what); await p.click(`#rfBody [data-rfid="${id}"] [data-rfdo="${i}"]`); await p.waitForTimeout(500); };
+      await p.click('#rosterFix'); await H.waitFor('#dRoster:not([hidden]) #rfBody .rfitem', 'the scan');
+      const L0 = await items(); H.note(`${L0.length} findings in one place: ${(await H.look(() => p.textContent('#rfSub'))).replace(/ Nothing changes.*/, '')}`);
+      H.decide('the sure ones (rows that are not people, the person entered twice, the ID next to their own Genesys name): fix them all');
+      await p.click('#rfBody [data-rfall]'); await p.waitForTimeout(800);
+      const inact = await H.look(() => p.evaluate(() => window.__rfInact));
+      await pick(`on:${inact}`, 0, 'Inactive but working this month: Active');
+      await pick('sys:nour x.', 0, '"Nour X." is a new joiner: add'); H.remember('who "Nour X." is (ask the supervisor)');
+      await pick('idfill:p27', 0, 'the ID an incentive file has next to the same name: the same person, fill it');
+      await pick('dup:same:p19|pdup2', 0, '"Waleed" and "Walid" Example Saleh are one person: combine'); H.remember('whether the two spellings are one person');
+      await pick('ids:clash:p42', 0, 'the IDs file\'s ID is the right one');
+      const diff = (await items()).find(x => /^ids:diff:p47/.test(x)); await pick(diff, 1, 'the IDs file\'s team is out of date: keep the roster');
+      await pick('ids:noton:1999000888', 0, 'in the IDs file, a new joiner: add to the roster');
+      H.decide('"12345" is not an ID: the right one is with HR (later)'); await p.click('#rfBody [data-rfid="idbad:p32"] [data-rfskip]'); await p.waitForTimeout(300);
+      // the name nobody matches that the analyst knows: Match's finder
+      H.decide('"Zaid Q." is someone on the roster under another name'); H.remember('who "Zaid Q." is (ask the supervisor or look in Genesys)');
+      await p.click('#rfBody [data-rfid="sys:zaid q."] [data-rfdo="1"]'); await H.waitFor('#dMatch:not([hidden]) li[data-mk="zaid q."]', 'Match');
+      const who = await H.look(() => p.evaluate(() => window.__mc.state.roster.find(x => x._id === 'p52').name));
+      await p.click('#matchBody li[data-mk="zaid q."] [data-mfind]'); await H.waitFor('#mfList', 'the finder'); await H.fill('#matchBody [data-mfq]', who); await p.waitForTimeout(250);
+      await p.click('#mfList [data-mfto="p52"]'); await p.waitForTimeout(250); await p.click('#matchGo'); await p.waitForTimeout(600);
+      await p.click('#rosterFix'); await H.waitFor('#dRoster:not([hidden]) #rfBody', 'back to Fix the roster');
+      const left = await items();
+      H.check(!left.some(x => /^(np|dup:|idfill:p22|sys:|on:|idfill:p27|ids:)/.test(x)), `everything but the odd ID is fixed (left: ${left.join(', ') || 'nothing'})`);
+      H.check(await H.look(() => p.evaluate(() => { const S = window.__mc.state, by = id => S.roster.find(x => x._id === id); return !by('pnp1') && !by('pdup1') && !by('pdup2') && !!by('p22').nid && !!by('p27').nid && (by('p52').sys || '').toLowerCase() === 'zaid q.' && S.roster.some(x => x.name === 'Nour X.') && S.roster.some(x => x.name === 'Rana Example Test'); })), 'the roster is fixed: nobody twice, the IDs filled, the names linked or added');
+      const lab = await H.look(() => p.evaluate(() => window.__mc.undoList().map(e => e.label).slice(-12).join(' | ')));
+      H.note(`the history: ${lab}`);
     } },
   { id: 'AG1', role: 'spv', job: 'An agent\'s one-to-one with an account: their part, the supervisor\'s final, the signature; then an objection and its answer', freq: 'monthly, × each agent with an account', clock: '2026-10-05T10:00:00',
     setup: async p => {

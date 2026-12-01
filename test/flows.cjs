@@ -4,7 +4,8 @@
 // the supervisor's final, the signature, an objection and its answer). Then what the walks found, fixed and kept fixed: a saved
 // file moved back to the month Build holds is back in Build; a final sent closes its form's history (Ctrl Z never takes it back
 // from the agent); an objection's correction closes the agent's month's attendance history; a backup imported closes the
-// history; an Undo already on its way when its records are closed does not run. Last, Match and Duplicates' other actions, each done, undone and redone: Not this person, a free Use, a field of a
+// history; an Undo already on its way when its records are closed does not run. Then R15 and R16 in Match (the not-found list
+// by team, the finder) and R19 (in the second person's walk: the admin's bell number). Last, Match and Duplicates' other actions, each done, undone and redone: Not this person, a free Use, a field of a
 // duplicate's card, Remove, These are different people. Made-up people and the made-up exports only.
 // Usage: node test/flows.cjs page.html exportsDir outDir
 const fs = require('node:fs'), path = require('node:path');
@@ -144,6 +145,27 @@ async function month(p) {
     await p.evaluate(() => { window.__mc.setWs('build'); window.__mc.setStep('review'); window.__mc.setTab('people'); });
     await p.click('#t-people').catch(() => {}); await p.waitForTimeout(300);
     await p.click('#matchSys'); await p.waitForSelector('#dMatch:not([hidden]) #matchBody', { timeout: 15000 }); await p.waitForTimeout(400);
+    // R15: the roster people not found in any export: those of the teams the exports count listed, the others folded, their teams named
+    const nf = await p.evaluate(() => { const s = [...document.querySelectorAll('#matchBody .msec')].find(x => /not found in any export/.test(x.querySelector('h3').textContent)); if (!s) return null;
+      const d = s.querySelector('details.mfold'); return { badge: +s.querySelector('.badge').textContent, listed: [...s.querySelectorAll(':scope > .mlist > li')].map(li => li.querySelector('small').textContent), folded: d ? [...d.querySelectorAll('li')].map(li => li.querySelector('small').textContent) : [], sum: d ? d.querySelector('summary').textContent : '', open: d ? d.open : null }; });
+    const unitsOf = L => new Set(L.map(t => t.split(' · system')[0]));
+    ok(nf && nf.listed.length && nf.folded.length && nf.badge === nf.listed.length && nf.open === false && [...unitsOf(nf.listed)].every(u => !unitsOf(nf.folded).has(u)) && /in teams with nobody in these exports/.test(nf.sum),
+      `R15: not found in any export: ${nf && nf.listed.length} listed (the exports' teams), ${nf && nf.folded.length} folded: "${nf && nf.sum}"`);
+    // R16: the finder beside a name's picker: the likely people, then by name, Genesys name or National ID; a pick ticks the row; Escape closes the finder only
+    const k16 = await p.$eval('#matchBody li[data-mk]', li => li.dataset.mk), row16 = `#matchBody li[data-mk="${k16}"]`;
+    await p.click(`${row16} [data-mfind]`); await p.waitForTimeout(300);
+    const f1 = await p.evaluate(() => ({ focus: !!(document.activeElement && document.activeElement.matches('[data-mfq]')), exp: document.querySelector('[data-mfind][aria-expanded="true"]') !== null }));
+    const target = await p.evaluate(() => { const q = window.__mc.state.roster.find(x => x._id === 'p17'); return { id: q._id, name: q.name, nid: String(q.nid || '') }; });
+    await p.fill('#matchBody [data-mfq]', target.nid.slice(-6)); await p.waitForTimeout(300);
+    const byId = await p.$$eval('#mfList [data-mfto]', L => L.map(x => x.dataset.mfto));
+    await p.fill('#matchBody [data-mfq]', target.name); await p.waitForTimeout(300);
+    await p.click(`#mfList [data-mfto="${target.id}"]`); await p.waitForTimeout(300);
+    const f2 = await p.evaluate(r => ({ sel: document.querySelector(`${r} [data-mpid]`).value, on: document.querySelector(`${r} [data-mon]`).checked, panel: !!document.querySelector('[data-mfpanel]'), focus: !!(document.activeElement && document.activeElement.matches('[data-mpid]')) }), row16);
+    await p.click(`${row16} [data-mfind]`); await p.waitForTimeout(200); await key(p, 'Escape');
+    const f3 = await p.evaluate(() => ({ drawer: !document.getElementById('dMatch').hidden, panel: !!document.querySelector('[data-mfpanel]') }));
+    ok(f1.focus && f1.exp && byId.includes(target.id) && f2.sel === target.id && f2.on && !f2.panel && f2.focus && f3.drawer && !f3.panel,
+      `R16: the finder opens on its search box; by National ID it finds the person (${byId.length} found), by name too; the pick ticks the row; Escape closes the finder, not the drawer`);
+    await p.selectOption(`${row16} [data-mpid]`, ''); await p.waitForTimeout(200);
     // Not this person (the names the tool could link are linked already: a person is picked for a name first, as one would)
     const mk0 = await p.$eval('#matchBody li[data-mk]', li => li.dataset.mk).catch(() => '');
     if (mk0 && !(await p.$(`#matchBody li[data-mk="${mk0}"] [data-mno]`))) {

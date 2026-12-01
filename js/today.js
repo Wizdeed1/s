@@ -60,7 +60,7 @@ function todayItems() {
     if (canInter() && (!I || ia > 8)) add('info', 'Interactions export', I ? `Last one ${ago(I.at)}: drop this week's on WFM team › Interactions.` : 'None yet: drop the interactions export on WFM team › Interactions.', 'wfm:inter', 'Interactions');
   }
   if (r === 'admin') {
-    const P = (state.people || []).filter(a => a.role === 'pending' && !a.disabled && a.kind !== 'agent');
+    const P = waitingRole();
     if (P.length) add('todo', `${plural(P.length, 'account')} waiting for a role`, P.map(a => a.name).slice(0, 5).join(', '), 'accounts', 'Accounts');
   }
   if (hasRole('admin', 'user')) { const kk = monthKey(), I = incKept(kk); if (I.old) add('todo', 'The incentive file is older than the last correction', `${ymLabel(kk)}: built ${fmtWhen(I.kept.at)}${I.last ? `, last correction ${fmtWhen(I.last)}` : ''}. Build it again before it is sent.`, 'expinc', 'Open'); }   // caught wherever the analyst is
@@ -117,14 +117,18 @@ function renderToday() { try { renderTodayNow(); } catch (e) { try { console.err
 /** what is mine to do, and when (late, soon, to do, for information): the bell's list, never a card on the page */
 function todoNow() { try { return todayItems(); } catch (e) { return []; } }
 const todoOn = () => { const u = Auth.user(), r = roleNow(); return !!u && r !== 'pending' && (r === 'agent' ? !!(state.me && state.me.months) : state.rosterReady); };
-/** the bell: shown to everyone signed in; its number is what is late or due soon, plus the checks waiting for a builder */
+/** the accounts waiting for the admin to give them a role (agents wait for their supervisor instead) */
+const waitingRole = () => (state.people || []).filter(a => a.role === 'pending' && !a.disabled && a.kind !== 'agent');
+/** the bell: shown to everyone signed in; its number is what is late or due soon, plus the checks waiting for a builder, plus for
+    the admin the accounts waiting for a role (someone who cannot work until it is given: UX round 2, R19) */
 function bellSync() {
   const bell = $('bell'), u = Auth.user(); if (!bell) return [];
   bell.hidden = !u || roleNow() === 'pending';
   if (!todoOn()) return [];
   const L = todoNow(), due = L.filter(x => x.cls === 'late' || x.cls === 'soon').length;
   let checks = 0; if (isBuilder()) try { checks = checkNotes().filter(n => n.sev === 'decide' || n.sev === 'warn').length; } catch (e) { checks = 0; }
-  const n = due + checks, b = $('bellN'); if (b) { b.textContent = n; b.hidden = !n; }
+  const wait = roleNow() === 'admin' ? waitingRole().length : 0;
+  const n = due + checks + wait, b = $('bellN'); if (b) { b.textContent = n; b.hidden = !n; }
   const ar = roleNow() === 'agent' && langNow() === 'ar';
   bell.setAttribute('aria-label', ar ? (n ? `الإشعارات: ${n}` : 'الإشعارات') : n ? `Notifications: ${plural(n, 'thing')} to look at` : 'Notifications');
   bell.classList.toggle('late', L.some(x => x.cls === 'late'));

@@ -250,6 +250,7 @@
           <button data-f="table" aria-pressed="false" title="Table, to edit many people at once"><svg width="16" height="16" aria-hidden="true"><use href="#i-rows"/></svg>Table</button>
         </div>
         <span class="spacer"></span>
+        <button class="btn sm" id="rosterFix" title="Everything wrong with the roster, with its evidence: the sure fixes in one click, the others one by one">Fix the roster <span class="badge" id="bRosterFix" hidden></span></button>
         <button class="btn sm" id="addPerson">Add person</button>
         <button class="btn sm" id="importRoster" title="A roster file, or HR's hire dates, a workbook or their email (.msg): then only the joining dates change">Import roster</button>
         <button class="btn sm" id="exportRoster">Export roster</button>
@@ -571,6 +572,12 @@
 <aside class="drawer panel" id="dLink" role="dialog" aria-modal="true" aria-labelledby="h-link" hidden>
   <header><div><h2 id="h-link">Link a name</h2><div class="sub" id="linkSub"></div></div><button class="btn ghost icon" data-close aria-label="Close"><svg><use href="#i-x"/></svg></button></header>
   <div class="body" id="linkBody"></div>
+</aside>
+
+<aside class="drawer xwide" id="dRoster" role="dialog" aria-modal="true" aria-labelledby="h-roster" hidden>
+  <header><div><h2 id="h-roster">Fix the roster</h2><div class="sub" id="rfSub"></div></div><button class="btn ghost icon" data-close aria-label="Close"><svg><use href="#i-x"/></svg></button></header>
+  <div class="body" id="rfBody"></div>
+  <footer><span class="spacer"></span><button class="btn" data-close>Close</button></footer>
 </aside>
 
 <aside class="drawer xwide" id="dMatch" role="dialog" aria-modal="true" aria-labelledby="h-match" hidden>

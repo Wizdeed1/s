@@ -75,6 +75,17 @@ function uhRecord(o) {
   UH.redo = [];
   uhSync(); return e;
 }
+/** several changes made as one (Fix the roster's sure fixes): the entries they keep become one; Undo puts them all back (the last
+    first), Redo makes them again (in order). Returns the entry, or null when nothing was kept */
+function uhGroup(label, fn) {
+  uhCheckUser(); const s0 = UH.seq;
+  fn();
+  const inner = UH.list.filter(e => e.id > s0); if (!inner.length) return null;
+  UH.list = UH.list.filter(e => e.id <= s0);
+  const keys = [...new Set(inner.flatMap(e => e.keys))], months = [...new Set(inner.map(e => e.month).filter(Boolean))];
+  return uhRecord({ label, keys, month: months.length === 1 ? months[0] : '', finalOk: inner.every(e => e.finalOk), can: () => inner.every(e => !e.can || e.can()),
+    undo: async () => { for (const e of inner.slice().reverse()) await e.undo(); }, redo: async () => { for (const e of inner) await e.redo(); } });
+}
 /** a change that says what it did in a toast, with Undo: the same Undo as the bar's */
 function undoable(msg, o) {
   const e = uhRecord({ ...o, label: o.label || msg });

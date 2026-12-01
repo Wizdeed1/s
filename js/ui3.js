@@ -845,7 +845,7 @@ function renderPeopleMeta() {
     ? `${plural(R.length, 'person', 'people')} · ${inact} inactive${state.ctx ? ` (${hidden} hidden from the reports)` : ''} · ${sys} with a system name. ${state.db ? savedWhere() + ', so changes carry over to next month.' : ''}`
     : '';
   const b = $('bulk'); b.hidden = !state.sel.size || state.pview === 'cards' || state.rf === 'dup'; $('bulkN').textContent = `${state.sel.size} selected`;
-  renderMatchBadge();
+  renderMatchBadge(); renderRosterFixBadge(); if (openId === 'dRoster') renderRosterFix();
 }
 function syncSel() {
   const vis = (state.vrows || []).map(p => p._id), n = vis.filter(id => state.sel.has(id)).length;
@@ -1460,6 +1460,8 @@ function computeNotes() {
   if (state.ghistNotes && state.ghistNotes.length) add({ id: 'ghist', sev: 'info', group: 'History', title: 'Genesys exports added to the history', body: 'Deduction is only kept for agents whose schedule covers the whole month.', list: state.ghistNotes, go: 'history' });
   kpiNotes(add);
   dupNotes(add);   // the same person twice, two people on one Genesys name or National ID: with or without exports
+  { const rf = rosterScan(), n = rf.filter(f => f.g !== 'info').length, s = rf.filter(f => f.g === 'sure').length;
+    if (n) add({ id: 'rosterfix', sev: 'info', group: 'Roster', title: `Roster: ${plural(n, 'thing')} to fix${s ? ` (${s} sure)` : ''}`, body: 'Fix the roster lists them with their evidence: the sure fixes in one click, the others one by one. Each can be undone.', go: 'rosterfix' }); }
   if (c) {
     for (const a of state.autoLinks) add({ id: 'alink:' + a.pid, sev: 'fixed', group: 'Genesys', title: `${a.roster} is "${a.name}" in Genesys`, body: 'Saved as the system name, so the exports match.', unlink: a.pid });
     sysLinkNotes(add);
@@ -1524,7 +1526,7 @@ function noteItemHtml(n, opts = {}) {
       acts = `<div class="acts"><button class="btn sm" data-attadd="${n.unm}">Add to the roster</button><select class="cell" data-attlink="${n.unm}" aria-label="Link ${esc(u.name)} to a person"><option value="">Same person as…</option>${free.map(p => `<option value="${esc(p._id)}">${esc(p.name)}</option>`).join('')}</select></div>`;
     }
     if (n.rmNp) acts = '<button class="btn sm" data-rmnp="1">Remove them</button>';
-    if (n.go) acts = `<button class="btn sm" data-gonote="${esc(n.go)}">${n.go === 'history' ? 'Open the history' : n.go === 'kpi' ? 'Open the KPI results' : n.go === 'dups' ? 'Review duplicates' : n.go === 'hiredates' ? 'Import hire dates' : 'Review'}</button>`;
+    if (n.go) acts = `<button class="btn sm" data-gonote="${esc(n.go)}">${n.go === 'history' ? 'Open the history' : n.go === 'kpi' ? 'Open the KPI results' : n.go === 'dups' ? 'Review duplicates' : n.go === 'hiredates' ? 'Import hire dates' : n.go === 'rosterfix' ? 'Fix the roster' : 'Review'}</button>`;
     if (n.unlink) acts = `<button class="btn sm ghost" data-unlink="${esc(n.unlink)}">Undo</button>`;
     if (n.idsUndo) acts = `<button class="btn sm ghost" data-idsundo="${esc(n.idsUndo)}">Undo</button>`;
     if (n.idsAct) acts = `<div class="acts">${n.idsAct.map(([a, x, v, l], i) => `<button class="btn sm ${i ? 'ghost' : ''}" data-ida="${a}" data-idx="${esc(x)}" data-idv="${esc(v)}">${esc(l)}</button>`).join('')}</div>`;
@@ -4202,6 +4204,7 @@ noteOn('click', e => {
     renderNotes(); undoable(`Added ${u.name} (${brand} · ${team}). Check them in People.`, { ...uhAdded(id), label: `Added ${normSpace(u.name)}` }); return;
   }
   if (b.dataset.gonote === 'hiredates') { closeDrawer(); setStep('review'); setTab('people', false); $('rosterPicker').click(); return; }   // People › Import roster reads HR's hire dates
+  if (b.dataset.gonote === 'rosterfix') { closeDrawer(); openRosterFix(); return; }
   if (b.dataset.gonote) { closeDrawer(); if (b.dataset.gonote === 'dups') openDups(); else if (b.dataset.gonote === 'history' || b.dataset.gonote === 'kpi') { setStep('review'); setTab(b.dataset.gonote, false); } else setStep(b.dataset.gonote); }
 });
 noteOn('change', e => {
@@ -4235,13 +4238,16 @@ noteOn('click', e => {
   const u = e.target.closest('[data-idsundo]');
   if (u) { const pid = u.dataset.idsundo, l = state.idsLog.find(x => x.pid === pid); if (!l) return; state.idsUndo.add(pid); keepIds('nofill:' + pid); state.idsLog = state.idsLog.filter(x => x !== l); updatePerson(pid, { nid: l.prev }, { quiet: true }); refresh(); renderNotes(); toast('ID removed again'); return; }
   const b = e.target.closest('[data-ida]'); if (!b) return;
-  const a = b.dataset.ida, x = b.dataset.idx, v = b.dataset.idv, F = state.idsFile;
+  idsAction(b.dataset.ida, b.dataset.idx, b.dataset.idv);
+  refresh(); renderNotes();
+});
+/** an answer to the IDs file's question (a Checks row, or Fix the roster): keep the roster, use the file's ID, brand and team, add the person */
+function idsAction(a, x, v) {
   if (a === 'keep') keepIds(x);
   if (a === 'useid' || a === 'fuzzyyes') { const p = state.roster.find(q => q._id === x); if (p) { const prev = p.nid; updatePerson(x, { nid: v }, { quiet: true }); undoable(`${p.name}: ID ${v}`, uhPatch(x, { nid: prev || '' }, { nid: v })); } }
   if (a === 'usebt') { const [brand, team] = v.split('|'); const p = state.roster.find(q => q._id === x); if (p) { const prev = { brand: p.brand, team: p.team }; updatePerson(x, { brand, team }, { quiet: true }); undoable(`${p.name}: ${brand} · ${team}`, uhPatch(x, prev, { brand, team })); } }
   if (a === 'addrow' && state.idSync) { const r = state.idSync.notOn[+x]; if (r) { const id = addPerson({ name: r.name, nid: r.id, brand: BRANDS.includes(r.brand) ? r.brand : 'Virgin', team: DEP_ORDER.includes(r.team) ? r.team : 'CC' }, { quiet: true }); undoable(`Added ${r.name}`, uhAdded(id)); } }
-  refresh(); renderNotes();
-});
+}
 
 // export: incentive
 $('buildInc').addEventListener('click', buildInc);

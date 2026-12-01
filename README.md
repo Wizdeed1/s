@@ -160,6 +160,14 @@ fixed: a saved file moved to the wrong month and back is back in Build, and Ctrl
 final back from the agent's page (a change sent to someone, or a backup imported, closes the history of the records it wrote).
 `test/flows.cjs` runs the walks with their checks and the fixes. Six new entries in the register (R15 to R20) are proposals only.
 
+Then three of them were built (section 14 of the report): the admin's bell counts the accounts waiting for a role (R19); Match
+system names has a find button beside each name's picker, the Link panel's search by name, Genesys name or National ID (R16);
+and Match lists the people of the teams the exports count, with the others folded (R15). **People › Fix the roster** is new: one
+panel that finds what is wrong with the roster (rows that are not people, duplicates, names in the exports nobody matches,
+missing or odd National IDs, a status the exports contradict, the IDs file's questions) with the evidence for each. The sure
+fixes go in one click, as one change in the history; the others one by one; each can be undone (`js/rosterfix.js`,
+`test/rosterfix.cjs`). The next step, every journey re-thought, waits for your approval: [`docs/UX-ROUND-3.md`](docs/UX-ROUND-3.md).
+
 ## Beyond One (November 2026)
 
 Since 6 November 2026 the tool, and every deck it makes, wears the **Beyond One** brand: the *Beyond One - Template*

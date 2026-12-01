@@ -131,3 +131,38 @@ li.uxmoreoff { display: none !important; }
   .appbar .tools #undoBtn, .appbar .tools #redoBtn { display: none; }
 }
 .appbar .tools #undoBtn[aria-disabled="true"], .appbar .tools #redoBtn[aria-disabled="true"], .acctmenu .uxundo[aria-disabled="true"] { color: var(--disabled); }
+
+/* Match system names (UX round 2, R16 and R15): the find button beside a name's picker, the finder under the row, the folded
+   list of the people in teams with nobody in the exports */
+.mlist .mpick { display: flex; gap: 4px; align-items: center; min-width: 0; }
+.mlist .mpick select.cell { flex: 1 1 auto; }
+.mlist > li .mfind { grid-column: 1 / -1; display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.mlist > li .mfind .field { margin: 0; }
+.mlist > li .mfind .linklist { margin: 0; max-height: 320px; overflow: auto; }
+.msec .mfold { margin-top: 8px; }
+.msec .mfold > summary { cursor: pointer; font-size: 13px; color: var(--ink-2); padding: 6px 2px; }
+.msec .mfold > .mlist { margin-top: 6px; }
+@media (max-width: 860px) {
+  .mlist > li .mpick { grid-column: 2 / -1; }
+}
+
+/* Fix the roster (People): the sure fixes' bar, then the findings by group, each with its evidence and its choices */
+#rfBody { display: grid; gap: 16px; align-content: start; }
+.rfall { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-card); background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
+.rfall p { margin: 0; flex: 1 1 320px; font-size: 13.5px; }
+.rfgrp { display: grid; gap: 8px; }
+.rfgrp h3 { margin: 0; font-size: 15px; }
+.rfgrp > .hint { margin: 0; }
+.rflist { list-style: none; margin: 0; padding: 0; display: grid; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
+.rfitem { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: start; padding: 12px 14px; border-top: 1px solid var(--line); }
+.rfitem:first-child { border-top: 0; }
+.rfwhat { display: grid; gap: 4px; min-width: 0; }
+.rfwhat b { font-weight: 600; overflow-wrap: anywhere; }
+.rfwhat small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.rfwhy { margin: 2px 0 0; padding-inline-start: 18px; display: grid; gap: 2px; font-size: 12.5px; color: var(--ink-2); }
+.rfacts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 380px; }
+@media (max-width: 760px) {
+  .rfitem { grid-template-columns: minmax(0, 1fr); }
+  .rfacts { justify-content: flex-start; max-width: none; }
+}
+

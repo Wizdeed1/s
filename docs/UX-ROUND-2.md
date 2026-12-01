@@ -615,7 +615,8 @@ Proposals only: nothing below is built. Same columns as 4.
 | R19 | Admin | A new person waiting for a role · the bell | The bell lists "1 account waiting for a role" but shows no number (its number counts only what is late or due soon), so the admin hears of it when the person tells them | OD2: the person and the admin message each other twice | each new member of the team | Count the accounts waiting for a role in the admin's bell number |
 | R20 | Admin | Giving the role · Manage accounts | The person said what they are (one of 6); the admin still picks from 7 roles, though 3 of the 6 answers mean one role | OD2 | each new member of the team | Start the role list on the role the answer means (Supervisor, Quality team, Senior manager); In the WFM team stays a choice of two |
 
-Most useful first: R19 (a person cannot work until it is done), then R16 and R15 (every month), R20, R17, R18.
+Most useful first: R19 (a person cannot work until it is done), then R16 and R15 (every month), R20, R17, R18. R19, R16 and R15
+were built: section 14.
 
 ### 13.4 Tests
 
@@ -626,3 +627,67 @@ Most useful first: R19 (a person cannot work until it is done), then R16 and R15
 | Every browser suite | 44 of 47 pass. The 3 others are `trust`, `folder` and `datafolder`, on the container's known crash, as in 12.1; every check before it passes (in `datafolder`, the backup import among them) |
 | The tools | `tools/ux/walk_lib.cjs`: the real start with a data folder, the counts of each person's part, a page opened again, and what happens off stage (another person at another computer) not counted; `tools/ux/walk_jobs.cjs`: the eight jobs, and its jobs can be run by a test |
 
+
+---
+
+## 14. Built after section 13: R19, R16, R15 and the roster engine
+
+You approved R19, R16 and R15, and asked for an engine in the page that fixes the roster. The next step, every journey walked
+again and a better way for each, is a proposal waiting for your approval: [`UX-ROUND-3.md`](UX-ROUND-3.md).
+
+### 14.1 R19, R16, R15
+
+| | What changed | Where | Checked |
+|---|---|---|---|
+| R19 | The admin's bell number counts the accounts waiting for a role (agents wait for their supervisor instead) | `js/today.js` (`waitingRole`, `bellSync`) | OD2: "the bell's number counts it too: 1" |
+| R16 | Match: a find button beside each name's picker opens the Link panel's search under the row (name, Genesys name or National ID; without typing, the likely people first). A pick sets the row and ticks it; Escape closes the finder, not the drawer | `js/sysnames.js`, `js/ui6/76_ux.css` | `test/flows.cjs`: found by National ID and by name, the row ticked, Escape; MN1 takes the finder |
+| R15 | "Roster people not found in any export": the people of the teams the exports count are listed; the others are folded, with their count and their teams named | `js/sysnames.js` | `test/flows.cjs`; in MN1, 30 listed and 106 folded instead of 136 in one list |
+
+MN1 now counts 6 clicks and 8 keys instead of 4 and 0: the walker counts the finder's clicks and the name typed, and did not
+count scrolling a 177-person list before.
+
+### 14.2 Fix the roster
+
+**People › Fix the roster** (with a badge: how many things to fix) opens one panel. One scan reads what the page already has:
+the roster, this month's exports, the incentive files kept in the history (they carry the National ID next to a name and a
+Genesys name), the IDs file when one was dropped, the duplicate finder, Match's proposals, and the person's earlier answers
+("not this person", "different people"). Each finding says why, and how sure it is:
+
+| Group | What it finds | Its fix |
+|---|---|---|
+| **Sure**: fixed one at a time or all together, as **one** change in the history | rows that are not people (an attendance sheet's legend once read as names); a duplicate the finder is sure of; a Genesys name Match has ready; a missing National ID that an incentive file wrote next to the person's **own Genesys name**, in the **same brand and team**, held by nobody else | remove; combine; save as the system name; fill the ID |
+| **To check**: one at a time, each with its evidence | one person under two spellings; a likely match; a name nobody matches; a missing ID found next to the name only, or several; an ID that is not one; an Inactive person in this month's exports; an Active person the incentive files had before but neither last month nor this month; a system name no export has; the IDs file's questions (another ID, another brand and team, someone not on the roster) | combine or "different people"; save, "not this person" or Match; add as a new person or Match; fill or open; set Active or Inactive; use the closest name; the IDs file's own answers |
+| **For information**: fixed in another place | joining dates the incentive's rule needs; agents in the reports with no supervisor | Import HR's hire dates; Supervisors… |
+
+Safety, by design: nothing changes until the person chooses; an ID found by name alone is never "sure" (a new joiner can share
+a name with someone who left, and the ID reaches pay); status changes and the IDs file's questions are never "sure"; someone
+never seen in an incentive file (a new joiner) is not asked about as "gone"; every fix is in the history (Undo, Redo), and
+"Fix the sure ones" is one entry (`uhGroup` in `js/undo.js` joins the changes into one); "Not now" lasts for the visit, and
+nothing new is kept in the data. Review › Checks has one line, "Roster: N things to fix", whose button opens the panel; it is
+information, so the problems are not counted twice in the bell.
+
+Built from the page's own fixes, so each fix is the one the rest of the page makes: `combineApply`, `applySysMatches`, the
+duplicate finder's "different people" (now `dupDistinctApply`), the IDs file's answers (now `idsAction`), `addPerson`,
+`removePeople`, `updatePerson`. Code: `js/rosterfix.js` (new), `js/ui3_body.html` (the button and the panel),
+`js/ui6/76_ux.css`, `js/combine.py`.
+
+**Measured (RF1)**, the same planted problems as the test (two rows that are not people, a person entered twice, one under two
+spellings, two missing IDs, an odd ID, an Inactive person at work, the IDs file's three questions, two names nobody matches):
+
+| | Clicks | Keys | Decisions | Looked up | Out of Cadence | Places |
+|---|---|---|---|---|---|---|
+| Before: Review › Checks, Duplicates, Match, People and each person's page (counted from the screens, not walked) | about 26 | about 54 | 11 | 4 | 2 (each missing ID found in an old incentive file) | 5 |
+| Fix the roster (walked) | 15 | 7 | 10 | 3 | 0 | 1 (and Match for the one name the analyst knows) |
+
+### 14.3 Tests
+
+| What | Result |
+|---|---|
+| `test/rosterfix.cjs` (new, in `tools/runall.sh`) | 19 checks: every planted problem found in its group; the badge; a sure ID's evidence; the sure ones in one click, one Undo, one Redo; each fix to check done, undone and redone; Keep; Not now and Show again; the person June's file had is asked about, the new joiner is not; the line in Checks opens the panel |
+| `test/flows.cjs` | R15 and R16 checked directly; the walks check R19 (OD2) and take the finder (MN1) |
+| The walker | RF1 (Fix the roster) added |
+| `npm test` | passes |
+| Every browser suite | 45 of 48 pass (`flows` 70 checks, `rosterfix` 19). The 3 others are `trust`, `folder` and `datafolder`, on the container's known crash, as in 12.1; every check before it passes |
+
+The second opinion you asked for, from another model, could not be had from this session: the service answered that it needs
+usage credits.

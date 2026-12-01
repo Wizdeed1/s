@@ -93,7 +93,9 @@ month 17 → 15 clicks, a correction 2 → 1 decisions, the deduction email 9 �
 one-to-ones (6 agents) 7 clicks and 60 keys → 3 clicks and 10 keys. Every workbook, email, deck, form and export is the same.
 After the build, the six flows not walked before were walked too (Match system names and Duplicates, Reconcile with the old
 Excel, vacation cover, Saved uploads, opening the shared data, an agent's signature and objection); two bugs they found are
-fixed, and six more complex steps are proposals (R15 to R20). The full report: [`UX-ROUND-2.md`](UX-ROUND-2.md).
+fixed, and six more complex steps are proposals (R15 to R20); R15, R16 and R19 were then built, with **Fix the roster** on
+People: every roster problem in one panel, with its evidence, the sure fixes in one click. The full report:
+[`UX-ROUND-2.md`](UX-ROUND-2.md); the next proposal, every journey re-thought: [`UX-ROUND-3.md`](UX-ROUND-3.md).
 
 ## 7. Accessibility and safety
 

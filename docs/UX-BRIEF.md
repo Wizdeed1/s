@@ -91,7 +91,9 @@ owner and the review date, a supervisor arranges the whole team on one day, Expo
 wrong box goes to Recognise files, and four confirms became Undo. Measured on the same walker, before and after: building the
 month 17 → 15 clicks, a correction 2 → 1 decisions, the deduction email 9 → 8 clicks, a one-to-one 147 → 123 keys, the team's
 one-to-ones (6 agents) 7 clicks and 60 keys → 3 clicks and 10 keys. Every workbook, email, deck, form and export is the same.
-The full report: [`UX-ROUND-2.md`](UX-ROUND-2.md).
+After the build, the six flows not walked before were walked too (Match system names and Duplicates, Reconcile with the old
+Excel, vacation cover, Saved uploads, opening the shared data, an agent's signature and objection); two bugs they found are
+fixed, and six more complex steps are proposals (R15 to R20). The full report: [`UX-ROUND-2.md`](UX-ROUND-2.md).
 
 ## 7. Accessibility and safety
 

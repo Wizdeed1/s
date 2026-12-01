@@ -66,6 +66,7 @@ async function bkImport() {
   try { await Promise.all([run(), run(), run(), run()]); }
   finally {
     state.bkBusy = ''; state.bkIn = null; renderBackupWs();
+    if (done) uhClose();   // the data is the backup's now: an earlier change undone would write the old data over it
     toast(`Imported ${plural(done, 'record')}${failed ? `; ${failed} could not be written (only an admin can write some of them)` : ''}. Reload to see everything.`, { label: 'Reload', fn: () => location.reload() });
   }
 }

@@ -180,7 +180,14 @@ $('upCard').addEventListener('change', async e => {
       // in Build now, for another month than Build's: it leaves Build (it stays saved under its own month)
       let left = false; if (nm.k !== monthKey()) { for (const [k, v] of Object.entries(state.slots)) if (v && v.upId === m.id) { delete state.slots[k]; left = true; } const n = state.attFiles.length; state.attFiles = state.attFiles.filter(f => f.upId !== m.id); left = left || n !== state.attFiles.length; }
       if (left) { impLogAdd('removed', `${m.name} moved to ${ymLabel(nm.k)}: out of Build, still saved`); refresh(); }
-      toast(`${m.name} moved from ${ymLabel(was)} to ${ymLabel(nm.k)}${left ? '; it left Build, which holds ' + ymLabel(monthKey()) : ''}`);
+      // moved (back) to the month Build holds, whose other files are in Build, and its place there is free: it goes in Build too
+      let back = false;
+      if (!left && nm.k === monthKey() && !upInBuild().has(m.id) && UP.list.some(x => x.k === nm.k && x.id !== m.id && upInBuild().has(x.id))
+        && (m.kinds || []).every(x => !state.slots[x]) && !(m.att && state.attFiles.some(f => f.name === m.name))) {
+        const bytes = await upBytes(m.id).catch(() => null);
+        if (bytes) { const f = new File([bytes], m.name, { type: m.type || '' }); f.__up = nm; await addFiles([f], { restore: true }).catch(() => {}); back = upInBuild().has(m.id); }   // the move is saved either way
+      }
+      toast(`${m.name} moved from ${ymLabel(was)} to ${ymLabel(nm.k)}${left ? '; it left Build, which holds ' + ymLabel(monthKey()) : back ? '; it is back in Build' : ''}`);
     } catch (er) { toast(`Could not move ${m.name} (${errText(er)})`); }
     renderUploads(); return;
   }

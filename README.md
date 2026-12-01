@@ -153,6 +153,13 @@ changes in the page modules; `test/undo.cjs` and `test/ux2.cjs` check it.
 | Senior manager | Removing a rules set, resetting the supervisor scorecard, the usual incentive list and the Genesys names as names happen at the first click, with Undo (no second click, no dialog). |
 | Kept | Every calculation, rule, saved format, email, workbook and permission. The tool still sends nothing and makes no network request. |
 
+After the build, the flows not walked before were walked and measured (section 13 of the report): Match system names and
+Duplicates, Reconcile with the old Excel, vacation cover, Saved uploads, opening the shared data (the first admin, and a second
+person's access) and an agent's one-to-one (their part, the final, the signature, an objection and its answer). Two bugs were
+fixed: a saved file moved to the wrong month and back is back in Build, and Ctrl Z after a supervisor's final no longer takes the
+final back from the agent's page (a change sent to someone, or a backup imported, closes the history of the records it wrote).
+`test/flows.cjs` runs the walks with their checks and the fixes. Six new entries in the register (R15 to R20) are proposals only.
+
 ## Beyond One (November 2026)
 
 Since 6 November 2026 the tool, and every deck it makes, wears the **Beyond One** brand: the *Beyond One - Template*

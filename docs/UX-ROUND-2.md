@@ -131,7 +131,8 @@ Looked at and not in the register:
   Q1, with nothing to link in the made-up EVAL.
 - **Not walked yet, so not claimed complex**: Match system names and Duplicates, Reconcile with the old Excel, vacation cover,
   Saved uploads, opening the shared data, the agent's signature and objection (they need the shared data or a filled form in
-  the walk). They are listed in 10 to be walked first if you want them in this round.
+  the walk). They are listed in 10 to be walked first if you want them in this round. Walked after the build: see 13 (two
+  bugs fixed, six new entries, R15 to R20).
 
 ---
 
@@ -523,6 +524,105 @@ only in the next 7 seconds, and made again.
 ### 12.5 Left for later
 
 - The flows not walked in Phase 2 (Match system names and Duplicates, Reconcile with the old Excel, vacation cover, Saved
-  uploads, opening the shared data, the agent's signature and objection): you asked to build first and test them after. Their
-  Undos are converted and checked by the existing suites; walking them with a person is next.
+  uploads, opening the shared data, the agent's signature and objection): you asked to build first and test them after. They
+  are walked in 13.
 - The backup video in the meeting kit still shows the bar without the two buttons; the demo file and the papers are made again.
+
+---
+
+## 13. The flows walked after the build
+
+You asked to build first and walk these after (10, question 4). Each was walked with the same walker as in Phases 2 and 5, on
+the new page, with the made-up people and the made-up month. Each walk also checks what the job must have done, Undo and Redo
+included where the change is in the history. `test/flows.cjs` runs the eight walks as a test, with the fixes below.
+
+How the walks that need other people were done:
+
+- **The shared data** is a folder the browser keeps for the page, standing in for MC Data, opened the real way: the page served
+  from a local address, no test sign-in. Each person's own computer is played by the same browser: one signs out (the page loads
+  again, since the data stays only in the signed-in window) and the next signs in. In this container the browser crashes when a
+  page opens a folder it remembers (the known crash of 12.1), so the walk makes the browser forget the folder before each sign
+  out, and the next person chooses it, as they would on their own computer the first time.
+- **The agent and the supervisor** are the same page with the person switched (the made-up agent Omar H., with an account), over
+  a shared store in memory that tells its listeners about each write, as the shared folder does. Three test hooks were added to
+  `window.__mc` for this (`peopleSet`, `publishAgent`, `roleApply`). They call the page's own functions and change nothing else.
+
+### 13.1 Measured
+
+Keys count every character typed; the values typed are in brackets. Look-ups are what the person must know or find out
+elsewhere. "Out of Cadence" counts the browser's own boxes and the messages people send each other.
+
+| Job | Role | Clicks | Keys | Decisions | Look-ups | Out of Cadence | Checks |
+|---|---|---|---|---|---|---|---|
+| MN1 Match system names: two names in the exports match nobody | WFM analyst | 4 | 0 | 2 | 2 | 0 | 5: one added as a new person, the other saved as the system name of the person picked; the drawer closes; Ctrl Z and Ctrl Y |
+| DU1 Duplicates: one person entered twice (one National ID), one under two spellings | WFM analyst | 4 | 0 | 2 | 1 | 0 | 5: both combined; the other spelling kept with the person, so files that use it still match; Ctrl Z and Ctrl Y |
+| RC1 Reconcile with the old Excel: August's three old workbooks | Senior manager | 2, and the files | 0 | 2 | 1 | 0 | 5: three own bases saved in the rules, two adjustments taken; Ctrl Z, Ctrl Y, and two Ctrl Z back to where it started |
+| VC1 Vacation cover: the WFM manager away, then back | WFM analyst | 5 | 0 | 2 | 0 | 0 | 4: the manager's Results in the analyst's sidebar; the tick shared, with who ticked it; both logged |
+| SU1 Saved uploads: kept, the page opened the next day, a file moved, one deleted | WFM analyst | 3, and the files | 0 | 2 | 0 | 0 | 5: the month back in Build by itself and read, with a message; the file under its new month; the delete after "Delete it?" |
+| OD1 The shared data the first time: the folder and the first account | Admin | 3 | 37 (4) | 3 | 2 | 2: the browser's folder picker and its Edit files | 3: the folder set up, holding the accounts and the keys' record; the first account is the admin |
+| OD2 A second person: an account, the role, then in | WFM analyst and admin | 6 | 62 (6) | 5 | 2 | 4: the folder picker, Edit files, the person tells the admin, the admin tells the person | 5: the person waits and the page says so; the admin's bell lists it; the role and the data key given at once; the person in with the shared data open |
+| AG1 An agent's one-to-one, then an objection | Agent and supervisor | 15 | 292 (6) | 6 | 0 | 1: the supervisor may tell Omar the final is there | 10: the form on Omar's page; his part in the supervisor's form; the final on his page; Ctrl Z leaves it there; his signature kept with the version he signed; the objection, its answer, and the answer on his page |
+
+No wait was over a second: SU1 0.4 s twice (reading the exports; putting the month back), OD1 0.7 s (the data key and the first
+account), OD2 0.4 s and 0.7 s (the person's keys; opening the data with the new key).
+
+By person, in the two jobs that two people share:
+
+| Job | Part | Clicks | Keys | Decisions |
+|---|---|---|---|---|
+| OD2 | The person makes an account and waits | 3 | 41 | 4 |
+| | The admin gives the role (Manage accounts) | 2 | 1 | 1 |
+| | The person signs in | 1 | 20 | 0 |
+| AG1 | Omar sends his part | 2 | 113 | 1 |
+| | The supervisor reads it and sends the final | 4 | 40 | 1 |
+| | Omar signs, and downloads the signed PDF | 4 | 8 | 1 |
+| | Omar objects to his AHT | 2 | 79 | 2 |
+| | The supervisor accepts it, with a note | 3 | 52 | 1 |
+
+### 13.2 Found and fixed
+
+Two bugs, both fixed, each with its test in `test/flows.cjs`.
+
+1. **Saved uploads: a file moved to the wrong month, then back, stayed out of Build.** Moving a saved file to another month takes
+   it out of Build, which holds one month (as designed). Moving it back put it under its month again but not in Build: the month
+   said "4 files · in Build now" with 3 in Build, and offered no Load into Build, so the only way back was to find the file and
+   drop it again. Now a file moved to the month Build holds, when that month's other files are in Build and its place there is
+   free, goes back in Build, and the message says so (`js/uploads.js`).
+2. **Ctrl Z after a supervisor's final took the final back.** In one session: the supervisor saves the one-to-one (a change in the
+   history), the agent sends their part, the supervisor sends the final (out of the history, like everything sent to someone:
+   6.1). Ctrl Z then undid the earlier save. It put the form back as it was, without the final, in the shared data and on the
+   agent's page, and asked nothing: this tab had written the form last, so nobody else had changed it. Now a change that stays
+   out of the history but goes to someone, or replaces the data, closes the history of the records it wrote: their earlier
+   changes leave the history (Undo and Redo). Three places do this: the final (`sendFinal`), an objection accepted with the day
+   corrected (`objDecide`: the agent's attendance for that month), and a backup imported (`bkImport`: every record), with
+   `uhClose` in `js/undo.js`. Ctrl Z after the final now says "Nothing to undo", and the final stays. An Undo already on its way
+   when its records are closed (it reads them again first) does not run either: it says what it touches was sent or replaced.
+
+Checked and working as designed: vacation cover (out of the history, its own control), the delete in Saved uploads ("Delete
+it?", no Undo: 6.1), the agent's part, signature and objection, and the supervisor's answer (sent to someone: out of the
+history).
+
+### 13.3 The register: new entries
+
+Proposals only: nothing below is built. Same columns as 4.
+
+| ID | Role | Job · where | Why it is complex | Evidence | How often | Proposal |
+|---|---|---|---|---|---|---|
+| R15 | WFM analyst | Match system names · "Roster people not found in any export" | The section lists 136 people, most of them in teams Genesys does not count, so the few that matter are hard to see | MN1 | M | List the people of the teams in the exports; the others folded, with their count |
+| R16 | WFM analyst | Match system names · who a name is | The list to choose from has 177 people in alphabetical order and no search; the Link panel, for the same job, has one | MN1: 2 look-ups | M, a few names | The Link panel's type-to-find in Match |
+| R17 | WFM analyst | Names not on the roster · two places | Review › Checks (the Link panel) and People › Match system names do the same job with different controls | MN1, W1 | M | One place for both, with Match's list and the Link panel's search |
+| R18 | WFM analyst | Saved uploads · a file's month | Moving a file to another month takes it out of Build and is not in the history: Ctrl Z right after says "Nothing to undo" (since 13.2, moving it back puts it back) | SU1, `test/flows.cjs` | rarely | The move in the history: Undo puts it back in its month and in Build |
+| R19 | Admin | A new person waiting for a role · the bell | The bell lists "1 account waiting for a role" but shows no number (its number counts only what is late or due soon), so the admin hears of it when the person tells them | OD2: the person and the admin message each other twice | each new member of the team | Count the accounts waiting for a role in the admin's bell number |
+| R20 | Admin | Giving the role · Manage accounts | The person said what they are (one of 6); the admin still picks from 7 roles, though 3 of the 6 answers mean one role | OD2 | each new member of the team | Start the role list on the role the answer means (Supervisor, Quality team, Senior manager); In the WFM team stays a choice of two |
+
+Most useful first: R19 (a person cannot work until it is done), then R16 and R15 (every month), R20, R17, R18.
+
+### 13.4 Tests
+
+| What | Result |
+|---|---|
+| `test/flows.cjs` (new, in `tools/runall.sh`) | 67 checks: the eight walks (42 checks, and each walked to the end); the moved-back file; one supervisor session with the final, then Ctrl Z; an objection accepted with the day corrected; a backup imported; an Undo on its way when its records are closed; Match's Not this person and Use, and Duplicates' field of a card, Remove and These are different people, each done, undone and redone |
+| `npm test` | passes |
+| Every browser suite | 44 of 47 pass. The 3 others are `trust`, `folder` and `datafolder`, on the container's known crash, as in 12.1; every check before it passes (in `datafolder`, the backup import among them) |
+| The tools | `tools/ux/walk_lib.cjs`: the real start with a data folder, the counts of each person's part, a page opened again, and what happens off stage (another person at another computer) not counted; `tools/ux/walk_jobs.cjs`: the eight jobs, and its jobs can be run by a test |
+

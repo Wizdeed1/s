@@ -125,6 +125,7 @@ async function objDecide(id, act) {
     const v = cur.want, day = +(cur.item || {}).day;
     if (!v || !day || !editAttDay(cur.pid, cur.k, day, v, `Objection accepted${note ? ': ' + note : ''}`)) return;
     Object.assign(next, { status: 'fixed', fixBy: 'spv', fixed: { at, by, note } }); what = `Accepted: corrected ${day} ${MON[+cur.k.slice(5) - 1]} to ${attWordEn(v)}${note ? ' · ' + note : ''}`;
+    uhClose([`att/${cur.k}/edits/${cur.pid}`]);   // the correction is the agent's answer: an earlier edit of their month undone would undo it
   } else if (act === 'accept') { next.status = 'accepted'; next.fixBy = objFixer(cur); what = `Accepted${note ? ': ' + note : ''} · to fix: ${OBJ_FIXER[next.fixBy]}`; }
   else if (act === 'reject') { next.status = 'rejected'; what = `Not accepted: ${note}`; }
   else if (act === 'escalate') { next.status = 'escalated'; next.escalatedBy = role; what = `Sent to the senior manager${note ? ': ' + note : ''}`; }

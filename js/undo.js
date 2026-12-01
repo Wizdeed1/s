@@ -199,6 +199,15 @@ function uhDrop(list, e, why) {
   for (let j = list.length - 1; j >= 0; j--) if (j < i && list[j].keys.some(k => keys.has(k))) { list[j].keys.forEach(k => keys.add(k)); list.splice(j, 1); n++; }
   toast(`${why}${n ? ` ${plural(n, 'earlier change')} to the same records went with it.` : ''}`);
 }
+/** a change that stays out of the history went over these records: one sent to someone (a supervisor's final, an objection's
+    correction) or the data replaced (a backup imported; no keys: every record). The changes kept for them leave the history:
+    undoing or redoing one would take back what was sent, or write the old data over the new */
+function uhClose(keys) {
+  uhCheckUser();
+  const K = keys ? new Set(keys) : null, hit = e => !K || e.keys.some(k => K.has(k)), n = UH.list.length + UH.redo.length;
+  UH.list = UH.list.filter(e => !hit(e)); UH.redo = UH.redo.filter(e => !hit(e));
+  if (UH.list.length + UH.redo.length !== n) uhSync();
+}
 let uhAskRes = null;
 function uhAsk(c, what) {
   const by = c.by ? ` ${c.by} changed it${c.at ? ` on ${uhWhen(c.at)}` : ''}.` : c.at ? ` It was changed on ${uhWhen(c.at)}.` : '';
@@ -230,8 +239,10 @@ async function uhRun(dir, target) {
     if (e.keys.some(k => failedW.has(k))) { toast(`"${e.label}" is not saved yet: press Try again (top of the page), then ${dir} it.`); return false; }   // it stays in the list
     const c = await uhFresh(e.keys);
     if (c && (await uhAsk(c, `${dir === 'undo' ? 'Undo' : 'Redo'}: ${e.label}`)) !== 'anyway') { uhDrop(list, e, `Kept their change: "${e.label}" left the list.`); return false; }
+    const now = dir === 'undo' ? UH.list : UH.redo;   // closed while it was being checked (a final sent meanwhile): it does not run
+    if (!now.includes(e)) { toast(`"${e.label}" can no longer be ${dir === 'undo' ? 'undone' : 'redone'}: what it touches was sent or replaced meanwhile.`); return false; }
     await (dir === 'undo' ? e.undo() : e.redo());
-    list.pop(); (dir === 'undo' ? UH.redo : UH.list).push(e);
+    now.splice(now.indexOf(e), 1); (dir === 'undo' ? UH.redo : UH.list).push(e);
     toast(`${dir === 'undo' ? 'Undone' : 'Redone'}: ${e.label}`, { label: dir === 'undo' ? 'Redo' : 'Undo', fn: () => uhRun(dir === 'undo' ? 'redo' : 'undo', e) });
     return true;
   } catch (er) { if (er && er.uhRefuse) uhDrop(list, e, `Cannot ${dir} "${e.label}": ${er.message}.`); else toast(`Could not ${dir} "${e.label}": ${(er && er.message) || er}`); return false; }
@@ -298,5 +309,5 @@ uhPanel($('scoreBody'), { ctx: () => ({ ek: ruleEditKey(), at: new Date().toISOS
 const syncNavUndo0 = syncNav;
 syncNav = function () { syncNavUndo0(); uhSync(); };
 setTimeout(uhSync, 0);
-setTimeout(() => Object.assign(window.__mc, { undo: () => uhUndo(), redo: () => uhRedo(), undoLabels: () => uhLabels(), undoList: () => UH.list.map(e => ({ label: e.label, keys: e.keys.slice(), month: e.month })), redoList: () => UH.redo.map(e => ({ label: e.label, keys: e.keys.slice() })), undoRecord: o => uhRecord(o), undoFingerprint: k => uhCopy(UH.last.get(k)) }), 0);   // for the suites
+setTimeout(() => Object.assign(window.__mc, { undo: () => uhUndo(), redo: () => uhRedo(), undoLabels: () => uhLabels(), undoList: () => UH.list.map(e => ({ label: e.label, keys: e.keys.slice(), month: e.month })), redoList: () => UH.redo.map(e => ({ label: e.label, keys: e.keys.slice() })), undoRecord: o => uhRecord(o), undoClose: k => uhClose(k), undoFingerprint: k => uhCopy(UH.last.get(k)) }), 0);   // for the suites
 window.__mcUndoRecord = o => uhRecord(o);   // the Report builder's own settings (its code runs beside this one)

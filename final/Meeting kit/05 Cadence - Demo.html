@@ -27177,6 +27177,7 @@ function sendFinal(btn) {
   f.verdict = { d, comment: c, at: new Date().toISOString(), by: (Auth.user() || {}).id || '', byName: whoNow() };
   if (f.status === 'planned' || !f.status) { f.status = 'held'; f.date = todayIso(); }
   saveForm(true, { nohist: true }); delete state.form.vd; delete state.form.vc;
+  uhClose(['forms/' + f.id]);   // the final is the agent's now: an earlier save or arrangement undone would take it back
   toast(`Final sent to ${first} (${d}). ${first} reads it and signs it on their own page.`);
   renderForm();
 }
@@ -36540,7 +36541,14 @@ $('upCard').addEventListener('change', async e => {
       // in Build now, for another month than Build's: it leaves Build (it stays saved under its own month)
       let left = false; if (nm.k !== monthKey()) { for (const [k, v] of Object.entries(state.slots)) if (v && v.upId === m.id) { delete state.slots[k]; left = true; } const n = state.attFiles.length; state.attFiles = state.attFiles.filter(f => f.upId !== m.id); left = left || n !== state.attFiles.length; }
       if (left) { impLogAdd('removed', `${m.name} moved to ${ymLabel(nm.k)}: out of Build, still saved`); refresh(); }
-      toast(`${m.name} moved from ${ymLabel(was)} to ${ymLabel(nm.k)}${left ? '; it left Build, which holds ' + ymLabel(monthKey()) : ''}`);
+      // moved (back) to the month Build holds, whose other files are in Build, and its place there is free: it goes in Build too
+      let back = false;
+      if (!left && nm.k === monthKey() && !upInBuild().has(m.id) && UP.list.some(x => x.k === nm.k && x.id !== m.id && upInBuild().has(x.id))
+        && (m.kinds || []).every(x => !state.slots[x]) && !(m.att && state.attFiles.some(f => f.name === m.name))) {
+        const bytes = await upBytes(m.id).catch(() => null);
+        if (bytes) { const f = new File([bytes], m.name, { type: m.type || '' }); f.__up = nm; await addFiles([f], { restore: true }).catch(() => {}); back = upInBuild().has(m.id); }   // the move is saved either way
+      }
+      toast(`${m.name} moved from ${ymLabel(was)} to ${ymLabel(nm.k)}${left ? '; it left Build, which holds ' + ymLabel(monthKey()) : back ? '; it is back in Build' : ''}`);
     } catch (er) { toast(`Could not move ${m.name} (${errText(er)})`); }
     renderUploads(); return;
   }
@@ -36771,6 +36779,7 @@ async function bkImport() {
   try { await Promise.all([run(), run(), run(), run()]); }
   finally {
     state.bkBusy = ''; state.bkIn = null; renderBackupWs();
+    if (done) uhClose();   // the data is the backup's now: an earlier change undone would write the old data over it
     toast(`Imported ${plural(done, 'record')}${failed ? `; ${failed} could not be written (only an admin can write some of them)` : ''}. Reload to see everything.`, { label: 'Reload', fn: () => location.reload() });
   }
 }
@@ -37932,6 +37941,7 @@ async function objDecide(id, act) {
     const v = cur.want, day = +(cur.item || {}).day;
     if (!v || !day || !editAttDay(cur.pid, cur.k, day, v, `Objection accepted${note ? ': ' + note : ''}`)) return;
     Object.assign(next, { status: 'fixed', fixBy: 'spv', fixed: { at, by, note } }); what = `Accepted: corrected ${day} ${MON[+cur.k.slice(5) - 1]} to ${attWordEn(v)}${note ? ' · ' + note : ''}`;
+    uhClose([`att/${cur.k}/edits/${cur.pid}`]);   // the correction is the agent's answer: an earlier edit of their month undone would undo it
   } else if (act === 'accept') { next.status = 'accepted'; next.fixBy = objFixer(cur); what = `Accepted${note ? ': ' + note : ''} · to fix: ${OBJ_FIXER[next.fixBy]}`; }
   else if (act === 'reject') { next.status = 'rejected'; what = `Not accepted: ${note}`; }
   else if (act === 'escalate') { next.status = 'escalated'; next.escalatedBy = role; what = `Sent to the senior manager${note ? ': ' + note : ''}`; }
@@ -42075,6 +42085,15 @@ function uhDrop(list, e, why) {
   for (let j = list.length - 1; j >= 0; j--) if (j < i && list[j].keys.some(k => keys.has(k))) { list[j].keys.forEach(k => keys.add(k)); list.splice(j, 1); n++; }
   toast(`${why}${n ? ` ${plural(n, 'earlier change')} to the same records went with it.` : ''}`);
 }
+/** a change that stays out of the history went over these records: one sent to someone (a supervisor's final, an objection's
+    correction) or the data replaced (a backup imported; no keys: every record). The changes kept for them leave the history:
+    undoing or redoing one would take back what was sent, or write the old data over the new */
+function uhClose(keys) {
+  uhCheckUser();
+  const K = keys ? new Set(keys) : null, hit = e => !K || e.keys.some(k => K.has(k)), n = UH.list.length + UH.redo.length;
+  UH.list = UH.list.filter(e => !hit(e)); UH.redo = UH.redo.filter(e => !hit(e));
+  if (UH.list.length + UH.redo.length !== n) uhSync();
+}
 let uhAskRes = null;
 function uhAsk(c, what) {
   const by = c.by ? ` ${c.by} changed it${c.at ? ` on ${uhWhen(c.at)}` : ''}.` : c.at ? ` It was changed on ${uhWhen(c.at)}.` : '';
@@ -42106,8 +42125,10 @@ async function uhRun(dir, target) {
     if (e.keys.some(k => failedW.has(k))) { toast(`"${e.label}" is not saved yet: press Try again (top of the page), then ${dir} it.`); return false; }   // it stays in the list
     const c = await uhFresh(e.keys);
     if (c && (await uhAsk(c, `${dir === 'undo' ? 'Undo' : 'Redo'}: ${e.label}`)) !== 'anyway') { uhDrop(list, e, `Kept their change: "${e.label}" left the list.`); return false; }
+    const now = dir === 'undo' ? UH.list : UH.redo;   // closed while it was being checked (a final sent meanwhile): it does not run
+    if (!now.includes(e)) { toast(`"${e.label}" can no longer be ${dir === 'undo' ? 'undone' : 'redone'}: what it touches was sent or replaced meanwhile.`); return false; }
     await (dir === 'undo' ? e.undo() : e.redo());
-    list.pop(); (dir === 'undo' ? UH.redo : UH.list).push(e);
+    now.splice(now.indexOf(e), 1); (dir === 'undo' ? UH.redo : UH.list).push(e);
     toast(`${dir === 'undo' ? 'Undone' : 'Redone'}: ${e.label}`, { label: dir === 'undo' ? 'Redo' : 'Undo', fn: () => uhRun(dir === 'undo' ? 'redo' : 'undo', e) });
     return true;
   } catch (er) { if (er && er.uhRefuse) uhDrop(list, e, `Cannot ${dir} "${e.label}": ${er.message}.`); else toast(`Could not ${dir} "${e.label}": ${(er && er.message) || er}`); return false; }
@@ -42174,7 +42195,7 @@ uhPanel($('scoreBody'), { ctx: () => ({ ek: ruleEditKey(), at: new Date().toISOS
 const syncNavUndo0 = syncNav;
 syncNav = function () { syncNavUndo0(); uhSync(); };
 setTimeout(uhSync, 0);
-setTimeout(() => Object.assign(window.__mc, { undo: () => uhUndo(), redo: () => uhRedo(), undoLabels: () => uhLabels(), undoList: () => UH.list.map(e => ({ label: e.label, keys: e.keys.slice(), month: e.month })), redoList: () => UH.redo.map(e => ({ label: e.label, keys: e.keys.slice() })), undoRecord: o => uhRecord(o), undoFingerprint: k => uhCopy(UH.last.get(k)) }), 0);   // for the suites
+setTimeout(() => Object.assign(window.__mc, { undo: () => uhUndo(), redo: () => uhRedo(), undoLabels: () => uhLabels(), undoList: () => UH.list.map(e => ({ label: e.label, keys: e.keys.slice(), month: e.month })), redoList: () => UH.redo.map(e => ({ label: e.label, keys: e.keys.slice() })), undoRecord: o => uhRecord(o), undoClose: k => uhClose(k), undoFingerprint: k => uhCopy(UH.last.get(k)) }), 0);   // for the suites
 window.__mcUndoRecord = o => uhRecord(o);   // the Report builder's own settings (its code runs beside this one)
 
 applyTheme(themeNow()); syncTheme();
@@ -42182,7 +42203,8 @@ renderBrand();
 render();
 initStorage();
 if (window.__mcBoot) window.__mcBoot.ran = true;   // the start guard: the page's script ran to its end
-window.__mc = { state, rep: () => REP, todayGo: g => todayGo(g), renderWs, setWs, setStep, setTab, renderDash, startViewAs, endViewAs, viewing, queueWrite, showGo, impLog: () => IMP_LOG.slice(), askBuild, openPerson, spvScore, monthFromDays, interAgg, formHash, liveRows, refresh, renderHistory, histAll, renderKpiTab, kpiEmailHtml, usesWorker: () => !!worker, pwCheck: Auth.check, curMail, incMailModel, mailModel, formPdf, openForm, snapNow, emlFile, openNotes, openRules, rulesFor, calSteps, objList, mtdProj, todayItems, fuBuild, fuStats, rowsByPid, teamReady, incListNow, incRows, srHidden, formFlow, replyNew, storeDay, rbAgentsDayOf: M => { RB.agentsModel = null; if (window.WFM) window.WFM._state.model = M; rbAgentsDay(); }, dmUnsent, qRow, eligFrom, rb: () => RB, wc: () => ({ WC, model: wcModel, deckBytes: wcDeckBytes, addFiles: wcAddFiles, paste: wcPasteRows }), upd: () => ({ ctx: updCtx, read: updRead, files: updFiles, apply: updApply, now: updNow }), pr: () => ({ PR, read: prRead, files: prFiles }), dedData: () => dedMailData(), applySettings };   // for testing
+window.__mc = { state, rep: () => REP, todayGo: g => todayGo(g), renderWs, setWs, setStep, setTab, renderDash, startViewAs, endViewAs, viewing, queueWrite, showGo, impLog: () => IMP_LOG.slice(), askBuild, openPerson, spvScore, monthFromDays, interAgg, formHash, liveRows, refresh, renderHistory, histAll, renderKpiTab, kpiEmailHtml, usesWorker: () => !!worker, pwCheck: Auth.check, curMail, incMailModel, mailModel, formPdf, openForm, snapNow, emlFile, openNotes, openRules, rulesFor, calSteps, objList, mtdProj, todayItems, fuBuild, fuStats, rowsByPid, teamReady, incListNow, incRows, srHidden, formFlow, replyNew, storeDay, rbAgentsDayOf: M => { RB.agentsModel = null; if (window.WFM) window.WFM._state.model = M; rbAgentsDay(); }, dmUnsent, qRow, eligFrom, rb: () => RB, wc: () => ({ WC, model: wcModel, deckBytes: wcDeckBytes, addFiles: wcAddFiles, paste: wcPasteRows }), upd: () => ({ ctx: updCtx, read: updRead, files: updFiles, apply: updApply, now: updNow }), pr: () => ({ PR, read: prRead, files: prFiles }), dedData: () => dedMailData(), applySettings,
+  peopleSet: P => { state.people = P; watchSigs(); watchReplies(); watchObjs(); }, publishAgent: (pid, k) => publishAgent(pid, k), roleApply: () => applyRole() };   // for testing
 Object.assign(window.__mc, { cmpFiles, rcRun, rcPasted });   // reconcile: for testing
 Object.assign(window.__mc, { howHtml });   // How this was counted: for testing
 Object.assign(window.__mc, { watchDaily });   // the daily watch on a store (what connecting one does): for testing

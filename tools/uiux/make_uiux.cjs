@@ -66,7 +66,7 @@ async function layersDiagram() {
 
   // 1 ideas
   C.push(H1('1. The ideas behind it'),
-    P('Cadence is opened every working day by the people who run Member Care\'s month: the WFM analysts and the WFM manager, the senior manager, about a dozen supervisors, the quality team, the admin, and the agents for their own page. Most of them use it for minutes at a time between other work. So the interface is built to be calm, exact and quick to read, and to put back anything done by mistake.'),
+    P('Cadence is opened every working day by the people who run Member Care\'s month: the WFM analysts and the WFM manager, the senior manager, the supervisors, the quality team, the admin, and the agents for their own page. Most of them use it for minutes at a time between other work. So the interface is built to be calm, exact and quick to read, and to put back anything done by mistake.'),
     H2('The principles'),
     table([['Principle', 'What it means on the page'],
       ['Numbers first, decoration last', 'A page leads with what someone acts on: the figures, what is due, what is wrong. The only ornament is the logo\'s pixel squares.'],

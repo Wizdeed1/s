@@ -137,6 +137,22 @@ The approved look is kept; how the pages are worked changed. The brief, with bef
 | Keys | ? the shortcuts; g then a letter a page (d w i e q c t r m); [ and ] the month; Shift H the guidance. S and Z stay the presenter's. How to use has a **Work faster** section. |
 | Kept | The one-to-one form stays on one page (asked for earlier). No calculation, rule, saved format, email or permission changed. |
 
+## UX round 2: Undo and Redo, and fewer steps (December 2026)
+
+The approved look is kept; two buttons were added. The round's report, with every job measured before and after, the outputs
+compared with the baseline and the decisions, is [`docs/UX-ROUND-2.md`](docs/UX-ROUND-2.md). The code is `js/undo.js` and small
+changes in the page modules; `test/undo.cjs` and `test/ux2.cjs` check it.
+
+| Part | What changed |
+|---|---|
+| Undo and Redo | Two arrows before Refresh data (in the account menu on a phone, and when the pages need the room), **Ctrl Z** and **Ctrl Y** (**⌘ Z**, **⌘ Shift Z**), Search, and the toast after a change. One history per person in the tab: the last 50 changes, in memory only (gone after a reload or a sign-out). Every change a person makes that can be put back is in it: people and their fields, links and names, attendance days and corrections, eligibility and adjustments, Quality values, the incentive rules and scorecards, the incentive list, the month close's deadline, due days and contacts, Finish and Reopen, a one-to-one saved, the emails' settings, Settings, the logo, Smart-Link's list, the KPI and IDs files, the history, and the Report builder's own settings. Before each: the person may still make it, the month is not final, its save went through, and nobody else changed it since (only those records are read again; **Keep their change** or **Undo anyway**). Only what a change touched is put back. In a box being typed in, Ctrl Z undoes the typing. Not for the agent; nothing in a preview. Not in it: finalizing or reopening a month, sending, signing, files made, accounts and access. |
+| The month close | Each link from the bell, Today and the dashboard lands on its own step (a Supervisors step opened, Finalize focused, the board, the objections, the names to link); after Finalize the toast offers the final result form; step 5 says when the VP's address is missing and opens that box. |
+| WFM analyst | A correction's "Choose who" starts on the exact roster name; the Link panel moves on to the next name not on the roster (Skip); Export says which of its four builds are done for the month, and the next one is the main button; the bell says when the incentive file is older than the month's last correction; when the day's exports are read, the toast opens the day's emails; the joining-date check offers **Import hire dates**; a file chosen in a box that does not take it goes to Recognise files. |
+| WFM manager | The deduction email opens on the stage that comes next for its month (For review, then Final), remembered in this browser; the switch is still there. |
+| Supervisor | The one-to-one form starts an action's owner as the one above it, and the next review date as the last action's due date; Team › One-to-ones has ticks, Select all and **Arrange on this day** (one change, with Undo). |
+| Senior manager | Removing a rules set, resetting the supervisor scorecard, the usual incentive list and the Genesys names as names happen at the first click, with Undo (no second click, no dialog). |
+| Kept | Every calculation, rule, saved format, email, workbook and permission. The tool still sends nothing and makes no network request. |
+
 ## Beyond One (November 2026)
 
 Since 6 November 2026 the tool, and every deck it makes, wears the **Beyond One** brand: the *Beyond One - Template*
@@ -231,7 +247,7 @@ No KPI file is uploaded: the tool works every KPI out itself, and nothing asks f
 | 01 | Meeting-room checklist | The day before, 30 minutes and 5 minutes before, and what to do when something fails. |
 | 02 | Who is in the room | For each person: what they worry about, the sentence to say, what to show, the likely question and its answer. |
 | 03 | Demo run sheet | Twenty minutes, minute by minute: the idea and the benefits on the deck, the proof in the tool (the month at a glance, the checks, how a bonus was counted, every role, what it gives back), the ask; what to click, what to say, the way round each failure, the keys. |
-| 04 | Hard questions | Twenty-two questions with short answers that are true today (accuracy, privacy, continuity, access, rollout). |
+| 04 | Hard questions | Twenty-three questions with short answers that are true today (accuracy, privacy, continuity, access, rollout). |
 | 05 | Demo file | The tool itself on a made-up month (`make_demo.py`): opens on any computer as a made-up admin, with no folder and no sign-in; the September 2026 close on 8 October; every page, View as and the Showcase; light for the projector; nothing saved, not even in the browser (its storage lives only while the page is open). |
 | 06 | Live drop pack | A spare: the four made-up Genesys exports of September 2026, only if someone asks how the numbers get in. |
 | 07 | Spotlight and zoom | For the admin, on any page: **S** a spotlight that follows the pointer, **Z** a zoom where it points, **+** and **-** for the size, **Esc** off (while presenting, Esc first takes them off). |

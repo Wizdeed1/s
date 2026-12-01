@@ -13,14 +13,17 @@ const JOBS = [
       await p.setInputFiles('#picker', EXPORTS); await H.waitFor('[data-unslot="timeline"]', 'reading the 5 exports');
       await H.fill('#csat-imp', '90%'); await p.press('#csat-imp', 'Tab'); H.remember('the DRC CSAT of the month, from another report');
       await p.click('#toReview'); await p.waitForTimeout(300);
+      let still = false;   // the Link panel moved on to the next name by itself (UX round 2, P07)
       for (const nm of ['nour x.', 'zaid q.']) {
-        await p.click(`[data-chk="gen:${nm}"]`); await p.click(`[data-linkp="${nm}"]`); await H.waitFor('#dLink:not([hidden])', 'Link drawer');
+        if (still && (await p.textContent('#linkSub')).toLowerCase().includes(nm)) H.note(`the Link panel moved on to "${nm}" by itself`);
+        else { if (still) { await p.keyboard.press('Escape'); await p.waitForTimeout(200); } await p.click(`[data-chk="gen:${nm}"]`); await p.click(`[data-linkp="${nm}"]`); await H.waitFor('#dLink:not([hidden])', 'Link drawer'); }
         H.decide(`who "${nm}" is among the likely people`); H.remember(`who "${nm}" is (ask the supervisor or look in Genesys)`);
         if (await p.$('#dLink [data-lto]')) await p.click('#dLink [data-lto]');
         else { H.note(`no likely person for "${nm}": added as a new person`); await p.click('#dLink [data-ladd]'); }
         await p.waitForTimeout(300);
-        if (await p.$('#dLink:not([hidden])')) { H.note('the Link drawer stays open after a link: closed with Esc'); await p.keyboard.press('Escape'); await p.waitForTimeout(200); }
+        still = !!(await p.$('#dLink:not([hidden])'));
       }
+      if (still) { H.note('the Link drawer stays open after the last name: closed with Esc'); await p.keyboard.press('Escape'); await p.waitForTimeout(200); }
       await p.click('#t-issues'); await p.waitForTimeout(200); await p.click('#t-kpi'); await p.waitForTimeout(200); await p.click('#t-preview'); await p.waitForTimeout(300);
       await p.click('[data-wt="export"]'); await p.waitForTimeout(300);
       await p.click('#build'); await H.waitFor('#dBuild:not([hidden])', 'the Build dialog'); H.decide('build now (the dialog)');
@@ -50,7 +53,9 @@ const JOBS = [
       await H.fill('#wfmUpd [data-updtext]', `${nm} SL 5 Sep`); H.remember('the correction as words the box reads (name, code, day)');
       await p.click('#wfmUpd [data-updread]'); await p.waitForTimeout(300);
       const who = await p.$('#wfmUpd [data-updwho]');
-      if (who) { const opts = await p.$$eval('#wfmUpd [data-updwho] option', L => L.map(o => [o.value, o.textContent])); const pick = opts.find(o => o[0] && o[1].startsWith(nm)) || opts.find(o => o[0]); await p.selectOption('#wfmUpd [data-updwho]', pick[0]); H.decide(`who the name in the correction is (asked even for the roster's exact name: ${opts.length - 1} choices)`); await p.waitForTimeout(300); }
+      const pre = who ? await p.$eval('#wfmUpd [data-updwho]', s => s.value) : '';
+      if (who && pre) H.note('the box starts on the person whose name is exactly the one written (UX round 2, P02)');
+      else if (who) { const opts = await p.$$eval('#wfmUpd [data-updwho] option', L => L.map(o => [o.value, o.textContent])); const pick = opts.find(o => o[0] && o[1].startsWith(nm)) || opts.find(o => o[0]); await p.selectOption('#wfmUpd [data-updwho]', pick[0]); H.decide(`who the name in the correction is (asked even for the roster's exact name: ${opts.length - 1} choices)`); await p.waitForTimeout(300); }
       await p.click('#wfmUpd [data-updapply]'); await p.waitForTimeout(400); H.decide('apply the correction');
       await p.click('[data-wt="export"]'); await p.waitForTimeout(300);
       await H.dl(() => p.click('#buildInc'), 'building the incentive file again');
@@ -63,8 +68,8 @@ const JOBS = [
       await p.waitForTimeout(300);
       if (!(await p.$('#wfmRb [data-rbpick]'))) { await p.click('[data-wt="builder"]'); await p.waitForTimeout(400); }
       await p.setInputFiles('#wfmRb [data-rbpick]', files); await p.waitForTimeout(1500); H.note(`${files.length} exports for the day dropped together`);
-      await p.click('[data-wt="emails"]').catch(() => {}); await p.waitForTimeout(300);
-      await p.click('[data-mailsub="daily"]').catch(() => {}); await p.waitForTimeout(400);
+      if ((await p.$('#toast:not([hidden]) #toastAct:not([hidden])')) && /day's emails/.test(await p.textContent('#toastAct'))) { await p.click('#toastAct'); await p.waitForTimeout(400); H.note('the toast opened the day\'s emails (UX round 2, P12)'); }
+      else { await p.click('[data-wt="emails"]').catch(() => {}); await p.waitForTimeout(300); await p.click('[data-mailsub="daily"]').catch(() => {}); await p.waitForTimeout(400); }
       H.note('board: ' + (await p.$$eval('#wfmDm button', L => L.map(e => Object.entries(e.dataset).map(([k, v]) => k + '=' + v).join('&') || e.textContent.trim().slice(0, 20)).slice(0, 14).join(' | '))));
       if (await p.$('#wfmDm .mcard[data-dmtab="virgin"]')) { await p.click('#wfmDm .mcard[data-dmtab="virgin"]'); await p.waitForTimeout(400); }
       await p.click('#wfmDm [data-rba="ivr"]'); await H.waitFor('#dIvr:not([hidden]) #ivrImg', 'the IVR scorecard');
@@ -81,7 +86,10 @@ const JOBS = [
       await H.fill('#mDeadline', '2026-10-15'); H.decide('the deadline for the supervisors');
       await H.dl(() => p.click('#attBtn'), 'the deduction workbook'); await H.dl(() => p.click('#emlBtn'), 'the review email');
       H.leave('Outlook: send the email for review, with the workbook');
-      await p.click('#mStage [data-f="final"], [data-f="final"]'); await p.waitForTimeout(300); H.remember('come back after the deadline for the final');
+      H.remember('come back after the deadline for the final');
+      await p.evaluate(() => { window.__mc.setWs('dash'); }); await p.waitForTimeout(200); await p.evaluate(() => { const M = window.__mc; M.state.wfmTab = 'emails'; M.state.mailSub = 'month'; M.setWs('wfm'); M.renderWs(); }); await p.waitForTimeout(300);   // back on the page later (not counted: the same in both)
+      if ((await p.$eval('#mStage [aria-pressed="true"]', b => b.dataset.f).catch(() => '')) === 'final') H.note('back after the deadline, the email is on Final already (UX round 2, P11)');
+      else { await p.click('#mStage [data-f="final"], [data-f="final"]'); await p.waitForTimeout(300); }
       await H.dl(() => p.click('#attBtn'), 'the final workbook'); await H.dl(() => p.click('#emlBtn'), 'the final email');
       H.leave('Outlook: send the final email, with the workbook');
     } },
@@ -98,14 +106,16 @@ const JOBS = [
       await p.click('[data-cyc="publish"]'); await p.waitForTimeout(600); H.decide('put the results on the agents\' pages now');
       await H.fill('[data-deadline]', '2026-10-09'); await p.press('[data-deadline]', 'Tab'); H.decide('the one-to-ones deadline');
       await H.tryDl(() => p.click('[data-mail4="ready"]'), 'step 3: the ready email'); H.leave('Outlook: step 3 email');
-      if (!(await p.$('[data-contact="vp"]:visible')) && await p.$('[data-sec="cycleBody-s10"]')) { await p.click('[data-sec="cycleBody-s10"]'); await p.waitForTimeout(300); H.note('the VP\'s address is under Set once › Email addresses: opened it'); }
+      if (await p.$('#st-review [data-cycct="vp"]')) { await p.click('#st-review [data-cycct="vp"]'); await p.waitForTimeout(400); H.note('step 5 said there is no address in To, and its button opened the VP\'s box (UX round 2, P05)'); }
+      else if (!(await p.$('[data-contact="vp"]:visible')) && await p.$('[data-sec="cycleBody-s10"]')) { await p.click('[data-sec="cycleBody-s10"]'); await p.waitForTimeout(300); H.note('the VP\'s address is under Set once › Email addresses: opened it'); }
       if (await p.$('[data-contact="vp"]:visible')) { await H.fill('[data-contact="vp"]', 'VP Example <vp@example.com>'); await p.press('[data-contact="vp"]', 'Tab'); H.remember('the VP\'s address (Set once, the first month)'); }
       else H.note('the VP address box was not reachable in this walk');
       await H.tryDl(() => p.click('[data-mail4="review"]'), 'step 5: the review email'); H.leave('Outlook: step 5 email');
       await p.click('[data-cycgo="results"]'); await p.waitForTimeout(400);
       await p.click('[data-finalize]'); await H.waitFor('#dFinal:not([hidden])', 'the Finalize dialog'); H.decide('finalize the month');
       await p.click('#finalGo'); await p.waitForTimeout(800);
-      await p.click('#wsSeg [data-ws="cycle"]').catch(async () => { await p.evaluate(() => window.__mc.setWs('cycle')); }); await p.waitForTimeout(400);
+      if ((await p.$('#toast:not([hidden]) #toastAct:not([hidden])')) && /final result form/.test(await p.textContent('#toastAct'))) { await p.click('#toastAct'); await p.waitForTimeout(500); H.note('the toast after Finalize led to step 7 (UX round 2, P04)'); }
+      else { await p.click('#wsSeg [data-ws="cycle"]').catch(async () => { await p.evaluate(() => window.__mc.setWs('cycle')); }); await p.waitForTimeout(400); }
       await H.tryDl(() => p.click('[data-mail4="final"]'), 'step 7: the final result form'); H.leave('Outlook: step 7 email');
       await p.click('[data-cycmail="final"]'); await p.waitForTimeout(400);
       await H.tryDl(() => p.click('#attBtn'), 'step 8: the final incentive data'); await H.tryDl(() => p.click('#emlBtn'), 'step 8: its email');
@@ -120,10 +130,31 @@ const JOBS = [
       await p.click('[data-openf="1to1_2026-09_p12"]'); await H.waitFor('#dForm:not([hidden])', 'the form');
       await p.click('#dForm [data-fstatus="held"]'); await p.waitForTimeout(200);
       await H.fill('#dForm [data-ff="date"]', '2026-10-05');
-      for (let i = 0; i < 3; i++) { await H.fill(`#dForm [data-fa="${i}"][data-k="action"]`, `Action ${i + 1} for the month`); await H.fill(`#dForm [data-fa="${i}"][data-k="owner"]`, 'Omar H.'); await H.fill(`#dForm [data-fa="${i}"][data-k="due"]`, '2026-10-30'); }
-      await H.fill('#dForm [data-ff="reviewDate"]', '2026-10-30'); H.decide('the actions and the review date');
+      for (let i = 0; i < 3; i++) {
+        const a = `#dForm [data-fa="${i}"][data-k="action"]`, o = `#dForm [data-fa="${i}"][data-k="owner"]`;
+        await H.fill(a, `Action ${i + 1} for the month`); await p.dispatchEvent(a, 'change');   // leaving the box, as the next fill does (not counted, as before)
+        if ((await p.inputValue(o)) === 'Omar H.') H.note(`action ${i + 1}: the owner started as the one above (UX round 2, P08a)`); else await H.fill(o, 'Omar H.');
+        await H.fill(`#dForm [data-fa="${i}"][data-k="due"]`, '2026-10-30'); await p.dispatchEvent(`#dForm [data-fa="${i}"][data-k="due"]`, 'change');
+      }
+      if ((await p.inputValue('#dForm [data-ff="reviewDate"]')) === '2026-10-30') H.note('the review date started as the last action\'s due date (UX round 2, P08a)'); else await H.fill('#dForm [data-ff="reviewDate"]', '2026-10-30');
+      H.decide('the actions and the review date');
       await p.click('#formSave'); await p.waitForTimeout(500);
       if (await p.$('#formPdf:visible')) await H.tryDl(() => p.click('#formPdf'), 'the one-to-one form as a PDF (an output, kept for the baseline)');
+    } },
+  { id: 'P8B', role: 'spv', job: 'Arrange the whole team\'s one-to-ones on one day', freq: 'monthly', setup: fresh('all'),
+    async run(H) {
+      const { p } = H;
+      await p.click('#tt-one'); await p.waitForTimeout(300);
+      const n = await p.$$eval('#teamBody .bcol.none [data-arrange]', L => L.length);
+      if (await p.$('#teamBody .bcol.none [data-arrsel="*"]')) {
+        await p.click('#teamBody .bcol.none [data-arrsel="*"]'); await p.waitForTimeout(300);
+        await H.fill('#teamBody [data-arrbulkd]', '2026-10-05'); H.decide('the day for everyone');
+        await p.click('#teamBody [data-arrbulk]'); await p.waitForTimeout(600); H.note(`${n} agents arranged at once (UX round 2, P08b)`);
+      } else {
+        const ids = await p.$$eval('#teamBody .bcol.none [data-arrange]', L => L.map(b => b.dataset.arrange));
+        for (const id of ids) { await H.fill(`[data-arrdate="${id}"]`, '2026-10-05'); await p.click(`[data-arrange="${id}"]`); await p.waitForTimeout(300); }
+        H.decide('the day, for each agent'); H.note(`${ids.length} agents arranged one by one`);
+      }
     } },
   { id: 'P3', role: 'spv', job: 'Finish my team', freq: 'monthly', setup: fresh('all'),
     async run(H) { const { p } = H; const can = await p.$('[data-spvdone]:not([disabled])'); H.note(can ? 'Finish my team can be pressed' : 'Finish my team is disabled until every one-to-one is done'); if (can) { await p.click('[data-spvdone]'); await p.waitForTimeout(400); } } },
@@ -147,7 +178,7 @@ const JOBS = [
 ];
 (async () => {
   const b = await chromium.launch(), out = [];
-  for (const def of JOBS) { if (only && !only.test(def.id)) continue; const r = await walk(b, def, { page, shot: path.resolve(`ux-baseline/walk/${def.id}.png`) }); out.push(r); console.log(JSON.stringify(r)); }
+  for (const def of JOBS) { if (only && !only.test(def.id)) continue; const r = await walk(b, def, { page, shot: path.resolve(`${process.env.UX_DIR || 'ux-baseline'}/walk/${def.id}.png`) }); out.push(r); console.log(JSON.stringify(r)); }
   fs.writeFileSync(path.resolve((process.env.UX_DIR || 'ux-baseline') + '/walk/results' + (only ? '-' + process.argv[3].replace(/\W/g, '') : '') + '.json'), JSON.stringify(out, null, 1));
   await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

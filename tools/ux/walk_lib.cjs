@@ -22,6 +22,7 @@ const COUNTER = `(() => {
 async function walk(b, def, opts = {}) {
   const ctx = await b.newContext({ viewport: { width: opts.w || 1440, height: opts.h || 900 }, acceptDownloads: true, reducedMotion: 'reduce' });
   const p = await ctx.newPage(), errs = [], downloads = [];
+  if (process.env.UX_CLOCK) await p.clock.setFixedTime(new Date(process.env.UX_CLOCK));   // the same day for two walks to compare (a job's file can be "this month's")
   const keepDir = path.resolve((process.env.UX_DIR || 'ux-baseline') + '/outputs/walk/' + def.id); fs.mkdirSync(keepDir, { recursive: true });
   p.on('pageerror', e => errs.push(e.message)); p.on('download', d => { downloads.push(d.suggestedFilename()); d.saveAs(path.join(keepDir, String(downloads.length).padStart(2, '0') + '-' + d.suggestedFilename().replace(/[\\/:*?"<>|]/g, '_'))).catch(() => {}); });
   await p.addInitScript(([fx, user, counter]) => { eval(fx); window.__NOLOCK__ = true; window.__ROSTER__ = window.__FIX__.roster; window.__mcUser = user; eval(counter); }, [fixture, USERS[def.role], COUNTER]);

@@ -1,12 +1,12 @@
-# Cadence · UX round 2: baseline, register and proposal
+# Cadence · UX round 2: baseline, register, proposal, build and proof
 
-November 2026. This is Phases 1 to 3 of the round's brief: the baseline, the register of complex steps, and the proposal.
-**Nothing is built yet.** No file of Cadence changed; this document is the only file added. It waits for approval
-(section 10). Every number here was measured on the built page with made-up people (`test/fixture.js`) and the synthetic month
+November and December 2026. Sections 1 to 10 are Phases 1 to 3 (the baseline, the register of complex steps and the proposal),
+as they were approved; **sections 11 and 12 are Phases 4 and 5**: what was built, and the proof that it changed only what it
+meant to. Every number here was measured on the built page with made-up people (`test/fixture.js`) and the synthetic month
 (`test/exports.cjs`), unless it says it was counted from the code.
 
 Contents: 1 Baseline · 2 How the steps were measured · 3 The jobs today · 4 The register · 5 The proposals · 6 Undo and Redo ·
-7 Ranking · 8 Parity map · 9 Function changes (suggestions only) · 10 For your decision
+7 Ranking · 8 Parity map · 9 Function changes (suggestions only) · 10 For your decision · **11 What was built** · **12 The proof**
 
 ---
 
@@ -396,3 +396,133 @@ These would change what is counted, stored or sent, or who decides, so they are 
 - The Link drawer closes after a link; P07 would change that, so it waits for your yes.
 - The agent's bar read oddly at 768 px with the mock buttons in it (mini to tight). Agents get no buttons, so it does not
   affect the plan.
+
+---
+
+## 11. What was built (Phase 4)
+
+Everything you approved: P14 first, then P01 to P13 (P06 as option A, P08b and P09 included, the Report builder's own settings in
+the history). On the branch `claude/ux-round-2`. The look is the approved one; the only additions to the screen are the two
+buttons, the redo icon, and the words and buttons the proposals named.
+
+### 11.1 Undo and Redo (P14)
+
+`js/undo.js`, about 300 lines, and small changes where each change is made.
+
+| What | As built |
+|---|---|
+| Where | Two arrows before Refresh data. Below 768 px, and when the pages no longer fit at the bar's last step, they are in the account menu (beside How to use and Settings on a phone). The bar's own code (`js/glass.js`) was not touched: a watcher moves them out and back, with 8 px of slack so the bar cannot flip back and forth. |
+| Keys | Ctrl Z or ⌘ Z undo; Ctrl Y, Ctrl Shift Z or ⌘ Shift Z redo. In a box being typed in, the browser's own undo of the typing. In a box not typed in since it got the focus, on a select, a tick or a button: the history. Not while a dialog, Search or the lock is open. The presenter's S and Z need no Ctrl, so Ctrl Z never zooms. |
+| Also | The toast after a change ("Undone: …" with Redo, "Redone: …" with Undo, one toast each); Search ("undo", "redo"); the shortcuts sheet; How to use (Work faster, and every department's steps but the agent's). |
+| The history | One per person in the tab, the last 50 changes, in memory only: gone after a reload or a sign-out; nothing new is stored in the shared data. Not for the agent or someone waiting for access. In View as it says "Nothing to undo in a preview", and the admin's own history is there again after. |
+| What is in it | The 62 toast Undos, each now with a Redo. And, without a toast: a person's fields (People, the Person drawer), Add person, the roster import, Settings, the emails' settings, the weekly settings and outages, the KPI scorecards (every box), new incentive rules, the supervisor scorecard, the incentive list, the one-to-ones deadline and the supervisor scorecard's values, email addresses, due days, eligibility and adjustments on Results, every Quality value, a supervisor's attendance day, Finish and Reopen, a one-to-one saved or arranged, a new logo, and the Report builder's own settings and file moves (in this browser). |
+| Not in it | Finalizing and reopening a month, anything sent or signed, files made, accounts, access and keys, the data export and import, and what Cadence does on its own (a recount, another person's change arriving, the quality names it links by itself). |
+| Before each | The person may still make the change (role, and the change's own rule); the month is not final (unless the change works on final months, like Results' adjustments); its save went through; nobody else changed it since: only the records it touched are read again, and compared with what this tab last saved to each. If someone did: **Keep their change** (the default) or **Undo anyway**, with who and when when the record says it. |
+| What is put back | Only what the change touched: a person's fields; one Quality value, not the month's record; one setting, not all of them. So putting a change back never wipes another person's change to something else. |
+
+What the audit of the 62 Undos found (6.2) is fixed: the form is found by its id, a KPI by its id, an incentive list entry by who
+it is, and the Match drawer's redraw is of whatever is open. Things decided while building, which the plan did not say:
+
+1. A change whose save waits for **Try again** stays in the list and says so; the other refusals take the change out of the
+   list, with every earlier change to the same records (the toast says how many).
+2. Someone else's change to **another field** of the same person is not a conflict: no question is asked, and both stay.
+3. The store is kept as the same object (the folder's start-up checks it): only its way to a record is wrapped. This came from
+   three suites that open the shared data folder.
+4. **Finish** and **Reopen**: Undo and Redo put the team's record back; the email draft and the agents' pages are not made again.
+5. Arranging one one-to-one has Undo too (P08b needed it for the batch).
+6. The account menu keeps the change's own words in Undo and Redo (the menu's title case would have changed a name).
+7. **Back to the usual list** (the incentive list) is not offered in this build, because no usual list ships with Cadence (no
+   names in the page); where it is offered, it now works at the first click, with Undo.
+
+### 11.2 The simplifications
+
+| # | As built | Where |
+|---|---|---|
+| P01 | The bell: "The incentive file is older than the last correction", with when each was made and **Open** (Export, the focus on Build incentive file). Export's incentive card says it too. The card's own note is word for word as before. | `js/today.js`, `js/extras.js`, `js/ui3.js` |
+| P02 | "Choose who" starts on the one person whose name (or Genesys name) is exactly the name written; it stays there to change. Two people who fit: nobody is chosen. | `js/attupd.js` |
+| P03 | Each month-close link lands on its own place: steps 2, 3, 5 and 7 open on Supervisors with the focus on the step's title; Month finalized on Results with the focus on Finalize; the one-to-ones on the board; the objections on their card; the EVAL step on the names to link while there are some. | `js/calendar.js`, `js/today.js`, `js/ux.js` |
+| P04 | After Finalize the toast offers **Next: final result form**, to step 7. | `js/portal.js` |
+| P05 | Step 5 says "No address in To yet" while the VP's address is missing, with **Add the VP's address**: Set once › Email addresses opens with the cursor in that box. | `js/senior.js` |
+| P06 | (A) Each of Export's builds says **Built** (when, by whom) or **Not built for <month> yet**, from Saved workbooks and the history; the first one not done is the primary button. Same clicks, nothing new downloaded. | `js/ui3.js` |
+| P07 | After a name is linked or added, the Link panel shows the next name not on the roster, with **Skip**; after the last it closes. Each link is still the person's choice, and its own change in the history. | `js/checks.js` |
+| P08a | An action's owner starts as the owner of the action above it; the next review date as the last action's due date, until it is typed by hand. Nothing is saved until Save; a form saved this way is the same record as one typed. | `js/ui3.js` |
+| P08b | Team › One-to-ones › To arrange: a tick on each agent, **Select all**, and a bulk bar with a day and **Arrange on this day**. Each form is the same record as one arranged alone; the batch is one change, and Undo takes them all back. | `js/team.js`, `js/portal.js` |
+| P09 | A file chosen in a box that does not take its kind goes to Recognise files, which says what it is and where it goes: People › Import roster, the history, the corrections and the Report builder (a table the Report builder cannot place goes there when Recognise knows what it is). | `js/ui3.js`, `js/attupd.js`, `js/rbx.js` |
+| P10 | Removing a rules set, resetting the supervisor scorecard, back to the usual incentive list and using the Genesys names as names happen at the first click, with Undo in the toast and the bar. The `dNames` dialog is gone. Finalize, Reopen, Build, sending and access keep their confirms. | `js/ui3.js`, `js/senior.js`, `js/sysnames.js` |
+| P11 | The deduction email opens on For review until this browser made the review email for its month, then on Final; a stage chosen by hand is kept for the month; the bell's link to the final email still lands on Final. | `js/ui3.js`, `js/wfmx.js`, `js/today.js` |
+| P12 | When the day's exports are read, the toast offers **Open the day's emails** (WFM team › Emails › Daily brand emails). | `js/rbx.js` |
+| P13 | The check "No joining date for N people" has **Import hire dates**: People, with the roster's file box open. | `js/ui3.js` |
+
+---
+
+## 12. The proof (Phase 5)
+
+### 12.1 Tests
+
+| What | Result |
+|---|---|
+| `npm test` | passes: the 14 Node suites, the counting rules on 10,000 synthetic people among them |
+| Every browser suite | 43 of 46 pass. The 3 others are `trust`, `folder` and `datafolder`, which stop on the container's known crash when a page that keeps a data folder is opened again, as at the baseline (none has a failed check before it stops) |
+| New | `test/undo.cjs`, 74 checks (6.7: every kind of change done, undone and redone with the records compared, the refusals, Keep their change and Undo anyway, the 50 limit, the keys in and out of a text box, a drawer open, View as, the agent, a phone at 360 px and a tablet at 768 px, no network request); `test/ux2.cjs`, 56 checks (P01 to P13) |
+| Suites changed | Two, and only these lines. `glass`: the admin's "every page with its name" is checked at 1680 px instead of 1600, because the two buttons move that point to 1632 px (the one change of look the brief allows: the bar's width). `attflow`: its clock is set to 6 October 2026, because its bell check counted on today being inside September's month close; on 1 December it failed on the baseline page too. |
+
+### 12.2 The outputs
+
+Every file the suites download, made again on the new page and compared with the baseline's: a workbook or a deck part by part,
+an email without its date, message id and MIME boundaries and with its attached workbook opened, the data export opened with its
+made-up password and compared record by record. A time a file was made (in a workbook's properties or a hidden sheet) is set
+aside, nothing else.
+
+| Set | Result |
+|---|---|
+| The suites' files (47) | all the same |
+| The daily brand emails (MC Leaders, `.eml` and `.html`) | the same |
+| The walked jobs' files (13) | the same. Two jobs make "this month's" file (the attendance template, the EVAL template), which was October's on 30 November and is November's on 1 December; walked again on both pages with the same day set, all 18 files of the walks are the same |
+
+So every workbook, email, deck, form and export is as it was. Nothing new is sent or stored in the shared data: the history is in
+memory, and the only new thing this browser keeps is P11's stage for the month (`mc-dedstage:<month>`).
+
+### 12.3 The screenshots
+
+The baseline's 200 screenshots (the 8 roles, every page each has, Light and Dark, at 1440, 1280, 768 and 390 px, a month
+loaded), taken again on the baseline page and on the new one with the same day set, and compared pixel by pixel
+(`tools/ux/compare_shots.cjs`):
+
+| Result | Screenshots |
+|---|---|
+| The same | 87 |
+| Different in the top bar only | 107. On the computer sizes, the two new buttons (and, where the bar is narrow, the pages' names one step smaller, as measured in 6.4). On 15 phone shots the bar has the same buttons as before (Undo and Redo are in the account menu there): the animated logo was caught at another frame |
+| Different under the bar | 6, each only where the bell's once-a-day toast was caught at another moment (shown in one shot and not in the other, or a frame apart) |
+| Wider than the screen, or sized differently | none |
+
+The pages themselves look as they did. The words and buttons the proposals add (Export's chips, step 5's line, the board's
+ticks, Skip) show only in the states that call for them, which `test/ux2.cjs` opens.
+
+### 12.4 The jobs, measured again
+
+The same walker (`tools/ux/walk_jobs.cjs`), on the baseline page and on the new one, with the same day set (30 November 2026). It
+takes the new path where the page offers one. Places leave out the page a job starts on.
+
+| Job | Before | After | What made the difference |
+|---|---|---|---|
+| W1 Build the month | 17 clicks, 4 keys, 3 decisions | **15 clicks**, 4 keys, 3 decisions | P07: the second name came up in the Link panel by itself |
+| W3 A correction after the review | 7 clicks, 16 keys, **2 decisions** | 7 clicks, 16 keys, **1 decision** | P02: the box started on the exact name |
+| M1 Deduction email, review then final | 9 clicks, 10 keys | **8 clicks**, 10 keys | P11: back after the deadline, the email was on Final |
+| S1 The month close | 17 clicks, 39 keys | 17 clicks, 39 keys | P05: the VP's box was one labelled button on step 5 instead of a folded section to find; P04 (checked in `test/ux2.cjs`, which has a store): the toast to step 7 instead of the page list and a scan |
+| P1 One agent's one-to-one | 5 clicks, **147 keys** | 5 clicks, **123 keys** | P08a: two owners and the review date started filled |
+| P8B The team's one-to-ones arranged | 6 agents: 7 clicks, 60 keys | **3 clicks, 10 keys** | P08b: Select all, one day, one click. For a team of 14: 15 clicks and 140 keys before |
+| W4 The day's reports | 2 clicks to the day's emails | **1 click** | P12: the toast after the day's exports (the rest of W4 needs the shared data, as at the baseline) |
+| W2, Q1, P3, AD1 | as before | as before | not touched by this round |
+
+Not in the walk, because each is a fix where the problem shows rather than fewer clicks: P01 (an out-of-date incentive file is
+caught by the bell wherever the analyst is), P03 (each month-close link lands on its step: the scan and one or two clicks per
+step are gone), P06 (nothing forgotten on Export), P09 (no error and "What is it?": Recognise files says where the file goes),
+P10 (a second click each), P13 (the fix offered where the problem is named), and P14: a mistake can be put back at any time, not
+only in the next 7 seconds, and made again.
+
+### 12.5 Left for later
+
+- The flows not walked in Phase 2 (Match system names and Duplicates, Reconcile with the old Excel, vacation cover, Saved
+  uploads, opening the shared data, the agent's signature and objection): you asked to build first and test them after. Their
+  Undos are converted and checked by the existing suites; walking them with a person is next.
+- The backup video in the meeting kit still shows the bar without the two buttons; the demo file and the papers are made again.

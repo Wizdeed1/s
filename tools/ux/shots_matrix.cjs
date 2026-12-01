@@ -21,6 +21,7 @@ const only = process.argv[4] ? new RegExp(process.argv[4]) : null;
   for (const [role, pages] of Object.entries(PAGES)) for (const theme of ['light', 'dark']) for (const [size, [w, h]] of Object.entries(SIZES)) {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce', colorScheme: theme });
     const p = await ctx.newPage(), errs = [];
+    if (process.env.UX_CLOCK) await p.clock.setFixedTime(new Date(process.env.UX_CLOCK));   // the same day for two sets to compare (the bell's daily toast, the month to close)
     p.on('pageerror', e => errs.push('pageerror: ' + e.message));
     await p.addInitScript(([fx, user]) => { eval(fx); window.__NOLOCK__ = true; window.__ROSTER__ = window.__FIX__.roster; window.__mcUser = user; }, [fixture, USERS[role]]);
     await p.goto('file://' + page0);

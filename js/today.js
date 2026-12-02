@@ -100,7 +100,15 @@ function todayItems() {
   if (['wfm', 'user'].includes(r)) { const cov = coverRoleFor(r); if (cov) { const A = (state.cover && state.cover.away) || {}, who = Object.values(A).filter(x => x && x.role === cov).map(x => x.name || x.byName || '').filter(Boolean); add('info', `${who.length ? who.join(', ') : 'A colleague'} away: you have their pages`, COVER_GETS[cov] ? `${COVER_GETS[cov]}, until they are back.` : 'Until they are back.', 'wfm:cover', 'See'); } }
   if (r === 'admin') {
     const P = waitingRole();
-    if (P.length) add('todo', `${plural(P.length, 'account')} waiting for a role`, P.map(a => a.name).slice(0, 5).join(', '), 'accounts', 'Accounts', '', { hand: true });
+    // Edition 2.0 (4.1, 4.8): each request arrives with the role its "I am …" asked for: one click and a confirm, or Give all
+    const G = P.filter(a => giveRoleOf(a));
+    for (const a of P.slice(0, 6)) {
+      const role = giveRoleOf(a), said = (Auth.KINDS.find(x => x[0] === a.kind) || [, ''])[1];
+      if (role) add('todo', `${a.name} asks for access as ${ROLE_NAME[role]}`, `"${said}", when they made their account${role === 'spv' ? (giveSpvPid(a) ? '; their name is a supervisor\'s in the roster' : '; choose who they are in the roster after') : ''}. Another role is in Manage accounts.`, 'give:' + a.id, `Give ${ROLE_NAME[role]}`, '', { hand: true });
+      else add('todo', `${a.name}: account waiting for a role`, `${said ? `"${said}": ` : ''}choose their role in Manage accounts.`, 'accounts', 'Choose a role', '', { hand: true });
+    }
+    if (P.length > 6) add('todo', `${plural(P.length - 6, 'more account')} waiting for a role`, P.slice(6, 11).map(a => a.name).join(', '), 'accounts', 'Accounts', '', { hand: true });
+    if (G.length > 1) add('todo', `Give all: ${plural(G.length, 'request')}, each with the role it asked for`, G.slice(0, 5).map(a => `${a.name} (${ROLE_NAME[giveRoleOf(a)]})`).join(', '), 'giveall', 'Review and give all');
     const bad = state.db && typeof state.db.problems === 'function' ? state.db.problems() : [];
     if (bad.length) add('todo', `${plural(bad.length, 'record')} could not be opened`, `${bad.some(b => b.code === 'timeout') ? 'Some files did not answer: if MC Data is in OneDrive or SharePoint, choose Always keep on this device. ' : ''}${bad.some(b => b.code === 'locked') ? 'Some are locked with a key this account does not have. ' : ''}Then press Refresh data.`, 'refresh', 'Refresh data');
     if (state.db && !state.db.local && state.settingsKept === false) add('todo', 'Set up the shared data', 'Settings first (the adherence target and floor, the deduction scope and period, the teams with no Genesys data), then Manage accounts › Team copy for the common folder.', 'settings', 'Settings');
@@ -285,6 +293,8 @@ function todayGo(go) {
   if (kind === 'cal') { state.calDaysOpen = true; here('cycle'); if (state.ws === 'cycle') renderWs(); scrollTo_('#cycleBody .caldays'); return; }   // the month close's due days
   if (kind === 'qnames') { here('quality'); scrollTo_('#qualityBody .qnames'); return; }
   if (kind === 'accounts') { Auth.openAccounts(); return; }
+  if (kind === 'give') { giveAsk([x]); return; }   // one request, its role chosen (Edition 2.0)
+  if (kind === 'giveall') { giveAsk(waitingRole().filter(a => giveRoleOf(a)).map(a => a.id)); return; }
   if (kind === 'sign') { openSign(x); return; }
   if (kind === 'meobj') { const u = Auth.user(); if (u) lsSet('mc-objseen:' + u.id, new Date().toISOString()); if (ch) renderWs(); else renderToday(); scrollTo_('#meObj'); return; }
   if (kind === 'mtd') { if (ch) renderWs(); scrollTo_('#meMtd'); return; }
@@ -302,3 +312,39 @@ document.addEventListener('click', e => {
   const h = t.closest('[data-today]'); if (h) { const u = Auth.user(); if (u) lsSet('mc-today-hide:' + u.id, h.dataset.today === 'hide' ? todayIso() : ''); renderToday(); }
 });
 $('bell').addEventListener('click', () => setTimeout(() => renderBellTodo(), 0));   // openNotes (ui3.js) opens the drawer; the list goes in once it is open
+
+// ---------------------------------------------------------------- Edition 2.0 (4.1, 4.8): access requests routed by "I am …"
+// The "I am …" a new person chose when they made their account (Auth.KINDS, kept on the account as before) is the role their
+// request asks for: the admin gives it from My work with one confirm, or reviews the list and gives them all. In the WFM team means
+// a WFM analyst; the WFM manager, and anyone who chose "someone else", are chosen in Manage accounts. A supervisor whose name is a
+// supervisor's in the roster is linked to it. Each role is given by Auth.setAccess, as Manage accounts gives it: the same accounts,
+// keys and grants, in the same records.
+const GIVE_ROLE = { spv: 'spv', quality: 'quality', wfm: 'user', senior: 'senior' };
+const giveRoleOf = a => (a && GIVE_ROLE[a.kind]) || '';
+function giveSpvPid(a) { const n = normName((a && a.name) || ''); const x = n ? spvList().find(s => normName(s.name) === n) : null; return x ? x.pid : ''; }
+let giveIds = [];
+function giveAsk(ids) {
+  if (!hasRole('admin')) { toast('Only an admin gives roles.'); return; }
+  const L = ids.map(id => (state.people || []).find(a => a.id === id)).filter(a => a && a.role === 'pending' && giveRoleOf(a));
+  if (!L.length) { Auth.openAccounts(); return; }
+  giveIds = L.map(a => a.id);
+  $('h-give').textContent = L.length === 1 ? `Give ${L[0].name} access as ${ROLE_NAME[giveRoleOf(L[0])]}?` : `Give ${plural(L.length, 'person', 'people')} the role each asked for?`;
+  $('giveBody').innerHTML = `<ul class="bawhat">${L.map(a => `<li><b dir="auto">${esc(a.name)}</b> · ${esc(ROLE_NAME[giveRoleOf(a)])}${giveRoleOf(a) === 'spv' ? (giveSpvPid(a) ? ', linked to their name in the roster' : ', then choose who they are in the roster') : ''}</li>`).join('')}</ul>
+    <p class="hint">Each one sees their pages after signing in once more. Another role, or someone to leave waiting, is in Manage accounts.</p>`;
+  $('giveGo').textContent = L.length === 1 ? `Give ${ROLE_NAME[giveRoleOf(L[0])]}` : `Give all ${L.length}`;
+  openDlg('dGive');
+}
+$('giveCancel').addEventListener('click', () => closeDlg());
+$('giveGo').addEventListener('click', async () => {
+  closeDlg(false); const done = [], left = [];
+  for (const id of giveIds) {
+    const a = (state.people || []).find(x => x.id === id), role = giveRoleOf(a); if (!a || !role) continue;
+    let ok = false; try { ok = await Auth.setAccess(id, role, role === 'spv' ? giveSpvPid(a) : ''); } catch (e) { ok = false; }
+    (ok ? done : left).push(`${a.name} (${ROLE_NAME[role]})`);
+  }
+  giveIds = [];
+  try { await Auth.people(); } catch (e) { /* the list is read again on its own */ }
+  toast(`${done.length ? `Given: ${done.join(', ')}.` : ''}${left.length ? ` Not given: ${left.join(', ')}: open Manage accounts.` : ''}`.trim() || 'Nothing to give.', left.length ? { label: 'Manage accounts', fn: () => Auth.openAccounts() } : null, 9000);
+  if (typeof loadPeople === 'function') loadPeople();
+  renderToday();
+});

@@ -371,18 +371,20 @@ const JOBS = [
       await H.offstage(async () => { await odOut(p); await odIn(p, 'sara.k', OD_PW); });
       await p.waitForFunction(() => (window.__mc.state.people || []).some(a => a.role === 'pending'), null, { timeout: 20000 }).catch(() => {});
       const bell = await H.look(async () => { await p.waitForTimeout(600); const n = await p.evaluate(() => { const b = document.getElementById('bellN'); return b && !b.hidden ? b.textContent : ''; });
-        await p.click('#bell'); await p.waitForTimeout(400); const item = await p.evaluate(() => { const g = document.querySelector('#dNotes [data-tgo="accounts"]'); const li = g && (g.closest('li') || g.parentElement); return li ? li.textContent.replace(/\s+/g, ' ').trim() : ''; });
+        await p.click('#bell'); await p.waitForTimeout(400); const item = await p.evaluate(() => { const g = document.querySelector('#dNotes [data-tgo^="give:"], #dNotes [data-tgo="accounts"]'); const li = g && (g.closest('li') || g.parentElement); return li ? li.textContent.replace(/\s+/g, ' ').trim() : ''; });
         await p.keyboard.press('Escape'); await p.waitForTimeout(200); return { n, item }; });
       H.check(!!bell.item, `the admin's bell lists it: ${bell.item}`);
       H.check(bell.n === '1', `the bell's number counts it too (R19): ${bell.n || 'no number'}`);
-      await p.click('#acctBtn'); await p.click('[data-acct="accounts"]'); await H.waitFor('#accList .accrow', 'the accounts');
-      H.note(`Manage accounts: ${await H.look(() => p.textContent('#accSub'))}`);
-      const row = await H.look(() => p.evaluate(() => { const r = [...document.querySelectorAll('#accList .accrow')].find(x => /Yousef/.test(x.textContent)); return r ? r.dataset.id : ''; }));
-      const rowText = () => H.look(() => p.evaluate(id => { const r = document.querySelector(`#accList [data-id="${id}"]`); return r ? r.textContent : ''; }, row));
-      H.check(!!row && /Waiting for access/.test(await rowText()) && /In the WFM team/.test(await rowText()), 'the admin sees the person waiting, first in the list, with what they said they are');
-      await p.selectOption(`#accList [data-id="${row}"] select[data-role]`, 'user'); H.decide('the role: WFM analyst or WFM manager (they said In the WFM team; 7 roles to choose from)');
-      await p.waitForTimeout(1200);
-      const pills = await H.look(() => p.evaluate(id => document.querySelector(`#accList [data-id="${id}"] .pills`).textContent, row));
+      // Edition 2.0 (phase 6): the request arrives with the role "I am" asked for (In the WFM team: a WFM analyst), one click and a confirm
+      await p.click('#bell'); await p.waitForTimeout(300);
+      const give = await H.look(() => p.evaluate(() => { const b = document.querySelector('#dNotes [data-tgo^="give:"]'); return b ? b.dataset.tgo : ''; }));
+      H.check(!!give, `the request has its own Give button with the role it asked for (${give || 'none'})`);
+      await p.click(`#dNotes [data-tgo="${give}"]`); await H.waitFor('#dGive:not([hidden])', 'the Give dialog'); H.decide('give the role the person asked for (WFM analyst)');
+      await p.click('#giveGo'); await p.waitForTimeout(1500);
+      const pills = await H.look(async () => {   // a look at Manage accounts (not part of the job): the role is there
+        await p.click('#acctBtn'); await p.click('[data-acct="accounts"]'); await p.waitForSelector('#accList .accrow', { timeout: 20000 });
+        const t = await p.evaluate(() => { const r = [...document.querySelectorAll('#accList .accrow')].find(x => /Yousef/.test(x.textContent)); const q = r && r.querySelector('.pills'); return q ? q.textContent : ''; });
+        await p.keyboard.press('Escape'); await p.waitForTimeout(200); return t; });
       H.check(/WFM analyst/.test(pills) && !/Signs in once|Access to open again/.test(pills), `the role is given and the data key with it, at once (${pills})`);
       await p.keyboard.press('Escape'); await p.waitForTimeout(200);
       H.leave('the admin tells the person their access is open');

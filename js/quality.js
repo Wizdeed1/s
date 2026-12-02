@@ -323,7 +323,13 @@ function renderQuality() {
       { id: 'qs-obj', short: 'Objections', title: 'Fix the accepted objections', done: !ofx, note: ofx ? '' : 'none to fix', cap: 'Objections on a quality KPI the supervisors accepted: correct the value, then mark it fixed.', body: ofx },
     ].filter(x => x.id !== 'qs-csat' || x.body);
     const sts = stepStates(L.map(x => x.done));
-    return `<div class="flow">${L.map((x, i) => stepHtml(i + 1, { ...x, st: sts[i] })).join('')}</div>`;
+    // Edition 2.0 (4.6): the six steps in three stages: 1 Prepare, 2 Load and link, 3 Check and close
+    const ST = [['Prepare', ['qs-tpl']], ['Load and link', ['qs-drop', 'qs-names', 'qs-csat']], ['Check and close', ['qs-check', 'qs-obj']]];
+    return ST.map(([name, ids], si) => {
+      const it = L.map((x, i) => ({ x, i })).filter(o => ids.includes(o.x.id)); if (!it.length) return '';
+      const done = it.every(o => sts[o.i] === 'done'), now = it.some(o => sts[o.i] === 'next');
+      return `<section class="qstage${done ? ' done' : now ? ' cur' : ''}" data-qstage="${si + 1}" aria-labelledby="qst-${si + 1}"><h2 class="qsh" id="qst-${si + 1}"><span class="msl" aria-hidden="true">${si + 1}</span>${esc(name)} <span class="mwchip ${done ? 'good' : now ? 'warn' : ''}">${done ? 'Done' : now ? 'Now' : 'Later'}</span></h2><div class="flow">${it.map(o => stepHtml(o.i + 1, { ...o.x, st: sts[o.i] })).join('')}</div></section>`;
+    }).join('');
   };
   if (!Q) { body.innerHTML = head + qSteps({}); return; }
   const R = rosterRows(), U = Q.unmatched || [], linked = new Set([...Object.keys(Q.rows || {}), ...Object.keys(Q.leaders || {})]);
@@ -349,7 +355,7 @@ function renderQuality() {
   const people = Object.entries(Q.rows || {}).map(([pid, x]) => ({ pid, x: qUp(x, k), p: R.find(p => p._id === pid) })).filter(o => o.p && (!q || normName(`${o.x.n} ${o.p.name}`).includes(q)))
     .sort((a, b) => unitRank(unitOf(a.p)) - unitRank(unitOf(b.p)) || String(a.x.n).localeCompare(String(b.x.n)));
   const fixed = qFixed(k), map = rowsByPid(k);
-  const tab = qTablesHtml(people, k, can, fixed, map);
+  const tab = qExceptionsHtml(k, Q, R) + qTablesHtml(people, k, can, fixed, map);   // Edition 2.0: the exceptions first, then the grid
   const L = Object.entries(Q.leaders || {}).map(([pid, x]) => ({ pid, x, p: R.find(p => p._id === pid) })).filter(o => o.p);
   const lead = L.length || can ? `<div class="card"><h2>Team leads · quality items</h2><p class="cap">From the Leaders sheet: each item is the part of its weight the lead earned (5% of 5% is full marks). They count in the supervisors' scorecards.</p>
     <div class="tablewrap restab"><table><thead><tr><th>Team lead</th>${LEADER_ITEMS.map(([, l, w]) => `<th class="r">${esc(l)} <small>${pct(w, 0)}</small></th>`).join('')}<th class="r">Total</th></tr></thead><tbody>
@@ -360,6 +366,26 @@ function renderQuality() {
   body.innerHTML = head + qSteps({ unm, tab, lead }) + (log ? phaseHtml('To look things up') + log : '');
   if (keep != null) { const i = body.querySelector('[data-qq]'); if (i) { i.focus(); i.setSelectionRange(keep, keep); } }
   reveal(body);
+}
+/** Edition 2.0 (4.6): the check starts with the exceptions: scores out of range, agents of the EVAL's teams with no evaluation, and
+    critical errors (an attitude one stops the incentive), each with the agent to open; then the full grid */
+function qExceptionsHtml(k, Q, R) {
+  const rows = Object.entries(Q.rows || {}).map(([pid, x]) => ({ pid, x: qUp(x, k), p: R.find(p => p._id === pid) })).filter(o => o.p);
+  const nm = o => gname(effP(o.pid) || o.p) || o.x.n || o.p.name, out = [], crit = [];
+  for (const o of rows) {
+    if (o.x.status) continue;
+    for (const [f, l] of Q_TPL[qTplOf(o.p, k)] || []) { const v = qVal(o.x, f); if (v != null && Number.isFinite(+v) && (+v < 0 || +v > 1)) out.push({ o, l, v }); }
+    if ((o.x.crit || []).length) crit.push({ o, att: (o.x.crit || []).some(c => ATTITUDE.test(c.type || '')), t: (o.x.crit || []).map(c => c.type).join('; ') });
+  }
+  const units = new Set(rows.map(o => unitOf(o.p))), has = new Set(rows.map(o => o.pid)), inMonth = rowsByPid(k);   // the month's own agents only
+  const none = R.filter(p => p.status !== 'Inactive' && inMonth.has(p._id) && units.has(unitOf(p)) && !has.has(p._id) && !spvList().some(s => s.pid === p._id));
+  const who = (pid, n) => `<button class="linkbtn nm" data-open="${esc(pid)}" data-agent="${esc(pid)}" dir="auto">${esc(n)}</button>`;
+  const L = [
+    out.length ? `<li class="warn"><b>${plural(out.length, 'score')} out of range</b> (under 0% or over 100%): ${out.slice(0, 8).map(e => `${who(e.o.pid, nm(e.o))} · ${esc(e.l)} ${esc(qPctTxt(e.v))}`).join(', ')}${out.length > 8 ? '…' : ''}</li>` : '',
+    none.length ? `<li class="warn"><b>${plural(none.length, 'agent')} with no evaluation</b> in the EVAL's teams: ${none.slice(0, 8).map(p => who(p._id, gname(effP(p._id) || p) || p.name)).join(', ')}${none.length > 8 ? '…' : ''}</li>` : '',
+    crit.length ? `<li class="${crit.some(c => c.att) ? 'bad' : 'warn'}"><b>${plural(crit.length, 'agent')} with a critical error</b>${crit.some(c => c.att) ? ' (an attitude one stops the incentive)' : ''}: ${crit.slice(0, 8).map(c => `${who(c.o.pid, nm(c.o))} · ${esc(c.t)}`).join(', ')}${crit.length > 8 ? '…' : ''}</li>` : '',
+  ].filter(Boolean);
+  return `<div class="card qexc"><h2>Check these first</h2>${L.length ? `<ul class="ilist">${L.join('')}</ul>` : '<p class="hint">Nothing out of the ordinary: every score is between 0% and 100%, every agent of these teams has an evaluation, and nobody has a critical error.</p>'}</div>`;
 }
 /** the Final EVAL as a workbook to fill in, with every agent's national ID (Virgin and FRiENDi sheets, a section per team, the
     columns the tool reads). Filled in and dropped back, each row links by its ID: no names to guess. */

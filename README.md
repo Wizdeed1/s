@@ -62,6 +62,11 @@ date. The final starts as Accepted once the agent's part is in, and the last fin
 starts typed with their name. Send to WFM, for the teams with no Genesys data, waits for a decision on where entries not yet sent
 are kept. `test/spvagent.cjs` checks it.
 
+**Phase 6, quality and getting in (delivered).** The quality page is the month's six steps in three stages (Prepare; Load and
+link; Check and close), and the check starts with the exceptions: scores out of range, agents with no evaluation, critical
+errors. Access requests are routed by what the person chose under "I am": each arrives in the admin's My work with that role and
+one button, or all of them with Give all, after one dialog. `test/getin.cjs` checks it.
+
 ## No real names or addresses in the code (November 2026)
 
 The code no longer carries a colleague's name or work address as a default value. Those values live only in the shared data,

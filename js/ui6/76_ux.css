@@ -338,3 +338,11 @@ li.uxmoreoff { display: none !important; }
 .spvstrip .msx.warn { border-color: var(--warn-line, var(--line)); }
 .spvstrip .msx.good b { color: var(--good, inherit); }
 @media (max-width: 860px) { .spvstrip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---- Edition 2.0 · the quality page in three stages (phase 6) */
+.qstage { margin: 0 0 var(--s5); }
+.qstage .qsh { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 18px; }
+.qstage .qsh .msl { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font: 700 13px/1 var(--text); background: var(--fill); }
+.qstage.done .qsh .msl { background: var(--good-bg, var(--fill)); color: var(--good, inherit); }
+.qexc .ilist li.warn b { color: var(--warn, inherit); }
+.qexc .ilist li.bad b { color: var(--bad); }

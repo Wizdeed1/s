@@ -441,7 +441,7 @@ function waitText() {
     $('h-wait').textContent = 'Waiting for your supervisor';
     $('waitSub').textContent = 'Your account is ready. Your supervisor now confirms who you are in the team; your own page opens here as soon as they do.';
     if (u.wantSpv && state.db) state.db.doc(state.db.folder ? 'meta/supervisors' : 'config/supervisors').get().then(sn => { const L = sn.exists ? (sn.data().list || []) : [], x = L.find(y => y.pid === u.wantSpv); if (x) $('waitSub').textContent = `Your account is ready. ${x.name} now confirms who you are in the team; your own page opens here as soon as they do.`; }).catch(() => {});
-  } else { $('h-wait').textContent = 'Waiting for access'; $('waitSub').textContent = 'Your account is ready. An admin now gives you a role (supervisor, senior manager, WFM manager, WFM analyst or quality team); this page opens your workspace as soon as they do.'; }
+  } else { const ask = { spv: 'a supervisor', quality: 'one of the quality team', wfm: 'one of the WFM team', senior: 'the senior manager' }[u.kind]; $('h-wait').textContent = 'Waiting for access'; $('waitSub').textContent = ask ? `Your account is ready. Your request, as ${ask} (what you chose under "I am"), is with the admins in their own list of work: nobody needs to be told. This page opens your workspace as soon as they give it.` : 'Your account is ready. An admin now gives you a role (supervisor, senior manager, WFM manager, WFM analyst or quality team); this page opens your workspace as soon as they do.'; }   // Edition 2.0: the request is routed by "I am …"
 }
 function syncWsSeg() {
   syncNav();

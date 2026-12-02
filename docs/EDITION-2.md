@@ -16,7 +16,7 @@ changes, apart from the decisions of 2 December 2026, which are listed where the
 | 3 · Import with Resolve, and Build all | One decision queue; Build all; Apply and rebuild; R10, R11, R15; the 15-sheet workbook for higher management | Delivered, but for the workbook for higher management, which waits for the final October 2026 workbook (its model, 6.3) |
 | 4 · The Month page and the five stages | Every role's lane; the senior manager's stages A to E; the deduction email's three stages | Delivered |
 | 5 · Supervisors and agents | The month strip; attendance in plain words; Send to WFM; forms that start written; Question this | Delivered, but for Send to WFM and the typed attendance line (below) |
-| 6 · Quality and getting in | The three quality stages; requests routed by "I am …"; Give all | |
+| 6 · Quality and getting in | The three quality stages; requests routed by "I am …"; Give all | Delivered |
 
 ## Phase 1 · My work and hand-offs
 
@@ -263,11 +263,47 @@ due date, the review date); the final starting as Accepted once the agent's part
 no page errors. The agent's walk (`test/flows.cjs`, AG1) checks that the signature starts typed with the agent's name. Of the 53
 browser suites, every one passes but the three that stop on this container's known browser crash (folder, trust, datafolder), as
 before. UX round 2's P08a still holds: an action's owner starts as the one above it when its box is empty, and the review date
-follows the last action's due date while they are the same (a form that started written included). The comparison of every file with the build before Edition 2.0 is recorded under phase 6.
+follows the last action's due date while they are the same (a form that started written included). Every suite run again with its files kept and compared with the build before Edition 2.0: the same 46 files the same and the same
+2 different as phases 3 and 4 (R15's whole-SR format).
 
 **Code.** `js/team.js` (the month strip, the row chips), `js/followup.js` (the form that starts written), `js/portal.js` and
 `js/ui3.js` (where a one-to-one starts; the final as Accepted; Finish my team offered), `js/agentws.js` (the signature),
 `js/ui6/76_ux.css`.
+
+## Phase 6 · Quality and getting in
+
+**Delivered.**
+
+**The quality page in three stages** (4.6): the month's six steps, as before, now grouped as **1 Prepare** (the EVAL template with
+the IDs), **2 Load and link** (the Final EVAL, the names left to link right under it, the month's DRC-CSAT) and **3 Check and
+close** (the check, then the accepted objections on a quality KPI). Each stage says Done, Now or Later. **The check starts with the
+exceptions**: scores out of range (under 0% or over 100%), the month's agents of the EVAL's teams with no evaluation, and the
+critical errors (an attitude one stops the incentive), each name opening the agent; then the full grid, as before.
+
+**Requests routed by "I am …"** (4.1, 4.8). What a new person chose under "I am" when they made their account (an existing field
+of the account) is now the role their request asks for: each waiting account arrives in the admin's My work as "<name> asks for
+access as Supervisor" (or Quality team, WFM analyst for "In the WFM team", Senior manager), with its own button; **Give all** when
+there are several; one dialog (Cancel focused) lists each with its role, and a supervisor whose name is a supervisor's in the
+roster is linked to it. Each role is given by the same function Manage accounts uses, so the accounts, keys and grants are the same
+records as before; a role that cannot be given (no key yet, no accounts file) says so and offers Manage accounts. "Someone else",
+the WFM manager and an agent (whose request goes to their supervisor, as before) are chosen where they were. The waiting page tells
+the person where their request went and that nobody needs to be told.
+
+**Same results.** The same EVAL reading, KPI mapping, links and log (`quality/<month>`); the same accounts, key pairs and grants.
+Nothing new is stored.
+
+**Proof.** `test/getin.cjs` (10 checks): the three stages before and after the EVAL; the exceptions first, before the grid; each
+request with its role and button, "someone else" to Manage accounts, Give all; a name with markup stays text; the Give all dialog
+(Cancel focused, each person with their role); one request given as Manage accounts gives it; the waiting page; no page errors.
+Of the 54 browser suites, every one passes but the three that stop on this container's known browser crash (folder, trust,
+datafolder), as before; `absgrid` failed once on a screenshot the browser could not take and passes when run again. The second
+person's walk (`test/flows.cjs`, OD2) now gives the role from the request's own button: 7 clicks, 62 keys (before: 6 clicks, 62
+keys, through Manage accounts and its role list of seven). Every suite run again with its files kept and compared
+with the build before Edition 2.0: the same 46 files the same and the same 2 different as phases 3 to 5 (R15's whole-SR format).
+`npm test` passes; `test/xss.cjs` finds no markup from the data anywhere.
+
+**Code.** `js/quality.js` (the stages, the exceptions), `js/today.js` (the routed requests, Give all), `js/portal.js` (the waiting
+page), `js/ui3_body.html` (the dialog), `js/ui6/76_ux.css`.
 
 ## Open points and inputs
 

@@ -83,6 +83,7 @@
   </div>
   <div class="sbnav" id="wsSeg" role="group" aria-label="Workspace" hidden>
     <button data-ws="dash" aria-pressed="false" data-tip="Dashboard"><svg aria-hidden="true"><use href="#i-home"/></svg><span>Dashboard</span></button>
+    <button data-ws="month" aria-pressed="false" data-tip="Month"><svg aria-hidden="true"><use href="#i-day"/></svg><span>Month</span></button>
     <button data-ws="build" aria-pressed="false" data-tip="Build"><svg aria-hidden="true"><use href="#i-up"/></svg><span>Build</span></button>
     <button data-ws="team" aria-pressed="false" data-tip="Team"><svg aria-hidden="true"><use href="#i-team"/></svg><span>Team</span></button>
     <button data-ws="results" aria-pressed="false" data-tip="Results"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Results</span></button>
@@ -477,6 +478,7 @@
     <div id="wfmBody"></div>
     <div id="wfmRb" class="rb" hidden></div>
     <div id="wfmDm" class="rb dm" hidden></div>
+    <section class="card dedstages" id="dedStages" aria-labelledby="h-dedst" hidden></section>
     <div id="wfmUpd" hidden></div>
     <div id="wfmMail"></div>
   </section>
@@ -485,6 +487,17 @@
     <div id="cycleBody"></div>
     <div id="cycMail" hidden></div>
   </section>
+  <section class="view ws" id="v-month" aria-labelledby="h-month" hidden>
+    <div class="viewhead"><div><div class="eyebrow" id="monEyebrow">The month close</div><h1 id="h-month">Month</h1><p id="monLead">The month close as lanes, one per role: your lane open, the others folded. Each step has its owner, its due day and where it stands; most tick themselves.</p></div><div class="wsbar" id="monBar"></div></div>
+    <div id="monBody"></div>
+  </section>
+  <div class="dlg" id="dMonOpen" role="dialog" aria-modal="true" aria-labelledby="h-monopen" aria-describedby="monOpenBody" hidden>
+    <div class="dlgbox">
+      <h2 id="h-monopen">Open the one-to-ones?</h2>
+      <div class="dlgbody" id="monOpenBody"></div>
+      <div class="dlgfoot"><button class="btn" id="monOpenCancel">Cancel</button><button class="btn primary" id="monOpenGo">Open the one-to-ones</button></div>
+    </div>
+  </div>
   <section class="view ws" id="v-quality" aria-labelledby="h-quality" hidden>
     <div class="viewhead"><div><div class="eyebrow" id="qEyebrow">Quality team</div><h1 id="h-quality">Quality results</h1><p>Drop the month's Final EVAL, check that every name matched, and correct any quality KPI by hand. The scorecards everywhere use these numbers straight away, until the senior manager finalizes the month.</p></div><div class="wsbar" id="qualityBar"></div></div>
     <div id="qualityBody"></div>

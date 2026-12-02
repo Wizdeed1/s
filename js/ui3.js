@@ -3175,7 +3175,7 @@ function snapNow(kind) {
   else { const d = incData(); if (d) saveSnap('inc', { att: d.att, adh: d.adh, aht: d.aht, y: d.y, m: d.m }); }
 }
 function markSent(how) {
-  state.mailDone[doneKey()] = { how: how || 'Copied', at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) }; renderSteps();
+  state.mailDone[doneKey()] = { how: how || 'Copied', at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) }; renderSteps(); setTimeout(renderDedStages, 0);
   if (state.mailStage === 'review') snapNow(state.mailKind);
   if (state.mailStage === 'review' && state.mailKind === 'ded') { const mm = mailMonth(); lsSet('mc-dedstage:' + ymKey(mm.y, mm.m), 'final'); }   // next time this month's email opens on Final
   if (state.mailStage === 'final' && state.mailKind === 'inc' && !state.incWb && state.ctx) saveMonthToHistory('final incentive email').then(k => { if (k) setTimeout(() => toast(`${ymLabel(k)} added to the history`), 3600); });
@@ -3231,6 +3231,7 @@ function renderEmail() {
     <div><span>Rows</span><span>${rowsInfo}</span></div>`;
   const html = cm.html(state.logo ? state.logo.dataUrl : null, true);
   if (html !== lastMailHtml && !state.mailEditOn) { lastMailHtml = html; $('mailFrame').srcdoc = html; }   // while someone edits the preview, it is theirs
+  renderDedStages();   // the deduction email's three stages (Edition 2.0)
 }
 /** the preview: an email wider than the pane (the card look is 800 px, as in Outlook) is scaled down to fit, but never below 62%
  * so it stays readable; what is still wider (a month of absence dates) scrolls sideways inside the preview */
@@ -4220,10 +4221,11 @@ $('attBtn').addEventListener('click', async () => {
   try { const bytes = await attachmentBytes(cm.inc); if (bytes) await save(cm.md.attach.name, new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); }
   catch (e) { toast('Could not make the attachment: ' + (e && e.message ? e.message : e)); }
 });
-$('emlBtn').addEventListener('click', async () => {
+/** the email on screen as an Outlook draft (.eml): its own button, and the Month page's stages A and E (Edition 2.0) */
+async function emlNow() {
   const cm = curMail(), fn = cm.file;
   let attach = null;
-  if (cm.md.attach && mailCfg().attach) { try { const bytes = await attachmentBytes(cm.inc); if (bytes) attach = { name: cm.md.attach.name, bytes }; } catch (e) { toast('Could not make the attachment: ' + (e && e.message ? e.message : e)); return; } }
+  if (cm.md.attach && mailCfg().attach) { try { const bytes = await attachmentBytes(cm.inc); if (bytes) attach = { name: cm.md.attach.name, bytes }; } catch (e) { toast('Could not make the attachment: ' + (e && e.message ? e.message : e)); return false; } }
   const logo = state.logo && state.mailLogo ? state.logo : null;
   const ed = mailEdited(), bytes = enc8.encode(emlFile({ to: cm.to, cc: cm.cc, subject: cm.md.subject, text: ed ? ed.text : cm.text, html: ed ? ed.html : cm.html(logo ? 'cid:logo@mc' : null, false), attach, logo: ed ? null : logo }));
   const noTo = cm.to.length ? '' : ' Its To line is empty: type the addresses in To on this page, and every month\'s email has them.';
@@ -4231,10 +4233,12 @@ $('emlBtn').addEventListener('click', async () => {
   if (c === 'rejected_extension' || c === 'extension_not_enabled') {
     const zn = fn.replace(/\.eml$/, '.zip');
     c = await saveRaw(zn, new Blob([await Core.writeZip([{ name: fn, data: bytes }])], { type: 'application/zip' }));
-    if (c === 'ok') { markSent('Downloaded'); toast(`Saved ${zn}. This view cannot save .eml files directly, so it is inside the zip: open the zip, then the .eml. Nothing was sent.${noTo}`, null, noTo ? 12000 : 0); return; }
+    if (c === 'ok') { markSent('Downloaded'); toast(`Saved ${zn}. This view cannot save .eml files directly, so it is inside the zip: open the zip, then the .eml. Nothing was sent.${noTo}`, null, noTo ? 12000 : 0); return true; }
   }
-  if (c === 'ok') { markSent('Downloaded'); toast(`Saved ${fn}. Open it to get a ready-to-send Outlook draft. Nothing was sent.${noTo}`, null, noTo ? 12000 : 0); } else toast(saveMsg(c, fn));
-});
+  if (c === 'ok') { markSent('Downloaded'); if (!SAVESET) toast(`Saved ${fn}. Open it to get a ready-to-send Outlook draft. Nothing was sent.${noTo}`, null, noTo ? 12000 : 0); return true; }
+  toast(saveMsg(c, fn)); return false;
+}
+$('emlBtn').addEventListener('click', () => { emlNow(); });
 
 // notifications: the bell's drawer and Review › Checks show the same checks, with the same actions
 const noteOn = (type, fn) => ['notesBody', 'checksBody'].forEach(id => $(id).addEventListener(type, fn));

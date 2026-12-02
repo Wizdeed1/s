@@ -352,3 +352,39 @@ function dnClear() {
   card.addEventListener('dragleave', e => { const z = zone(e); if (z && !z.contains(e.relatedTarget)) z.classList.remove('over'); });
   card.addEventListener('drop', e => { const z = zone(e); if (!z) return; e.preventDefault(); e.stopPropagation(); z.classList.remove('over'); dnRead([...(e.dataTransfer ? e.dataTransfer.files : [])]); });
 })();
+
+Object.assign(state, { dedStage: 1 });
+// ---------------------------------------------------------------- Edition 2.0: the deduction email as one card in three stages
+// WFM team › 3 Deduction email (Master Document 4.3): 1 For review, with the Period coverage line (which days of the period are
+// covered and what is missing, worked out from the records already there: dedPeriodWarns); 2 Corrections (the box below, Apply and
+// rebuild); 3 Final, after the review deadline (the email's own day on the month-close calendar). Each stage opens the same email
+// or box as before; nothing new is stored.
+function dedCorrCount(P) {
+  let n = 0;
+  for (const sg of P.segs) { const E = dedEditsOf(sg.k); if (!E) continue; for (const body of E.values()) for (const [d, e] of Object.entries((body && body.days) || {})) if (e && e.src === 'update' && +d >= sg.from && +d <= sg.to) n++; }
+  return n;
+}
+function renderDedStages() {
+  const el = $('dedStages'); if (!el) return;
+  const on = state.ws === 'wfm' && state.wfmTab === 'emails' && state.mailKind === 'ded' && !$('v-email').hidden && $('v-email').parentNode === $('wfmMail');
+  if (!on) { el.hidden = true; return; }
+  const mm = mailMonth(), k = ymKey(mm.y, mm.m), P = dedPeriod(mm.y, mm.m), dl = calDue(P.closeK, 'deduction'), today = todayIso();
+  const fin = (calSteps(P.closeK).find(s => s.id === 'deduction') || {}), finDone = fin.st === 'done', revDone = lsGet('mc-dedstage:' + k) === 'final' || !!state.mailDone['ded-review'] || finDone;
+  let W = []; try { W = dedPeriodWarns(mm.y, mm.m); } catch (e) { W = []; }
+  const nC = dedCorrCount(P), cur = state.mailStage === 'final' ? 3 : state.dedStage === 2 ? 2 : 1, after = today > dl;
+  const st = (i, done) => (i === cur ? ' cur' : '') + (done ? ' done' : '');
+  const chip = (done, txt) => `<span class="mwchip ${done ? 'good' : ''}">${esc(done ? 'Done' : txt)}</span>`;
+  el.hidden = false;
+  el.innerHTML = `<h2 id="h-dedst" class="sr">The deduction email, in three stages</h2><ol class="dedst">
+    <li class="${st(1, revDone)}"><button type="button" class="dsb" data-dedst="1" aria-pressed="${cur === 1}"><span class="msl" aria-hidden="true">1</span><span><b>For review</b><small>To the champions, for ${esc(P.label)}</small></span>${chip(revDone, 'Make it')}</button>
+      <p class="dscov${W.length ? ' warn' : ''}"><b>Period coverage</b> · ${W.length ? `${plural(W.length, 'thing')} to check: ${esc(W[0])}${W.length > 1 ? ` (and ${W.length - 1} more, above the email)` : ''}` : `every day of ${esc(P.label)} is covered.`}</p></li>
+    <li class="${st(2, false)}"><button type="button" class="dsb" data-dedst="2" aria-pressed="${cur === 2}"><span class="msl" aria-hidden="true">2</span><span><b>Corrections</b><small>${nC ? `${plural(nC, 'day')} corrected for the period` : 'None yet: paste, drop or type them'}</small></span>${chip(false, nC ? `${nC}` : 'Open')}</button></li>
+    <li class="${st(3, finDone)}"><button type="button" class="dsb" data-dedst="3" aria-pressed="${cur === 3}"><span class="msl" aria-hidden="true">3</span><span><b>Final</b><small>${finDone ? 'Made' : after ? `The review deadline (${esc(fmtDue(dl))}) has passed` : `Opens after the review deadline, ${esc(fmtDue(dl))}`}</small></span>${chip(finDone, after ? 'Make it' : 'Later')}</button></li></ol>`;
+}
+$('dedStages').addEventListener('click', e => {
+  const b = e.target.closest('[data-dedst]'); if (!b) return;
+  const i = +b.dataset.dedst, mm = mailMonth(), k = ymKey(mm.y, mm.m);
+  if (i === 2) { state.dedStage = 2; renderDedStages(); const box = $('wfmUpd'); if (box && !box.hidden) { box.scrollIntoView({ block: 'start' }); const ta = box.querySelector('[data-updtext]'); if (ta) ta.focus({ preventScroll: true }); } return; }
+  state.dedStage = i; state.mailStage = i === 3 ? 'final' : 'review'; lsSet('mc-dedstage:' + k, state.mailStage); lastMailHtml = ''; renderEmail(); renderSteps();
+  const f = $('dedStages').querySelector(`[data-dedst="${i}"]`); if (f) f.focus();
+});

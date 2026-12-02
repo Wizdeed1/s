@@ -2,10 +2,11 @@
 // Everyone works on one set of data: the shared folder next to the HTML (or the online page's database). The month being built
 // is saved as the analyst works; supervisors, the senior manager, the WFM manager, the quality team and the agents read the
 // same history, final results and one-to-ones, live. A month the senior manager finalizes is frozen in `final/<month>`.
-const WS_VIEWS = ['dash', 'team', 'results', 'cycle', 'wfm', 'quality', 'me', 'show', 'wait', 'blocked'];
+const WS_VIEWS = ['dash', 'month', 'team', 'results', 'cycle', 'wfm', 'quality', 'me', 'show', 'wait', 'blocked'];
 // each role's pages in the order the month is done: the build (the WFM team page), the quality EVAL, the senior manager's month
 // close (Supervisors), the one-to-ones (Team), the final results; the dashboard first, the role's own first page
-const WS_OF = { admin: ['dash', 'build', 'wfm', 'quality', 'cycle', 'team', 'results', 'show'], user: ['dash', 'build', 'wfm', 'team'], senior: ['dash', 'cycle', 'team', 'results', 'wfm'], wfm: ['dash', 'wfm', 'results', 'team'], spv: ['team'], quality: ['quality'], agent: ['me'], pending: [] };
+// Edition 2.0: the Month page for the four roles that run the month (the admin, the WFM analysts and manager, the senior manager)
+const WS_OF = { admin: ['dash', 'month', 'build', 'wfm', 'quality', 'cycle', 'team', 'results', 'show'], user: ['dash', 'month', 'build', 'wfm', 'team'], senior: ['dash', 'month', 'cycle', 'team', 'results', 'wfm'], wfm: ['dash', 'month', 'wfm', 'results', 'team'], spv: ['team'], quality: ['quality'], agent: ['me'], pending: [] };
 Object.assign(state, { resShow: '', resSel: new Set(), resSelK: '' });
 Object.assign(state, { ws: 'build', finals: {}, finVer: 0, frozen: {}, people: [], wsMonth: '', wsSpv: '', wsUnit: '', wsQ: '', resSort: 'name', resDir: 'asc', resUnit: '', resSpv: '', resQ: '',
   wfmMetric: 'adh', wfmGroup: 'unit', wfmUnit: '', teamMetric: 'adh', autoAt: 0, autoNote: '', boardAll: {}, wfmTab: 'analytics', spvDone: {}, spvDoneVer: 0, cycleLog: {} });
@@ -464,7 +465,7 @@ function setWs(ws, quiet) {
 function leaveWs() { if (state.ws === 'build') return; state.ws = 'build'; for (const w of WS_VIEWS) $('v-' + w).hidden = true; syncWsSeg(); }
 function renderWs() {
   const w = state.ws;
-  if (w === 'dash') renderDash(); else if (w === 'team') renderTeam(); else if (w === 'results') renderResults(); else if (w === 'wfm') renderWfmWs(); else if (w === 'quality') renderQuality(); else if (w === 'cycle') renderCycle(); else if (w === 'me') renderMe(); else if (w === 'show') renderShow();
+  if (w === 'dash') renderDash(); else if (w === 'month') renderMonth(); else if (w === 'team') renderTeam(); else if (w === 'results') renderResults(); else if (w === 'wfm') renderWfmWs(); else if (w === 'quality') renderQuality(); else if (w === 'cycle') renderCycle(); else if (w === 'me') renderMe(); else if (w === 'show') renderShow();
   if (w === 'cycle') sectionNav('cycleBody'); else if (w === 'results') sectionNav('resultsBody');
   renderAutoNote(); renderFresh(); cycleBadge(); renderToday(); syncNav();
   requestAnimationFrame(() => { segThumbs(); introPlay($('v-' + w)); });
@@ -838,7 +839,7 @@ $('autoNote').addEventListener('click', e => { if (e.target.closest('[data-autor
 $('wsSeg').addEventListener('click', e => { const b = e.target.closest('button[data-ws]'); if (b) goWs(b.dataset.ws); });
 let wsNarrow = innerWidth < 640;   // the charts are drawn for the width: redraw when a phone turns or a window crosses the line
 window.addEventListener('resize', () => { const n = innerWidth < 640; if (n !== wsNarrow) { wsNarrow = n; if (state.ws !== 'build' && state.ws !== 'wait') renderWs(); } });
-for (const id of ['teamBar', 'resultsBar', 'wfmBar', 'cycleBar']) $(id).addEventListener('change', e => {
+for (const id of ['teamBar', 'resultsBar', 'wfmBar', 'cycleBar', 'monBar']) $(id).addEventListener('change', e => {
   const t = e.target;
   if (t.matches('[data-wsmonth]')) { state.wsMonth = t.value; renderWs(); }
   if (t.matches('[data-dedmonth]')) { state.dedMonth = t.value; state.updRes = null; renderWs(); }   // the deduction email's own month

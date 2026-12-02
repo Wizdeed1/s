@@ -91,7 +91,10 @@ function todayItems() {
   // the WFM manager: the month built is the deduction email's start (the final email is the close step above, when it is near)
   if (hasRole('wfm') && haveK) {
     const H = state.history[k], ded = (calSteps(k).find(x => x.id === 'deduction') || {});
-    if (H && !H.daily && !ded.done && ded.st === 'open') add('todo', `Deduction email for review ready · ${ymLabel(k)}`, `The month was built ${fmtWhen(H.at)}${mwBy(H)}. Check the period's first days, then make the review email to the champions; the final follows after the review.`, 'dedrev@' + k, 'Open the email', '', { hand: true });
+    const revMade = lsGet('mc-dedstage:' + dedNextKey(k)) === 'final';   // the review email was made (the email opens on Final next)
+    // Edition 2.0: once the review email is made, its deadline (the final's own day: after it, the close step above says the final is due)
+    if (H && !H.daily && !ded.done && revMade && todayIso() <= ded.due) add('info', `Deduction email: the review deadline is ${fmtDue(ded.due)} · ${ymLabel(k)}`, 'Corrections that come back before it go in stage 2 (Apply and rebuild); the final opens after it.', 'dedrev@' + k, 'Open');
+    if (H && !H.daily && !ded.done && !revMade && ded.st === 'open') add('todo', `Deduction email for review ready · ${ymLabel(k)}`, `The month was built ${fmtWhen(H.at)}${mwBy(H)}. Check the period's first days, then make the review email to the champions; the final follows after the review.`, 'dedrev@' + k, 'Open the email', '', { hand: true });
   }
   // vacation cover: what this person has while a colleague is away
   if (['wfm', 'user'].includes(r)) { const cov = coverRoleFor(r); if (cov) { const A = (state.cover && state.cover.away) || {}, who = Object.values(A).filter(x => x && x.role === cov).map(x => x.name || x.byName || '').filter(Boolean); add('info', `${who.length ? who.join(', ') : 'A colleague'} away: you have their pages`, COVER_GETS[cov] ? `${COVER_GETS[cov]}, until they are back.` : 'Until they are back.', 'wfm:cover', 'See'); } }

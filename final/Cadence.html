@@ -2804,6 +2804,55 @@ li.uxmoreoff { display: none !important; }
 .bawhat { margin: 10px 0 0; padding-inline-start: 20px; display: grid; gap: 2px; }
 .bawhat li.off { color: var(--muted); }
 
+/* ---- Edition 2.0 · the Month page: lanes, and the senior manager's stages A to E (phase 4) */
+.mongrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: var(--s5); align-items: start; }
+.monmain, .monside { display: grid; gap: var(--s4); min-width: 0; }
+.monlane { padding: 0; }
+.monlane > summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 18px; cursor: pointer; list-style: none; }
+.monlane > summary::-webkit-details-marker { display: none; }
+.monlane .mlt { font-weight: 600; display: inline-flex; gap: 8px; align-items: center; }
+.monlane .mlc { margin-inline-start: auto; color: var(--muted); font-size: 12.5px; }
+.monlane .mlb { padding: 0 18px 14px; }
+.monlane.mine { border-color: var(--line-strong, var(--line)); }
+.monsteps { list-style: none; margin: 0; padding: 0; display: grid; }
+.monstep { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.monstep:first-child { border-top: 0; }
+.monstep .tli { display: grid; gap: 2px; min-width: 0; }
+.monstep .tli b { font-weight: 600; overflow-wrap: anywhere; }
+.monstep .tli small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.monstep.st-done .tli b { font-weight: 500; color: var(--ink-2); }
+.monstages { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.monstage { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 10px; }
+.monstage[aria-current="step"] { border-color: var(--warn-line, var(--line)); box-shadow: 0 0 0 1px var(--warn-line, transparent); }
+.monstage .msh { display: flex; align-items: flex-start; gap: 12px; }
+.monstage .msl { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font: 700 13px/1 var(--text); background: var(--fill); }
+.monstage.st-done .msl { background: var(--good-bg, var(--fill)); color: var(--good, inherit); }
+.monstage .mst { flex: 1 1 auto; min-width: 0; }
+.monstage .mst h3 { margin: 0; font-size: 15px; }
+.monstage .mst .cap { margin: 2px 0 0; overflow-wrap: anywhere; }
+.monstage .msacts { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.monstage .msbody > .card { margin: 0 0 10px; }
+@media (max-width: 1023px) { .mongrid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .monstep { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+
+/* ---- Edition 2.0 · the deduction email in three stages (phase 4) */
+.dedstages { margin: 0 0 var(--s4); padding: 12px 14px; }
+.dedst { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.dedst > li { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.dedst .dsb { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.dedst .dsb > span:nth-child(2) { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.dedst .dsb small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.dedst .dsb .msl { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font: 700 12px/1 var(--text); background: var(--fill); }
+.dedst > li.cur .dsb { border-color: var(--accent, var(--line)); box-shadow: 0 0 0 1px var(--accent, transparent); }
+.dedst > li.done .msl { background: var(--good-bg, var(--fill)); color: var(--good, inherit); }
+.dedst .dscov { margin: 0; font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.dedst .dscov.warn b { color: var(--warn, inherit); }
+@media (max-width: 860px) { .dedst { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- Edition 2.0 · the admin has nine pages with the Month page: in the narrowest bar (icons, the mark without its words) the
+   icons sit a little closer, so nothing is cut off at 1,024 px */
+@media (min-width: 641px) { html .sidebar.compact.mini .sbnav button { padding: 0 9px; } }
+
 /* ------------------------------------------------------------------------------------------------------------- WFM › Report builder (the analysts) and WFM › Daily emails (the WFM manager) */
 .rb { display: grid; gap: 18px; min-width: 0; }
 .rbgrid { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }
@@ -4234,6 +4283,7 @@ body.presenting .shtry-out { position: static; }
   </div>
   <div class="sbnav" id="wsSeg" role="group" aria-label="Workspace" hidden>
     <button data-ws="dash" aria-pressed="false" data-tip="Dashboard"><svg aria-hidden="true"><use href="#i-home"/></svg><span>Dashboard</span></button>
+    <button data-ws="month" aria-pressed="false" data-tip="Month"><svg aria-hidden="true"><use href="#i-day"/></svg><span>Month</span></button>
     <button data-ws="build" aria-pressed="false" data-tip="Build"><svg aria-hidden="true"><use href="#i-up"/></svg><span>Build</span></button>
     <button data-ws="team" aria-pressed="false" data-tip="Team"><svg aria-hidden="true"><use href="#i-team"/></svg><span>Team</span></button>
     <button data-ws="results" aria-pressed="false" data-tip="Results"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Results</span></button>
@@ -4628,6 +4678,7 @@ body.presenting .shtry-out { position: static; }
     <div id="wfmBody"></div>
     <div id="wfmRb" class="rb" hidden></div>
     <div id="wfmDm" class="rb dm" hidden></div>
+    <section class="card dedstages" id="dedStages" aria-labelledby="h-dedst" hidden></section>
     <div id="wfmUpd" hidden></div>
     <div id="wfmMail"></div>
   </section>
@@ -4636,6 +4687,17 @@ body.presenting .shtry-out { position: static; }
     <div id="cycleBody"></div>
     <div id="cycMail" hidden></div>
   </section>
+  <section class="view ws" id="v-month" aria-labelledby="h-month" hidden>
+    <div class="viewhead"><div><div class="eyebrow" id="monEyebrow">The month close</div><h1 id="h-month">Month</h1><p id="monLead">The month close as lanes, one per role: your lane open, the others folded. Each step has its owner, its due day and where it stands; most tick themselves.</p></div><div class="wsbar" id="monBar"></div></div>
+    <div id="monBody"></div>
+  </section>
+  <div class="dlg" id="dMonOpen" role="dialog" aria-modal="true" aria-labelledby="h-monopen" aria-describedby="monOpenBody" hidden>
+    <div class="dlgbox">
+      <h2 id="h-monopen">Open the one-to-ones?</h2>
+      <div class="dlgbody" id="monOpenBody"></div>
+      <div class="dlgfoot"><button class="btn" id="monOpenCancel">Cancel</button><button class="btn primary" id="monOpenGo">Open the one-to-ones</button></div>
+    </div>
+  </div>
   <section class="view ws" id="v-quality" aria-labelledby="h-quality" hidden>
     <div class="viewhead"><div><div class="eyebrow" id="qEyebrow">Quality team</div><h1 id="h-quality">Quality results</h1><p>Drop the month's Final EVAL, check that every name matched, and correct any quality KPI by hand. The scorecards everywhere use these numbers straight away, until the senior manager finalizes the month.</p></div><div class="wsbar" id="qualityBar"></div></div>
     <div id="qualityBody"></div>
@@ -27710,7 +27772,7 @@ function snapNow(kind) {
   else { const d = incData(); if (d) saveSnap('inc', { att: d.att, adh: d.adh, aht: d.aht, y: d.y, m: d.m }); }
 }
 function markSent(how) {
-  state.mailDone[doneKey()] = { how: how || 'Copied', at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) }; renderSteps();
+  state.mailDone[doneKey()] = { how: how || 'Copied', at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) }; renderSteps(); setTimeout(renderDedStages, 0);
   if (state.mailStage === 'review') snapNow(state.mailKind);
   if (state.mailStage === 'review' && state.mailKind === 'ded') { const mm = mailMonth(); lsSet('mc-dedstage:' + ymKey(mm.y, mm.m), 'final'); }   // next time this month's email opens on Final
   if (state.mailStage === 'final' && state.mailKind === 'inc' && !state.incWb && state.ctx) saveMonthToHistory('final incentive email').then(k => { if (k) setTimeout(() => toast(`${ymLabel(k)} added to the history`), 3600); });
@@ -27766,6 +27828,7 @@ function renderEmail() {
     <div><span>Rows</span><span>${rowsInfo}</span></div>`;
   const html = cm.html(state.logo ? state.logo.dataUrl : null, true);
   if (html !== lastMailHtml && !state.mailEditOn) { lastMailHtml = html; $('mailFrame').srcdoc = html; }   // while someone edits the preview, it is theirs
+  renderDedStages();   // the deduction email's three stages (Edition 2.0)
 }
 /** the preview: an email wider than the pane (the card look is 800 px, as in Outlook) is scaled down to fit, but never below 62%
  * so it stays readable; what is still wider (a month of absence dates) scrolls sideways inside the preview */
@@ -28755,10 +28818,11 @@ $('attBtn').addEventListener('click', async () => {
   try { const bytes = await attachmentBytes(cm.inc); if (bytes) await save(cm.md.attach.name, new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); }
   catch (e) { toast('Could not make the attachment: ' + (e && e.message ? e.message : e)); }
 });
-$('emlBtn').addEventListener('click', async () => {
+/** the email on screen as an Outlook draft (.eml): its own button, and the Month page's stages A and E (Edition 2.0) */
+async function emlNow() {
   const cm = curMail(), fn = cm.file;
   let attach = null;
-  if (cm.md.attach && mailCfg().attach) { try { const bytes = await attachmentBytes(cm.inc); if (bytes) attach = { name: cm.md.attach.name, bytes }; } catch (e) { toast('Could not make the attachment: ' + (e && e.message ? e.message : e)); return; } }
+  if (cm.md.attach && mailCfg().attach) { try { const bytes = await attachmentBytes(cm.inc); if (bytes) attach = { name: cm.md.attach.name, bytes }; } catch (e) { toast('Could not make the attachment: ' + (e && e.message ? e.message : e)); return false; } }
   const logo = state.logo && state.mailLogo ? state.logo : null;
   const ed = mailEdited(), bytes = enc8.encode(emlFile({ to: cm.to, cc: cm.cc, subject: cm.md.subject, text: ed ? ed.text : cm.text, html: ed ? ed.html : cm.html(logo ? 'cid:logo@mc' : null, false), attach, logo: ed ? null : logo }));
   const noTo = cm.to.length ? '' : ' Its To line is empty: type the addresses in To on this page, and every month\'s email has them.';
@@ -28766,10 +28830,12 @@ $('emlBtn').addEventListener('click', async () => {
   if (c === 'rejected_extension' || c === 'extension_not_enabled') {
     const zn = fn.replace(/\.eml$/, '.zip');
     c = await saveRaw(zn, new Blob([await Core.writeZip([{ name: fn, data: bytes }])], { type: 'application/zip' }));
-    if (c === 'ok') { markSent('Downloaded'); toast(`Saved ${zn}. This view cannot save .eml files directly, so it is inside the zip: open the zip, then the .eml. Nothing was sent.${noTo}`, null, noTo ? 12000 : 0); return; }
+    if (c === 'ok') { markSent('Downloaded'); toast(`Saved ${zn}. This view cannot save .eml files directly, so it is inside the zip: open the zip, then the .eml. Nothing was sent.${noTo}`, null, noTo ? 12000 : 0); return true; }
   }
-  if (c === 'ok') { markSent('Downloaded'); toast(`Saved ${fn}. Open it to get a ready-to-send Outlook draft. Nothing was sent.${noTo}`, null, noTo ? 12000 : 0); } else toast(saveMsg(c, fn));
-});
+  if (c === 'ok') { markSent('Downloaded'); if (!SAVESET) toast(`Saved ${fn}. Open it to get a ready-to-send Outlook draft. Nothing was sent.${noTo}`, null, noTo ? 12000 : 0); return true; }
+  toast(saveMsg(c, fn)); return false;
+}
+$('emlBtn').addEventListener('click', () => { emlNow(); });
 
 // notifications: the bell's drawer and Review › Checks show the same checks, with the same actions
 const noteOn = (type, fn) => ['notesBody', 'checksBody'].forEach(id => $(id).addEventListener(type, fn));
@@ -29720,10 +29786,11 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
 // Everyone works on one set of data: the shared folder next to the HTML (or the online page's database). The month being built
 // is saved as the analyst works; supervisors, the senior manager, the WFM manager, the quality team and the agents read the
 // same history, final results and one-to-ones, live. A month the senior manager finalizes is frozen in `final/<month>`.
-const WS_VIEWS = ['dash', 'team', 'results', 'cycle', 'wfm', 'quality', 'me', 'show', 'wait', 'blocked'];
+const WS_VIEWS = ['dash', 'month', 'team', 'results', 'cycle', 'wfm', 'quality', 'me', 'show', 'wait', 'blocked'];
 // each role's pages in the order the month is done: the build (the WFM team page), the quality EVAL, the senior manager's month
 // close (Supervisors), the one-to-ones (Team), the final results; the dashboard first, the role's own first page
-const WS_OF = { admin: ['dash', 'build', 'wfm', 'quality', 'cycle', 'team', 'results', 'show'], user: ['dash', 'build', 'wfm', 'team'], senior: ['dash', 'cycle', 'team', 'results', 'wfm'], wfm: ['dash', 'wfm', 'results', 'team'], spv: ['team'], quality: ['quality'], agent: ['me'], pending: [] };
+// Edition 2.0: the Month page for the four roles that run the month (the admin, the WFM analysts and manager, the senior manager)
+const WS_OF = { admin: ['dash', 'month', 'build', 'wfm', 'quality', 'cycle', 'team', 'results', 'show'], user: ['dash', 'month', 'build', 'wfm', 'team'], senior: ['dash', 'month', 'cycle', 'team', 'results', 'wfm'], wfm: ['dash', 'month', 'wfm', 'results', 'team'], spv: ['team'], quality: ['quality'], agent: ['me'], pending: [] };
 Object.assign(state, { resShow: '', resSel: new Set(), resSelK: '' });
 Object.assign(state, { ws: 'build', finals: {}, finVer: 0, frozen: {}, people: [], wsMonth: '', wsSpv: '', wsUnit: '', wsQ: '', resSort: 'name', resDir: 'asc', resUnit: '', resSpv: '', resQ: '',
   wfmMetric: 'adh', wfmGroup: 'unit', wfmUnit: '', teamMetric: 'adh', autoAt: 0, autoNote: '', boardAll: {}, wfmTab: 'analytics', spvDone: {}, spvDoneVer: 0, cycleLog: {} });
@@ -30182,7 +30249,7 @@ function setWs(ws, quiet) {
 function leaveWs() { if (state.ws === 'build') return; state.ws = 'build'; for (const w of WS_VIEWS) $('v-' + w).hidden = true; syncWsSeg(); }
 function renderWs() {
   const w = state.ws;
-  if (w === 'dash') renderDash(); else if (w === 'team') renderTeam(); else if (w === 'results') renderResults(); else if (w === 'wfm') renderWfmWs(); else if (w === 'quality') renderQuality(); else if (w === 'cycle') renderCycle(); else if (w === 'me') renderMe(); else if (w === 'show') renderShow();
+  if (w === 'dash') renderDash(); else if (w === 'month') renderMonth(); else if (w === 'team') renderTeam(); else if (w === 'results') renderResults(); else if (w === 'wfm') renderWfmWs(); else if (w === 'quality') renderQuality(); else if (w === 'cycle') renderCycle(); else if (w === 'me') renderMe(); else if (w === 'show') renderShow();
   if (w === 'cycle') sectionNav('cycleBody'); else if (w === 'results') sectionNav('resultsBody');
   renderAutoNote(); renderFresh(); cycleBadge(); renderToday(); syncNav();
   requestAnimationFrame(() => { segThumbs(); introPlay($('v-' + w)); });
@@ -30556,7 +30623,7 @@ $('autoNote').addEventListener('click', e => { if (e.target.closest('[data-autor
 $('wsSeg').addEventListener('click', e => { const b = e.target.closest('button[data-ws]'); if (b) goWs(b.dataset.ws); });
 let wsNarrow = innerWidth < 640;   // the charts are drawn for the width: redraw when a phone turns or a window crosses the line
 window.addEventListener('resize', () => { const n = innerWidth < 640; if (n !== wsNarrow) { wsNarrow = n; if (state.ws !== 'build' && state.ws !== 'wait') renderWs(); } });
-for (const id of ['teamBar', 'resultsBar', 'wfmBar', 'cycleBar']) $(id).addEventListener('change', e => {
+for (const id of ['teamBar', 'resultsBar', 'wfmBar', 'cycleBar', 'monBar']) $(id).addEventListener('change', e => {
   const t = e.target;
   if (t.matches('[data-wsmonth]')) { state.wsMonth = t.value; renderWs(); }
   if (t.matches('[data-dedmonth]')) { state.dedMonth = t.value; state.updRes = null; renderWs(); }   // the deduction email's own month
@@ -31031,7 +31098,7 @@ async function saveEml(name, { to, cc, subject, html, text, files, hint, fix }) 
   const say = m => (note ? toast(`${m} ${note}`, fix || null, 12000) : toast(m));   // long enough to read
   let c = await saveRaw(fn, new Blob([bytes], { type: 'message/rfc822' }));
   if (c === 'rejected_extension' || c === 'extension_not_enabled') { const zn = fn.replace(/\.eml$/, '.zip'); c = await saveRaw(zn, new Blob([await Core.writeZip([{ name: fn, data: bytes }])], { type: 'application/zip' })); if (c === 'ok') { say(`Saved ${zn}: the .eml is inside the zip.`); return true; } }
-  if (c === 'ok') say(`Saved ${fn}. Open it for a ready-to-send Outlook draft.`); else toast(saveMsg(c, fn));
+  if (c === 'ok') { if (!SAVESET) say(`Saved ${fn}. Open it for a ready-to-send Outlook draft.`); } else toast(saveMsg(c, fn));   // a draft set (the Month page's final emails) says it once
   return c === 'ok';
 }
 const htmlText = h => String(h || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|tr|li|h\d)>/gi, '\n').replace(/<\/t[dh]>/gi, '\t').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n{3,}/g, '\n\n').trim();
@@ -32545,7 +32612,7 @@ function incSrcHtml(w) {
   if (w && w.saved) return `<div class="row"><span class="pill good">Saved by the WFM team</span><b style="overflow-wrap:anywhere">${esc(w.name)}</b></div><div class="hint">${esc(cnt(w))}. Built by ${esc(w.saved.by || 'the WFM team')}, ${esc(fmtWhen(w.saved.at))}. Drop an edited file to use it instead.</div><div><button class="linkbtn" data-increcheck>Look for a newer file</button></div>`;
   if (w) return `<div class="row"><span class="pill good">Workbook</span><b style="overflow-wrap:anywhere">${esc(w.name)}</b></div><div class="hint">${esc(cnt(w))}</div><div>${saved ? `<button class="linkbtn" data-incsaved>Use the file the WFM team saved instead</button>` : page ? '<button class="linkbtn" data-wbclear="inc">Use the data from this page instead</button>' : ''}</div>`;
   if (state.incK && INCS.busy) return '<div class="row"><span class="spin" aria-hidden="true"></span>Looking for the incentive file the WFM team saved…</div>';
-  if (state.incK && !page) return `<div class="row"><span class="pill warn">No incentive file yet</span></div><div class="hint">${INCS.err ? `The saved file could not be read (${esc(INCS.err)}). ` : ''}The WFM analysts make it for ${esc(ymLabel(state.incK))} on WFM team › Export (Build incentive file). It is kept with the shared data and shows here by itself; or drop the file here.</div><div><button class="linkbtn" data-increcheck>Look again</button></div>`;
+  if (state.incK && !page) return `<div class="row"><span class="pill warn">No incentive file yet</span></div><div class="hint">${INCS.err ? `The saved file could not be read (${esc(INCS.err)}). ` : ''}The WFM analysts make it for ${esc(ymLabel(state.incK))} on WFM team › Build (Build incentive file). It is kept with the shared data and shows here by itself; or drop the file here.</div><div><button class="linkbtn" data-increcheck>Look again</button></div>`;
   return '<div class="row"><span class="pill info">This page</span>Exports and attendance files</div><div class="hint">The workbook is made from them when you send. Drop an edited incentive workbook to use it instead.</div>';
 }
 /** the incentive email was copied or downloaded: the month's emails on the Supervisors page say so, with who and when */
@@ -32921,6 +32988,149 @@ function saveContact(f, v) {
     await d.set(body); state.contacts = body;
   }).catch(() => {});
 }
+
+// ---------------------------------------------------------------- the Month page (Edition 2.0, Master Document 3.1, 4.4)
+// The month close as lanes, one per role, in the order the month is done: the WFM analysts (the month built), the quality team (the
+// Final EVAL), the senior manager, the supervisors (objections, one-to-ones), the WFM manager (the deduction email). The lane of
+// the person looking is open; the others are folded and read-only. Each step shows its due day, whether it is done (when, by whom)
+// or late, as the month calendar has it.
+// The senior manager closes the month here in five stages, each one action over steps that were done in three places:
+//   A Review   the incentive data for review to the champions (the email made from the analysts' incentive file)
+//   B Open     the results on the agents' pages, the one-to-ones deadline (filled from the calendar's day 9) and the "One-to-ones
+//              are ready" email, in one action after one dialog
+//   C Follow   the supervisors' board, the objections sent to the senior manager (decided in place), Remind the late ones
+//   D Approve  the results for review to the VP, the decisions before Finalize, Finalize (its dialog says what locks)
+//   E Close    the final result form and the final incentive data, in one download
+// Every action is the one Supervisors › Month close runs (the same emails, records and ticks: cycle/<month>, steps/<month>,
+// final/<month>); the page only reads config/calendar, steps/<month>, cycle/<month>, spvdone and cyclelog. Nothing new is stored.
+Object.assign(state, { monOpen: {} });   // lanes opened or folded by hand, this session
+const MON_LANES = [   // [lane, title, the calendar's steps, the roles whose lane it is]
+  ['user', 'WFM analysts', ['built'], ['user']],
+  ['quality', 'Quality team', ['eval'], ['quality']],
+  ['senior', 'Senior manager', ['shared', 'ready', 'review', 'final', 'finalmail'], ['senior', 'admin']],
+  ['spv', 'Supervisors', ['objections', 'done'], ['spv']],
+  ['wfm', 'WFM manager', ['deduction'], ['wfm']],
+];
+const monLaneMine = L => L[3].some(r => rolesNow().includes(r));
+/** the senior manager's two steps with no calendar day: the incentive data for review and the final incentive data */
+function monIncSteps(k) {
+  const sent = ((state.cycles[k] || {}).sent) || {}, past = k < closeMonthNow(), I = incKept(k), none = REP.loaded && !I.kept;   // the saved workbooks are listed on the WFM team's pages only
+  const st = (x, wait) => (sent[x] ? 'done' : past ? 'past' : wait ? 'wait' : 'open');
+  return {
+    incReview: { id: 'incReview', label: 'Incentive data for review to the champions', st: st('incReview', none), done: sent.incReview || null, note: sent.incReview ? '' : I.kept ? `the incentive file built ${fmtWhen(I.kept.at)}` : none ? 'when the WFM analysts build the incentive file' : 'as soon as the incentive file is built' },
+    incFinal: { id: 'incFinal', label: 'Final incentive data to the champions', st: st('incFinal'), done: sent.incFinal || null, note: sent.incFinal ? '' : 'with the close' },
+  };
+}
+const MON_CHIP = { done: ['good', 'Done'], late: ['bad', 'Late'], soon: ['warn', ''], open: ['info', ''], past: ['', 'Not recorded'], wait: ['', 'Waiting'] };
+function monStepHtml(s) {
+  const [cls, word] = MON_CHIP[s.st] || ['', ''];
+  const when = s.st === 'soon' || s.st === 'open' ? (s.days === 0 ? 'Today' : s.days === 1 ? 'Tomorrow' : s.days != null ? `In ${s.days} days` : 'Open') : word;
+  const by = s.done ? `${s.done.why ? s.done.why : `${s.done.how ? s.done.how + ' ' : ''}${s.done.at ? fmtWhen(s.done.at) : ''}`}${s.done.by ? ` by ${s.done.by}` : ''}` : s.note || '';
+  return `<li class="monstep st-${s.st}" data-step="${esc(s.id)}"><span class="mwchip ${cls}">${esc(when)}</span><span class="tli"><b>${esc(s.label)}</b><small>${s.due ? `Due ${esc(fmtDue(s.due))}` : 'No day of its own'}${by ? ` · ${esc(by)}` : ''}</small></span></li>`;
+}
+/** the senior manager's stages A to E: each with its steps, where it stands, and its one action (for whoever may act) */
+function monStages(k) {
+  let CS = {}; try { CS = Object.fromEntries(calSteps(k).map(x => [x.id, x])); } catch (e) { CS = {}; }
+  const X = monIncSteps(k), C = cycleOf(k), R = cycleRows(k), notYet = R.filter(r => !r.done), can = canCycle(), locked = monthLocked(k);
+  const at = id => CS[id] || X[id];
+  const dl = C.deadline || calDue(k, 'done'), inc = incRows(k), noEl = inc.filter(x => x.pid && x.el && !x.el.ok).length;
+  const L = [
+    { id: 'A', name: 'Review', steps: ['incReview'], acts: can ? `<button type="button" class="btn sm primary" data-mon="A"${X.incReview.st === 'wait' ? ' disabled' : ''}>Make the review email</button>` : '',
+      cap: 'The incentive file the WFM analysts built, attached without National IDs, to the champions with the review deadline. Recorded when the draft is downloaded.' },
+    { id: 'B', name: 'Open', steps: ['shared', 'ready'], acts: can ? `<label class="wsfield"><span>One-to-ones due</span><input type="date" class="cell" data-mondl value="${esc(dl)}" aria-label="Deadline for the one-to-ones"></label><button type="button" class="btn sm primary" data-mon="B">Open the one-to-ones</button>` : '',
+      cap: 'Each agent sees their own month on their own page, the supervisors count down to the deadline (filled from the calendar), and the "One-to-ones are ready" draft is made, in one action.' },
+    { id: 'C', name: 'Follow', steps: ['objections', 'done'], acts: can ? `<button type="button" class="btn sm" data-mon="C"${notYet.length ? '' : ' disabled'}>Remind the late ones</button>` : '',
+      cap: `${R.filter(r => r.done).length} of ${R.length} supervisors finished their team${notYet.length ? `; not yet: ${notYet.map(r => r.name).join(', ')}` : ''}. Objections sent to you are decided here.`,
+      body: `${safeHtml(spvDoneHtml, k)}${safeHtml(objSeniorHtml, k)}` },
+    { id: 'D', name: 'Approve', steps: ['review', 'final'], acts: can ? `<button type="button" class="btn sm" data-mon="D1">Send for VP review</button><button type="button" class="btn sm${locked ? '' : ' primary'}" data-mon="D2"${locked || !isSenior() ? ' disabled' : ''}>Finalize</button><button type="button" class="btn sm ghost" data-mon="res">Open Results</button>` : '',
+      cap: `${noEl ? `${plural(noEl, 'person', 'people')} on the incentive list ${noEl === 1 ? 'is' : 'are'} not eligible by the rules: decide otherwise on Results where needed (each change is logged), then ` : 'The decisions before Finalize are on Results (each one logged); then '}Finalize: the month locks for everyone else and the agents see the final numbers.` },
+    { id: 'E', name: 'Close', steps: ['finalmail', 'incFinal'], acts: can ? `<button type="button" class="btn sm primary" data-mon="E"${locked ? '' : ' disabled'}>Make the final emails</button>` : '',
+      cap: `The final result form (the approval form: everyone on the incentive list with their final % and earned SR) and the final incentive data, in one download.${locked ? '' : ' Finalize the month first.'}` },
+  ];
+  let next = '';
+  for (const S of L) {
+    const steps = S.steps.map(at).filter(Boolean);
+    S.list = steps; S.done = steps.length && steps.every(s => s.st === 'done' || s.st === 'past'); S.late = steps.some(s => s.st === 'late');
+    if (!S.done && !next) next = S.id;
+  }
+  for (const S of L) S.st = S.done ? 'done' : S.id === next ? 'next' : S.late ? 'late' : 'later';
+  return L;
+}
+function monStagesHtml(k) {
+  const L = monStages(k);
+  return `<ol class="monstages">${L.map(S => `<li class="monstage st-${S.st}" data-stage="${S.id}"${S.st === 'next' ? ' aria-current="step"' : ''}>
+    <div class="msh"><span class="msl" aria-hidden="true">${S.id}</span><div class="mst"><h3>${S.id} · ${esc(S.name)}</h3><p class="cap">${esc(S.cap)}</p></div><span class="mwchip ${S.st === 'done' ? 'good' : S.st === 'late' ? 'bad' : S.st === 'next' ? 'warn' : ''}">${S.st === 'done' ? 'Done' : S.st === 'late' ? 'Late' : S.st === 'next' ? 'Next' : 'Later'}</span></div>
+    <ul class="monsteps">${S.list.map(monStepHtml).join('')}</ul>
+    ${S.acts ? `<div class="msacts">${S.acts}</div>` : ''}${S.body && S.st !== 'done' ? `<div class="msbody">${S.body}</div>` : ''}</li>`).join('')}</ol>`;
+}
+function renderMonth() {
+  const k = wsMonthNow(), bar = $('monBar'), body = $('monBody'); if (!bar || !body) return;
+  bar.innerHTML = `${monthSelHtml(k, 'data-wsmonth')}${canCycle() ? '<div class="wsacts"><button class="btn sm ghost" data-mon="cal">Due days…</button></div>' : ''}`;
+  if (!k && stillReading()) { body.innerHTML = emptyCard('Reading the shared data…', 'The month appears here in a moment.'); return; }
+  if (!k) { body.innerHTML = emptyCard('No months yet', 'The month appears here as soon as the WFM team starts building it.'); return; }
+  let CS = {}; try { CS = Object.fromEntries(calSteps(k).map(x => [x.id, x])); } catch (e) { CS = {}; }
+  const X = monIncSteps(k);
+  const lane = L => {
+    const [id, title, ids] = L, mine = monLaneMine(L), open = state.monOpen[id] != null ? state.monOpen[id] : mine;
+    const steps = [...(id === 'senior' ? [X.incReview] : []), ...ids.map(x => CS[x]).filter(Boolean), ...(id === 'senior' ? [X.incFinal] : [])];
+    const n = steps.filter(s => s.st === 'done').length, late = steps.filter(s => s.st === 'late').length;
+    const inner = id === 'senior' && canCycle() ? monStagesHtml(k) : `<ul class="monsteps">${steps.map(monStepHtml).join('')}</ul>`;
+    return `<details class="card monlane${mine ? ' mine' : ''}" data-lane="${id}"${open ? ' open' : ''}><summary><span class="mlt">${esc(title)}${mine ? ' <span class="pill info">Your lane</span>' : ''}</span><span class="mlc">${n} of ${steps.length} done${late ? ` · <span class="bad">${late} late</span>` : ''}</span></summary><div class="mlb">${inner}${mine ? '' : '<p class="hint">Read-only: this lane is another role\'s.</p>'}</div></details>`;
+  };
+  const mine = MON_LANES.filter(monLaneMine), rest = MON_LANES.filter(L => !monLaneMine(L));
+  body.innerHTML = `${statusBanner(k)}<div class="mongrid"><div class="monmain">${mine.map(lane).join('') || emptyCard('No lane of yours', 'Your steps are on your own page; the month\'s lanes are below.')}</div><aside class="monside" aria-label="The other roles' lanes">${rest.map(lane).join('')}</aside></div>`;
+  reveal(body);
+}
+/** stage A and E: the incentive email made on its own page (Supervisors › Incentive email), so it can be checked there */
+async function monIncDraft(k, stage) {
+  state.wsMonth = k; state.mailStage = stage; state.cycTab = 'mail';
+  if (state.ws !== 'cycle') setWs('cycle'); else renderWs();
+  for (let i = 0; i < 150 && (INCS.busy || INCS.k !== k); i++) await new Promise(r => setTimeout(r, 100));   // the saved incentive file is read
+  return emlNow();
+}
+/** stage E: the final result form and the final incentive data, in one download */
+async function monCloseDrafts(k) {
+  if (SAVESET) return; const set = SAVESET = [];
+  try { await mail4('final'); await monIncDraft(k, 'final'); } finally { SAVESET = null; }
+  if (!set.length) return;
+  const zn = `${ymLabel(k)} - the final emails.zip`, files = await Promise.all(set.map(async x => ({ name: x.name, data: new Uint8Array(await x.blob.arrayBuffer()) })));
+  const c = await saveRaw(zn, new Blob([await Core.writeZip(files)], { type: 'application/zip' }));
+  toast(c === 'ok' ? `Saved ${zn}: ${files.map(f => f.name).join(', ')}. Open each for a ready-to-send Outlook draft. Nothing was sent.` : saveMsg(c, zn), null, 12000);
+}
+/** stage B, after its dialog: the deadline, the agents' pages, the "One-to-ones are ready" draft */
+let monOpenK = '', monOpenDl = '';
+function monAskOpen(btn) {
+  const k = wsMonthNow(), inp = $('monBody').querySelector('[data-mondl]'), dl = inp && inp.value;
+  if (!dl) { toast('Set the deadline for the one-to-ones first.'); if (inp) inp.focus(); return; }
+  monOpenK = k; monOpenDl = dl;
+  $('monOpenBody').innerHTML = `<p>For <b>${esc(ymLabel(k))}</b>, one after the other:</p><ul class="bawhat"><li>Each agent with an account sees their own month on their own page (only theirs), and can object.</li><li>The supervisors count down to <b>${esc(Forms.fmtDate(dl))}</b>.</li><li>The "One-to-ones are ready" email to every supervisor is made as an Outlook draft.</li></ul><p class="hint">Nothing is sent: you send the draft from Outlook.</p>`;
+  openDlg('dMonOpen', btn);
+}
+$('monOpenCancel').addEventListener('click', () => closeDlg());
+$('monOpenGo').addEventListener('click', async () => {
+  closeDlg(false, false); const k = monOpenK, dl = monOpenDl; if (!k || !canCycle()) return;
+  if ((cycleOf(k).deadline || '') !== dl) await cycleUpdate(k, c => { c.deadline = dl; }, `Set the one-to-one deadline to ${Forms.fmtDate(dl)}`, { hist: true });
+  if (!cycleOf(k).deadline) { toast('The deadline could not be kept: open the shared data first.'); return; }
+  const n = await publishMonthToAgents(k).catch(() => 0); if (n) logCycle(k, `Updated ${plural(n, 'agent')}'s own pages`);
+  state.wsMonth = k; await mail4('ready');
+  toast(`${ymLabel(k)} is open: ${n ? `${plural(n, 'agent')} see their month` : 'no agent has an account yet'}; the supervisors count down to ${Forms.fmtDate(dl)}; the ready email is a draft.`, null, 9000);
+  if (state.ws === 'month') renderMonth();
+});
+$('monBody').addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details[data-lane]')) state.monOpen[d.dataset.lane] = d.open; }, true);
+$('monBody').addEventListener('click', e => {
+  const tm = e.target.closest('[data-cyc="team"]'); if (tm) { state.wsSpv = tm.dataset.spv; setWs('team'); return; }
+  const b = e.target.closest('[data-mon]'); if (!b || b.disabled) return;
+  const k = wsMonthNow(), a = b.dataset.mon; if (!k) return;
+  if (!['res'].includes(a) && !canCycle()) { toast('The senior manager closes the month.'); return; }
+  if (a === 'A') monIncDraft(k, 'review');
+  else if (a === 'B') monAskOpen(b);
+  else if (a === 'C') mail4('warn');
+  else if (a === 'D1') mail4('review');
+  else if (a === 'D2') askFinalize(k, b);
+  else if (a === 'res') setWs('results');
+  else if (a === 'E') monCloseDrafts(k);
+});
+$('monBar').addEventListener('click', e => { if (e.target.closest('[data-mon="cal"]')) { state.cycTab = 'close'; setWs('cycle'); requestAnimationFrame(() => { const c = document.querySelector('#cycleBody [data-det="caldays"]'); if (c) { c.open = true; state.calDaysOpen = true; c.scrollIntoView({ block: 'start' }); } }); } });
 
 // ================================================================ MY PAGE: the agent's own results, attendance and forms
 // An agent reads only their own place in the shared data (locked with their own key): a profile, one record per month and
@@ -35860,7 +36070,7 @@ function renderWfmWs() {
   $('wfmLead').textContent = r === 'senior' && t === 'inter' ? 'The interactions export the WFM manager adds: when customers call, what happens to their calls, and each agent\'s calls.' : t === 'emails' ? WFM_LEAD_MONTHMAIL : WFM_LEAD[t];
   const run = t === 'run', mm = t === 'emails', wk = t === 'wrun', rb = run && isBuilder(), dm = run && canDailyMail();
   $('wfmRb').hidden = !rb; $('wfmDm').hidden = !dm; $('wfmBody').hidden = run || mm; $('wfmWk').hidden = !wk;
-  if (!mm) mountMail(false);
+  if (!mm) { mountMail(false); $('dedStages').hidden = true; }
   if (t === 'analytics') renderWfm(); else if (t === 'agents') renderAgentsWs(); else if (t === 'daily') renderDailyWs(); else if (t === 'inter') renderInterWs(); else if (wk) renderWeeklyRun(); else if (t === 'data') renderBackupWs(); else if (mm) renderMailWs();
   else if (run) { $('wfmBar').innerHTML = '<div class="wsacts"></div>'; if (rb) rbShow(); if (dm) dmShow(); }
   renderUpd();   // Emails › Deduction and absences: the corrections that come back after the review
@@ -36636,6 +36846,42 @@ function dnClear() {
   card.addEventListener('dragleave', e => { const z = zone(e); if (z && !z.contains(e.relatedTarget)) z.classList.remove('over'); });
   card.addEventListener('drop', e => { const z = zone(e); if (!z) return; e.preventDefault(); e.stopPropagation(); z.classList.remove('over'); dnRead([...(e.dataTransfer ? e.dataTransfer.files : [])]); });
 })();
+
+Object.assign(state, { dedStage: 1 });
+// ---------------------------------------------------------------- Edition 2.0: the deduction email as one card in three stages
+// WFM team › 3 Deduction email (Master Document 4.3): 1 For review, with the Period coverage line (which days of the period are
+// covered and what is missing, worked out from the records already there: dedPeriodWarns); 2 Corrections (the box below, Apply and
+// rebuild); 3 Final, after the review deadline (the email's own day on the month-close calendar). Each stage opens the same email
+// or box as before; nothing new is stored.
+function dedCorrCount(P) {
+  let n = 0;
+  for (const sg of P.segs) { const E = dedEditsOf(sg.k); if (!E) continue; for (const body of E.values()) for (const [d, e] of Object.entries((body && body.days) || {})) if (e && e.src === 'update' && +d >= sg.from && +d <= sg.to) n++; }
+  return n;
+}
+function renderDedStages() {
+  const el = $('dedStages'); if (!el) return;
+  const on = state.ws === 'wfm' && state.wfmTab === 'emails' && state.mailKind === 'ded' && !$('v-email').hidden && $('v-email').parentNode === $('wfmMail');
+  if (!on) { el.hidden = true; return; }
+  const mm = mailMonth(), k = ymKey(mm.y, mm.m), P = dedPeriod(mm.y, mm.m), dl = calDue(P.closeK, 'deduction'), today = todayIso();
+  const fin = (calSteps(P.closeK).find(s => s.id === 'deduction') || {}), finDone = fin.st === 'done', revDone = lsGet('mc-dedstage:' + k) === 'final' || !!state.mailDone['ded-review'] || finDone;
+  let W = []; try { W = dedPeriodWarns(mm.y, mm.m); } catch (e) { W = []; }
+  const nC = dedCorrCount(P), cur = state.mailStage === 'final' ? 3 : state.dedStage === 2 ? 2 : 1, after = today > dl;
+  const st = (i, done) => (i === cur ? ' cur' : '') + (done ? ' done' : '');
+  const chip = (done, txt) => `<span class="mwchip ${done ? 'good' : ''}">${esc(done ? 'Done' : txt)}</span>`;
+  el.hidden = false;
+  el.innerHTML = `<h2 id="h-dedst" class="sr">The deduction email, in three stages</h2><ol class="dedst">
+    <li class="${st(1, revDone)}"><button type="button" class="dsb" data-dedst="1" aria-pressed="${cur === 1}"><span class="msl" aria-hidden="true">1</span><span><b>For review</b><small>To the champions, for ${esc(P.label)}</small></span>${chip(revDone, 'Make it')}</button>
+      <p class="dscov${W.length ? ' warn' : ''}"><b>Period coverage</b> · ${W.length ? `${plural(W.length, 'thing')} to check: ${esc(W[0])}${W.length > 1 ? ` (and ${W.length - 1} more, above the email)` : ''}` : `every day of ${esc(P.label)} is covered.`}</p></li>
+    <li class="${st(2, false)}"><button type="button" class="dsb" data-dedst="2" aria-pressed="${cur === 2}"><span class="msl" aria-hidden="true">2</span><span><b>Corrections</b><small>${nC ? `${plural(nC, 'day')} corrected for the period` : 'None yet: paste, drop or type them'}</small></span>${chip(false, nC ? `${nC}` : 'Open')}</button></li>
+    <li class="${st(3, finDone)}"><button type="button" class="dsb" data-dedst="3" aria-pressed="${cur === 3}"><span class="msl" aria-hidden="true">3</span><span><b>Final</b><small>${finDone ? 'Made' : after ? `The review deadline (${esc(fmtDue(dl))}) has passed` : `Opens after the review deadline, ${esc(fmtDue(dl))}`}</small></span>${chip(finDone, after ? 'Make it' : 'Later')}</button></li></ol>`;
+}
+$('dedStages').addEventListener('click', e => {
+  const b = e.target.closest('[data-dedst]'); if (!b) return;
+  const i = +b.dataset.dedst, mm = mailMonth(), k = ymKey(mm.y, mm.m);
+  if (i === 2) { state.dedStage = 2; renderDedStages(); const box = $('wfmUpd'); if (box && !box.hidden) { box.scrollIntoView({ block: 'start' }); const ta = box.querySelector('[data-updtext]'); if (ta) ta.focus({ preventScroll: true }); } return; }
+  state.dedStage = i; state.mailStage = i === 3 ? 'final' : 'review'; lsSet('mc-dedstage:' + k, state.mailStage); lastMailHtml = ''; renderEmail(); renderSteps();
+  const f = $('dedStages').querySelector(`[data-dedst="${i}"]`); if (f) f.focus();
+});
 
 // ================================================================ VACATION COVER: the WFM manager and the WFM analysts stand in for each other
 // While a WFM analyst is on vacation, the WFM manager ticks it on the WFM team page and has the analysts' tabs too (Import,
@@ -38653,7 +38899,10 @@ function todayItems() {
   // the WFM manager: the month built is the deduction email's start (the final email is the close step above, when it is near)
   if (hasRole('wfm') && haveK) {
     const H = state.history[k], ded = (calSteps(k).find(x => x.id === 'deduction') || {});
-    if (H && !H.daily && !ded.done && ded.st === 'open') add('todo', `Deduction email for review ready · ${ymLabel(k)}`, `The month was built ${fmtWhen(H.at)}${mwBy(H)}. Check the period's first days, then make the review email to the champions; the final follows after the review.`, 'dedrev@' + k, 'Open the email', '', { hand: true });
+    const revMade = lsGet('mc-dedstage:' + dedNextKey(k)) === 'final';   // the review email was made (the email opens on Final next)
+    // Edition 2.0: once the review email is made, its deadline (the final's own day: after it, the close step above says the final is due)
+    if (H && !H.daily && !ded.done && revMade && todayIso() <= ded.due) add('info', `Deduction email: the review deadline is ${fmtDue(ded.due)} · ${ymLabel(k)}`, 'Corrections that come back before it go in stage 2 (Apply and rebuild); the final opens after it.', 'dedrev@' + k, 'Open');
+    if (H && !H.daily && !ded.done && !revMade && ded.st === 'open') add('todo', `Deduction email for review ready · ${ymLabel(k)}`, `The month was built ${fmtWhen(H.at)}${mwBy(H)}. Check the period's first days, then make the review email to the champions; the final follows after the review.`, 'dedrev@' + k, 'Open the email', '', { hand: true });
   }
   // vacation cover: what this person has while a colleague is away
   if (['wfm', 'user'].includes(r)) { const cov = coverRoleFor(r); if (cov) { const A = (state.cover && state.cover.away) || {}, who = Object.values(A).filter(x => x && x.role === cov).map(x => x.name || x.byName || '').filter(Boolean); add('info', `${who.length ? who.join(', ') : 'A colleague'} away: you have their pages`, COVER_GETS[cov] ? `${COVER_GETS[cov]}, until they are back.` : 'Until they are back.', 'wfm:cover', 'See'); } }
@@ -39339,8 +39588,8 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
 // step bar. Light and dark follow the computer. On a phone the workspaces move to a tab bar at the bottom: every page when they
 // fit (five or fewer), else four and More (Apple: avoid overflow tabs). A page the role cannot use is not in the navigation; opened
 // by a link it says "Not one of your pages" with the way back. Nothing here reads or writes any data the role could not before.
-const WS_LABEL = { dash: 'Dashboard', build: 'WFM team', team: 'Team', results: 'Results', cycle: 'Supervisors', wfm: 'WFM team', quality: 'Quality', me: 'My page', show: 'Showcase', wait: 'Waiting for access', blocked: 'Not one of your pages' };
-const WS_ICON = { dash: 'i-home', build: 'i-up', team: 'i-team', results: 'i-check', cycle: 'i-clock', wfm: 'i-chart', quality: 'i-star', me: 'i-user', show: 'i-present' };
+const WS_LABEL = { dash: 'Dashboard', month: 'Month', build: 'WFM team', team: 'Team', results: 'Results', cycle: 'Supervisors', wfm: 'WFM team', quality: 'Quality', me: 'My page', show: 'Showcase', wait: 'Waiting for access', blocked: 'Not one of your pages' };
+const WS_ICON = { dash: 'i-home', month: 'i-day', build: 'i-up', team: 'i-team', results: 'i-check', cycle: 'i-clock', wfm: 'i-chart', quality: 'i-star', me: 'i-user', show: 'i-present' };
 const STEP_LABEL = { import: 'Import', review: 'People', export: 'Build', email: 'Email' };
 const mqPhone = matchMedia('(max-width: 767.98px)'), mqLaptop = matchMedia('(max-width: 1279.98px)');
 const lsGet3 = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };

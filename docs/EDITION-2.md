@@ -14,7 +14,7 @@ changes, apart from the decisions of 2 December 2026, which are listed where the
 | 1 · My work and hand-offs | My work on every first page; the bell opening the same list; every hand-off of Part 3.4 | Delivered |
 | 2 · The Daily run and the Weekly run | One drop, one check, Download all drafts, Mark all sent; both decks in one run | Delivered |
 | 3 · Import with Resolve, and Build all | One decision queue; Build all; Apply and rebuild; R10, R11, R15; the 15-sheet workbook for higher management | Delivered, but for the workbook for higher management, which waits for the final October 2026 workbook (its model, 6.3) |
-| 4 · The Month page and the five stages | Every role's lane; the senior manager's stages A to E; the deduction email's three stages | |
+| 4 · The Month page and the five stages | Every role's lane; the senior manager's stages A to E; the deduction email's three stages | Delivered |
 | 5 · Supervisors and agents | The month strip; attendance in plain words; Send to WFM; forms that start written; Question this | |
 | 6 · Quality and getting in | The three quality stages; requests routed by "I am …"; Give all | |
 
@@ -167,6 +167,60 @@ correction after the review, 6 clicks, 16 keys, 1 decision (before: 7 clicks, 16
 **Code.** `js/resolve.js` (Resolve), `js/wfmx.js` (the tabs), `js/ui3.js` and `js/ui3_body.html` (Build all, Import's Continue,
 the dialogs), `js/attupd.js` (Apply and rebuild), `js/today.js` (My work's lines), `js/kpi.js` (R11, R15, the rules' version 3),
 `js/senior.js` (the Final result's exact amounts), `js/recon.js`, `js/rules.js`, `js/portal.js`, `js/agentws.js` (whole SR),
+`js/ui6/76_ux.css`.
+
+## Phase 4 · The Month page and the five stages
+
+**Delivered.**
+
+**The Month page** (3.1, 4.4) is on the admin's, the WFM analysts', the WFM manager's and the senior manager's pages, second after
+the Dashboard. It shows the month close as lanes, one per role, in the order the month is done: the WFM analysts (the month built),
+the quality team (the Final EVAL), the senior manager, the supervisors (objections, one-to-ones) and the WFM manager (the deduction
+email). The lane of the person looking is open; the others are folded and read-only. Each step shows its due day and where it
+stands (Done with when and by whom, Late, Today, Tomorrow, in a few days, Not recorded for a past month), as the month calendar
+has it. Supervisors and the quality team keep their own pages (their part of the month comes with phases 5 and 6).
+
+**The senior manager's five stages**, each one action over steps that were done in three places:
+
+| Stage | The action | What it does (the same as before) |
+|---|---|---|
+| A Review | Make the review email | The incentive data for review, the analysts' file attached without National IDs; recorded as Downloaded |
+| B Open | Open the one-to-ones (one dialog, Cancel focused) | The deadline, filled from the calendar's day 9 and kept in `cycle/<month>`; each agent's month on their own page; the "One-to-ones are ready" draft |
+| C Follow | Remind the late ones | The supervisors' board and the objections sent to the senior manager, decided in place; the reminder goes to the supervisors not finished |
+| D Approve | Send for VP review; Finalize | The results for review to the VP; the people the rules leave out, with Results for the decisions; Finalize asks first, as before |
+| E Close | Make the final emails | The final result form and the final incentive data in one download (one zip, each draft the one its own button makes) |
+
+A stage is done when its steps are; the first one that is not is marked Next. Reopen stays on Results, outside Undo, as before.
+
+**The deduction email in three stages** (4.3), on WFM team › 3 Deduction email: **1 For review**, with the **Period coverage**
+line (which days of the period are covered and what is missing, worked out from the records already there); **2 Corrections**
+(the box, with Apply and rebuild from phase 3); **3 Final**, after the review deadline, which is the final's own day on the month
+calendar. Each stage opens the same email or box as before. My work tells the WFM manager the review deadline once the review
+email is made; after it, the final's own close step is due, as before.
+
+**Same results.** Every action is the one Supervisors › Month close and the email page run: the same emails, attachments,
+records (`cycle/<month>`, `steps/<month>`, `final/<month>`) and ticks. Supervisors › Month close stays, with the same eight steps.
+The page reads only what the tool keeps. Nothing new is stored: `test/monthpage.cjs` checks that rendering the Month page writes no
+record.
+
+**Proof.** `test/monthpage.cjs` (26 checks): who has the page; the lanes and which one is open; the analyst's lane, the senior
+manager's read-only for them; the five stages in order, A next; a supervisor's name with markup stays text; A (the email with the
+file, recorded); B (the deadline from the calendar, the dialog, Escape changes nothing, the deadline kept, the ready draft); C (the
+reminder); D (the VP email, Finalize asks first and locks the month); E (one zip with both final emails, both recorded); the three
+stages of the deduction email (Period coverage, the box ready to type, the final stage, For review done once its draft is made);
+My work's review deadline, then the final's own step, late, after it. Of the 52 browser suites (`bash tools/runall.sh`), every one
+passes but the three that stop on this container's known browser crash (folder, trust, datafolder), as before; `steps` and `glass`
+now expect the Month page among the pages (the narrowest top bar keeps the admin's nine pages within 1,024 px; with their names
+from about 1,730 px). `test/xss.cjs` finds no markup from the data anywhere.
+
+**The effort, walked again** (`tools/ux/walk_jobs.cjs`): M1 the deduction email, 6 clicks, 10 keys, 1 decision, 2 trips to Outlook
+(before: 8 clicks, 10 keys, 3 places, 2 trips); S1 the month close, 9 clicks, no keys, 2 decisions, 4 trips (before: 17 clicks,
+39 keys, 3 places, 5 trips, 3 decisions). The walker has no shared data of its own, so stages B, D and E make no file in its walk,
+as steps 3 to 8 made none before; the clicks are those a person makes.
+
+**Code.** `js/monthpage.js` (the page, the lanes, the stages), `js/dedcycle.js` (the three stages, the Period coverage line),
+`js/portal.js` and `js/shell.js` (the page for the four roles), `js/ui3.js` (the email's Download as one function, so stages A and
+E make the incentive drafts), `js/extras.js` (a draft set says it once), `js/today.js` (the review deadline), `js/ui3_body.html`,
 `js/ui6/76_ux.css`.
 
 ## Open points and inputs

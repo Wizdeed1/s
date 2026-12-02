@@ -47,6 +47,14 @@ email**'s corrections have **Apply and rebuild**. The roster and the history are
 earned keeps its decimals and is shown as whole SR, totals add the exact amounts (R15); the bands are read as numbers (R11).
 The 15-sheet workbook for higher management waits for the final October 2026 workbook, its model. `test/resolve.cjs` checks it.
 
+**Phase 4, the Month page and the five stages (delivered).** The admin, the WFM roles and the senior manager have a **Month**
+page: the month close as lanes, one per role, theirs open and the others folded, each step with its due day and where it stands.
+The senior manager closes the month there in five stages, one action each: **A Review** (the incentive data for review), **B
+Open** (the agents' pages, the deadline from the calendar and the ready email, after one dialog), **C Follow** (the board, the
+objections, Remind the late ones), **D Approve** (VP review, Finalize) and **E Close** (both final emails in one download). The
+deduction email is one card in three stages: For review with its Period coverage line, Corrections, Final after the review
+deadline. The same emails and records as before. `test/monthpage.cjs` checks it.
+
 ## No real names or addresses in the code (November 2026)
 
 The code no longer carries a colleague's name or work address as a default value. Those values live only in the shared data,

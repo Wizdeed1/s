@@ -87,50 +87,36 @@ const JOBS = [
       await H.dl(() => p.click('#dIvr [data-ivr="eml"]'), 'the IVR email'); H.leave('Outlook: send the IVR email');
       await p.keyboard.press('Escape');
     } },
-  { id: 'M1', role: 'wfm', job: 'Deduction and absences email: for review, then final', freq: 'monthly', setup: fresh('all'),
-    async run(H) {
+  { id: 'M1', role: 'wfm', job: 'Deduction and absences email: one card in three stages (for review, corrections, final)', freq: 'monthly', setup: fresh('all'),
+    async run(H) {   // Edition 2.0 (phase 4): opened from My work, the stages on the email's own card
       const { p } = H;
-      await p.click('#wsSeg [data-ws="wfm"], [data-tgo="wfm:mail"]').catch(async () => { await p.evaluate(() => window.__mc.setWs('wfm')); }); await p.waitForTimeout(300);
-      await p.click('[data-wt="emails"]'); await p.waitForTimeout(300);
-      await p.click('[data-mailsub="month"]'); await p.waitForTimeout(300);
-      await p.click('#mStage [data-f="review"], [data-f="review"]'); await p.waitForTimeout(200);
-      await H.fill('#mDeadline', '2026-10-15'); H.decide('the deadline for the supervisors');
+      if (await p.$('[data-tgo^="dedrev@"]')) { await p.click('[data-tgo^="dedrev@"]'); H.note('opened from My work: "Deduction email for review ready"'); }
+      else { await p.click('#wsSeg [data-ws="wfm"]').catch(async () => { await p.evaluate(() => window.__mc.setWs('wfm')); }); await p.waitForTimeout(300); await p.click('[data-wt="emails"]'); }
+      await H.waitFor('#dedStages:not([hidden])', 'the deduction email in three stages');
+      if (await p.$('#mDeadline')) { await H.fill('#mDeadline', '2026-10-15'); H.decide('the deadline for the supervisors'); }
       await H.dl(() => p.click('#attBtn'), 'the deduction workbook'); await H.dl(() => p.click('#emlBtn'), 'the review email');
       H.leave('Outlook: send the email for review, with the workbook');
-      H.remember('come back after the deadline for the final');
       await p.evaluate(() => { window.__mc.setWs('dash'); }); await p.waitForTimeout(200); await p.evaluate(() => { const M = window.__mc; M.state.wfmTab = 'emails'; M.state.mailSub = 'month'; M.setWs('wfm'); M.renderWs(); }); await p.waitForTimeout(300);   // back on the page later (not counted: the same in both)
-      if ((await p.$eval('#mStage [aria-pressed="true"]', b => b.dataset.f).catch(() => '')) === 'final') H.note('back after the deadline, the email is on Final already (UX round 2, P11)');
-      else { await p.click('#mStage [data-f="final"], [data-f="final"]'); await p.waitForTimeout(300); }
+      if ((await p.$eval('#mStage [aria-pressed="true"]', b => b.dataset.f).catch(() => '')) === 'final') H.note('back after the deadline, the email is on Final already (stage 3)');
+      else { await p.click('#dedStages [data-dedst="3"]'); await p.waitForTimeout(300); }
       await H.dl(() => p.click('#attBtn'), 'the final workbook'); await H.dl(() => p.click('#emlBtn'), 'the final email');
       H.leave('Outlook: send the final email, with the workbook');
     } },
-  { id: 'S1', role: 'senior', job: 'The month close: 8 steps from the incentive data to the final incentive data', freq: 'monthly', setup: fresh('all'),
-    async run(H) {
+  { id: 'S1', role: 'senior', job: 'The month close in five stages on the Month page (A Review to E Close)', freq: 'monthly', setup: fresh('all'),
+    async run(H) {   // Edition 2.0 (phase 4): one page, each stage one action
       const { p } = H;
-      await p.evaluate(() => window.__mc.setWs('cycle')).then(() => H.note('opened Supervisors from the page list'));
-      await p.click('#wsSeg [data-ws="cycle"]').catch(() => {}); await p.waitForTimeout(300);
-      await p.click('[data-cycmail="review"]'); await p.waitForTimeout(400);
-      await H.tryDl(() => p.click('#attBtn'), 'step 1: the incentive data'); await H.tryDl(() => p.click('#emlBtn'), 'step 1: its email');
-      H.leave('Outlook: step 1 email');
-      await p.click('#cycleBar [data-cyctab="close"]'); await p.waitForTimeout(300);
-      for (const sec of ['st-shared', 'st-ready']) { if (await p.$(`[data-stog="${sec}"]`) && !(await p.$(`#${sec} [data-cyc="publish"]:visible, #${sec} [data-mail4]:visible`))) { await p.click(`[data-stog="${sec}"]`); H.note(`opened step ${sec} to reach its button`); } }
-      await p.click('[data-cyc="publish"]'); await p.waitForTimeout(600); H.decide('put the results on the agents\' pages now');
-      await H.fill('[data-deadline]', '2026-10-09'); await p.press('[data-deadline]', 'Tab'); H.decide('the one-to-ones deadline');
-      await H.tryDl(() => p.click('[data-mail4="ready"]'), 'step 3: the ready email'); H.leave('Outlook: step 3 email');
-      if (await p.$('#st-review [data-cycct="vp"]')) { await p.click('#st-review [data-cycct="vp"]'); await p.waitForTimeout(400); H.note('step 5 said there is no address in To, and its button opened the VP\'s box (UX round 2, P05)'); }
-      else if (!(await p.$('[data-contact="vp"]:visible')) && await p.$('[data-sec="cycleBody-s10"]')) { await p.click('[data-sec="cycleBody-s10"]'); await p.waitForTimeout(300); H.note('the VP\'s address is under Set once › Email addresses: opened it'); }
-      if (await p.$('[data-contact="vp"]:visible')) { await H.fill('[data-contact="vp"]', 'VP Example <vp@example.com>'); await p.press('[data-contact="vp"]', 'Tab'); H.remember('the VP\'s address (Set once, the first month)'); }
-      else H.note('the VP address box was not reachable in this walk');
-      await H.tryDl(() => p.click('[data-mail4="review"]'), 'step 5: the review email'); H.leave('Outlook: step 5 email');
-      await p.click('[data-cycgo="results"]'); await p.waitForTimeout(400);
-      await p.click('[data-finalize]'); await H.waitFor('#dFinal:not([hidden])', 'the Finalize dialog'); H.decide('finalize the month');
+      const month = async () => { await p.click('#wsSeg [data-ws="month"]').catch(async () => { await p.evaluate(() => window.__mc.setWs('month')); }); await H.waitFor('#monBody .monstage', 'the Month page'); };
+      await month();
+      await H.tryDl(() => p.click('#monBody [data-mon="A"]'), 'A: the incentive data for review'); H.leave('Outlook: the incentive data for review');
+      await month();
+      await p.click('#monBody [data-mon="B"]'); await H.waitFor('#dMonOpen:not([hidden])', 'the Open the one-to-ones dialog'); H.decide('open the one-to-ones (the deadline filled from the calendar)');
+      await H.tryDl(() => p.click('#monOpenGo'), 'B: the agents\' pages, the deadline and the ready email'); H.leave('Outlook: the "One-to-ones are ready" email');
+      await H.tryDl(() => p.click('#monBody [data-mon="D1"]'), 'D: the results for VP review'); H.leave('Outlook: the results for review');
+      await p.click('#monBody [data-mon="D2"]'); await H.waitFor('#dFinal:not([hidden])', 'the Finalize dialog'); H.decide('finalize the month');
       await p.click('#finalGo'); await p.waitForTimeout(800);
-      if ((await p.$('#toast:not([hidden]) #toastAct:not([hidden])')) && /final result form/.test(await p.textContent('#toastAct'))) { await p.click('#toastAct'); await p.waitForTimeout(500); H.note('the toast after Finalize led to step 7 (UX round 2, P04)'); }
-      else { await p.click('#wsSeg [data-ws="cycle"]').catch(async () => { await p.evaluate(() => window.__mc.setWs('cycle')); }); await p.waitForTimeout(400); }
-      await H.tryDl(() => p.click('[data-mail4="final"]'), 'step 7: the final result form'); H.leave('Outlook: step 7 email');
-      await p.click('[data-cycmail="final"]'); await p.waitForTimeout(400);
-      await H.tryDl(() => p.click('#attBtn'), 'step 8: the final incentive data'); await H.tryDl(() => p.click('#emlBtn'), 'step 8: its email');
-      H.leave('Outlook: step 8 email');
+      if (await p.$('#toast:not([hidden]) #toastAct:not([hidden])') && /final result form/i.test(await p.textContent('#toastAct'))) H.note('the toast after Finalize offers the final result form');
+      await month();
+      await H.tryDl(() => p.click('#monBody [data-mon="E"]'), 'E: the final result form and the final incentive data, in one zip'); H.leave('Outlook: the two final emails');
     } },
   { id: 'P1', role: 'spv', job: 'One agent\'s one-to-one: arrange it, fill the form after it, save', freq: 'monthly, × each agent (14 in the made-up team)', setup: fresh('all'), scale: '× 14 agents',
     async run(H) {

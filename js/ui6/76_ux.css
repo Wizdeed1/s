@@ -278,3 +278,52 @@ li.uxmoreoff { display: none !important; }
 .bahead .hint { margin: 4px 0 0; }
 .bawhat { margin: 10px 0 0; padding-inline-start: 20px; display: grid; gap: 2px; }
 .bawhat li.off { color: var(--muted); }
+
+/* ---- Edition 2.0 · the Month page: lanes, and the senior manager's stages A to E (phase 4) */
+.mongrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: var(--s5); align-items: start; }
+.monmain, .monside { display: grid; gap: var(--s4); min-width: 0; }
+.monlane { padding: 0; }
+.monlane > summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 18px; cursor: pointer; list-style: none; }
+.monlane > summary::-webkit-details-marker { display: none; }
+.monlane .mlt { font-weight: 600; display: inline-flex; gap: 8px; align-items: center; }
+.monlane .mlc { margin-inline-start: auto; color: var(--muted); font-size: 12.5px; }
+.monlane .mlb { padding: 0 18px 14px; }
+.monlane.mine { border-color: var(--line-strong, var(--line)); }
+.monsteps { list-style: none; margin: 0; padding: 0; display: grid; }
+.monstep { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.monstep:first-child { border-top: 0; }
+.monstep .tli { display: grid; gap: 2px; min-width: 0; }
+.monstep .tli b { font-weight: 600; overflow-wrap: anywhere; }
+.monstep .tli small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.monstep.st-done .tli b { font-weight: 500; color: var(--ink-2); }
+.monstages { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.monstage { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 10px; }
+.monstage[aria-current="step"] { border-color: var(--warn-line, var(--line)); box-shadow: 0 0 0 1px var(--warn-line, transparent); }
+.monstage .msh { display: flex; align-items: flex-start; gap: 12px; }
+.monstage .msl { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font: 700 13px/1 var(--text); background: var(--fill); }
+.monstage.st-done .msl { background: var(--good-bg, var(--fill)); color: var(--good, inherit); }
+.monstage .mst { flex: 1 1 auto; min-width: 0; }
+.monstage .mst h3 { margin: 0; font-size: 15px; }
+.monstage .mst .cap { margin: 2px 0 0; overflow-wrap: anywhere; }
+.monstage .msacts { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.monstage .msbody > .card { margin: 0 0 10px; }
+@media (max-width: 1023px) { .mongrid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .monstep { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+
+/* ---- Edition 2.0 · the deduction email in three stages (phase 4) */
+.dedstages { margin: 0 0 var(--s4); padding: 12px 14px; }
+.dedst { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.dedst > li { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.dedst .dsb { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.dedst .dsb > span:nth-child(2) { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.dedst .dsb small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.dedst .dsb .msl { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font: 700 12px/1 var(--text); background: var(--fill); }
+.dedst > li.cur .dsb { border-color: var(--accent, var(--line)); box-shadow: 0 0 0 1px var(--accent, transparent); }
+.dedst > li.done .msl { background: var(--good-bg, var(--fill)); color: var(--good, inherit); }
+.dedst .dscov { margin: 0; font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.dedst .dscov.warn b { color: var(--warn, inherit); }
+@media (max-width: 860px) { .dedst { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- Edition 2.0 · the admin has nine pages with the Month page: in the narrowest bar (icons, the mark without its words) the
+   icons sit a little closer, so nothing is cut off at 1,024 px */
+@media (min-width: 641px) { html .sidebar.compact.mini .sbnav button { padding: 0 9px; } }

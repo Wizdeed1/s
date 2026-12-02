@@ -28,7 +28,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok ' : '✗ ') + m); if 
 
   // the senior manager: the sidebar, the Supervisors page's steps, the dashboard
   let { p, ctx } = await open({ id: 'u3', name: 'Faisal M.', username: 'faisal.m', role: 'senior' });
-  ok(await side(p) === 'dash,cycle,team,results,wfm', `senior: the month close, the one-to-ones, the results, then WFM (${await side(p)})`);
+  ok(await side(p) === 'dash,month,cycle,team,results,wfm', `senior: the Month page (Edition 2.0), the month close, the one-to-ones, the results, then WFM (${await side(p)})`);
   await p.evaluate(() => { window.__mc.setWs('cycle'); window.__mc.renderWs(); }); await p.waitForSelector('#cycleBody .flow');
   const S = await p.evaluate(() => [...document.querySelectorAll('#cycleBody .flow > .flowstep')].map(x => ({ n: x.dataset.n, st: x.classList.contains('next') ? 'next' : x.classList.contains('done') ? 'done' : '', t: x.querySelector('h2').textContent, cur: x.hasAttribute('aria-current') })));
   ok(S.length === 8 && S.every((x, i) => x.n === String(i + 1) && x.t.startsWith(`Step ${i + 1}: `)), `eight numbered steps, each named "Step n" for a screen reader (${S.map(x => x.t.replace(/^Step \d+: /, '')).join(' | ')})`);
@@ -71,7 +71,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok ' : '✗ ') + m); if 
 
   // the admin: the build first, and its step bar still works next to the page steps
   ({ p, ctx } = await open({ id: 'u0', name: 'Sara K.', username: 'sara.k', role: 'admin' }));
-  ok(await side(p) === 'dash,wfm,quality,cycle,team,results,show', `admin: the month's order, then the Showcase (${await side(p)})`);
+  ok(await side(p) === 'dash,month,wfm,quality,cycle,team,results,show', `admin: the Month page, the month's order, then the Showcase (${await side(p)})`);
   await p.evaluate(() => { window.__mc.setWs('cycle'); window.__mc.renderWs(); }); await p.waitForSelector('#cycleBody .flow');
   await p.evaluate(() => { window.__mc.setWs('build'); window.__mc.setStep('review'); });
   await p.evaluate(() => { window.__mc.setWs('cycle'); window.__mc.renderWs(); }); await p.waitForSelector('#cycleBody .flow');
@@ -81,7 +81,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok ' : '✗ ') + m); if 
 
   // the WFM analyst: the WFM team page before Team
   ({ p, ctx } = await open({ id: 'u1', name: 'Yousef T.', username: 'yousef.t', role: 'user' }));
-  ok(await side(p) === 'dash,wfm,team', `analyst: the WFM team page first (${await side(p)})`);
+  ok(await side(p) === 'dash,month,wfm,team', `analyst: the Month page, then the WFM team page (${await side(p)})`);
   await ctx.close();
 
   // the quality team: the month's quality work in six steps

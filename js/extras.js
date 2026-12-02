@@ -413,7 +413,7 @@ async function saveEml(name, { to, cc, subject, html, text, files, hint, fix }) 
   const say = m => (note ? toast(`${m} ${note}`, fix || null, 12000) : toast(m));   // long enough to read
   let c = await saveRaw(fn, new Blob([bytes], { type: 'message/rfc822' }));
   if (c === 'rejected_extension' || c === 'extension_not_enabled') { const zn = fn.replace(/\.eml$/, '.zip'); c = await saveRaw(zn, new Blob([await Core.writeZip([{ name: fn, data: bytes }])], { type: 'application/zip' })); if (c === 'ok') { say(`Saved ${zn}: the .eml is inside the zip.`); return true; } }
-  if (c === 'ok') say(`Saved ${fn}. Open it for a ready-to-send Outlook draft.`); else toast(saveMsg(c, fn));
+  if (c === 'ok') { if (!SAVESET) say(`Saved ${fn}. Open it for a ready-to-send Outlook draft.`); } else toast(saveMsg(c, fn));   // a draft set (the Month page's final emails) says it once
   return c === 'ok';
 }
 const htmlText = h => String(h || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|tr|li|h\d)>/gi, '\n').replace(/<\/t[dh]>/gi, '\t').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n{3,}/g, '\n\n').trim();

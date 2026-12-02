@@ -78,7 +78,7 @@ function renderWfmWs() {
   $('wfmLead').textContent = r === 'senior' && t === 'inter' ? 'The interactions export the WFM manager adds: when customers call, what happens to their calls, and each agent\'s calls.' : t === 'emails' ? WFM_LEAD_MONTHMAIL : WFM_LEAD[t];
   const run = t === 'run', mm = t === 'emails', wk = t === 'wrun', rb = run && isBuilder(), dm = run && canDailyMail();
   $('wfmRb').hidden = !rb; $('wfmDm').hidden = !dm; $('wfmBody').hidden = run || mm; $('wfmWk').hidden = !wk;
-  if (!mm) mountMail(false);
+  if (!mm) { mountMail(false); $('dedStages').hidden = true; }
   if (t === 'analytics') renderWfm(); else if (t === 'agents') renderAgentsWs(); else if (t === 'daily') renderDailyWs(); else if (t === 'inter') renderInterWs(); else if (wk) renderWeeklyRun(); else if (t === 'data') renderBackupWs(); else if (mm) renderMailWs();
   else if (run) { $('wfmBar').innerHTML = '<div class="wsacts"></div>'; if (rb) rbShow(); if (dm) dmShow(); }
   renderUpd();   // Emails › Deduction and absences: the corrections that come back after the review

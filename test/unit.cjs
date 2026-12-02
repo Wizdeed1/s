@@ -20,7 +20,7 @@ ok('modules load', () => { for (const m of [Core, Kpi, Att, History, Writer2, Wr
 
 ok('built-in scorecards are valid', () => assert.deepEqual(Kpi.validate(Kpi.DEFAULTS()), []));
 
-ok('earned = base x actual/scheduled x final %, rounded (guide: 22 / 18 at 87% -> 712)', () => {
+ok('earned = base x actual/scheduled x final %, kept with its decimals (R15, the worked example: 22 / 18 at 87% -> 711.82, shown as 712)', () => {
   const card = { kpis: [
     { id: 'a', name: 'A', src: 'file', unit: 'pct', dir: 'high', weight: 0.35, bands: [0.95, 0.9, 0.85, 0.8] },
     { id: 'b', name: 'B', src: 'file', unit: 'pct', dir: 'high', weight: 0.65, bands: [0.95, 0.9, 0.85, 0.8] },
@@ -28,8 +28,25 @@ ok('earned = base x actual/scheduled x final %, rounded (guide: 22 / 18 at 87% -
   const r = Kpi.score(card, { file: { a: 0.97, b: 0.91 } }, { sched: 22, actual: 18 }, 1000);
   assert.equal(r.finalRank, 4.35);
   assert.ok(Math.abs(r.finalPct - 0.87) < 1e-12);
-  assert.equal(r.earned, 712);
-  assert.equal(r.target, 818);
+  assert.ok(Math.abs(r.earned - 711.8181818181818) < 1e-9 && Math.round(r.earned) === 712, `earned ${r.earned}`);
+  assert.ok(Math.abs(r.target - 818.1818181818181) < 1e-9 && Math.round(r.target) === 818, `target ${r.target}`);
+  // a month whose rules still make whole SR ('round', 'floor', 'ceil') counts as it did
+  const w = Kpi.score(card, { file: { a: 0.97, b: 0.91 } }, { sched: 22, actual: 18 }, 1000, { money: 'round' });
+  assert.equal(w.earned, 712); assert.equal(w.target, 818);
+});
+
+ok('R11 (6.4): the bands read as numbers: an AHT of 170 s is past 160-169 (rank 1), 169 s is 3, 159 s is 4; an SM-AHT of 180 s is 4, 179 s is 5', () => {
+  const D = Kpi.DEFAULTS().teams, cc = D.CC.kpis.find(k => k.id === 'aht'), sm = D.SM.kpis.find(k => k.id === 'aht');
+  assert.deepEqual([150, 151, 159, 160, 169, 170, 171].map(v => Kpi.rank(cc, v)), [5, 4, 4, 3, 3, 1, 1]);
+  assert.deepEqual([179, 180, 239, 240, 359, 360, 479, 480].map(v => Kpi.rank(sm, v)), [5, 4, 4, 3, 3, 2, 2, 1]);
+  const wq = D.WF.kpis.find(k => k.id === 'qow'); assert.deepEqual([0.98, 0.97, 0.95, 0.94, 0.90, 0.89].map(v => Kpi.rank(wq, v)), [5, 4, 4, 3, 3, 1]);
+});
+
+ok('R10: a percent KPI is rounded half up to a whole % before it is ranked (94.5% -> 95% -> rank 5), seconds to whole seconds (169.5 s -> 170 s -> rank 1)', () => {
+  const D = Kpi.DEFAULTS().teams, card = { kpis: [D.CC.kpis.find(k => k.id === 'qobs')] }, aht = { kpis: [D.CC.kpis.find(k => k.id === 'aht')] };
+  assert.equal(Kpi.score({ kpis: [{ ...card.kpis[0], weight: 1 }] }, { file: { qobs: 0.945 } }, null, 1000).rows[0].r, 5);
+  assert.equal(Kpi.score({ kpis: [{ ...aht.kpis[0], weight: 1 }] }, { aht: 169.5 }, null, 1000).rows[0].r, 1);
+  assert.equal(Kpi.score({ kpis: [{ ...aht.kpis[0], weight: 1 }] }, { aht: 169.49 }, null, 1000).rows[0].r, 3);
 });
 
 ok('a KPI with no value is left out and the other weights scale up', () => {

@@ -38,6 +38,15 @@ drop and builds, then **Check and send** for the manager and the analysts: the d
 as a view), **Weekly run** (one drop routes each file to the deck that reads it; **Make both decks** gives both decks and both
 drafts in one download). `test/dailyrun.cjs` checks it.
 
+**Phase 3, Import with Resolve, and Build all (delivered, but for the workbook for higher management).** The month is built in
+two places: **1 Import**, where **Resolve** puts every decision the month's data needs in one queue under the drop (the sure fixes
+in one line, Apply sure fixes, one Undo; then one card per question, names first, with its evidence and its choices; J and K move,
+1 to 4 choose, S is Not now), and **2 Build**, where **Build all** makes the deduction workbook, the incentive data workbook, the
+month in the history and Smart-Link's file after one dialog, in one zip, each file the same as its own button makes. **3 Deduction
+email**'s corrections have **Apply and rebuild**. The roster and the history are under Keep. The rules of 2 December 2026 are in:
+earned keeps its decimals and is shown as whole SR, totals add the exact amounts (R15); the bands are read as numbers (R11).
+The 15-sheet workbook for higher management waits for the final October 2026 workbook, its model. `test/resolve.cjs` checks it.
+
 ## No real names or addresses in the code (November 2026)
 
 The code no longer carries a colleague's name or work address as a default value. Those values live only in the shared data,

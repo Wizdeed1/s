@@ -27,7 +27,7 @@ const PEOPLE = [{ id: 'u1', name: 'Yousef T.', username: 'yousef.t', role: 'user
   await p.click('#wsSeg [data-ws="wfm"]'); await p.waitForTimeout(250);
   let n = await nav(p);
   ok(!n.side.includes('build') && n.side.includes('wfm'), `analyst: no Build entry in the sidebar (${n.side})`);
-  ok(n.tabs === 'import,review,export,emails,run,daily,wrun,analytics,agents,inter,data' && n.cur === 'import' && n.ws === 'build' && n.head, `analyst: the WFM team page opens on Import, eleven tabs in five groups (the Daily run and the Weekly run, Edition 2.0), Data last (${n.tabs})`);
+  ok(n.tabs === 'import,export,emails,run,daily,wrun,analytics,agents,inter,review,hist,data' && n.cur === 'import' && n.ws === 'build' && n.head, `analyst: the WFM team page opens on Import, twelve tabs in five groups (1 Import, 2 Build, 3 Deduction email; the Daily run and the Weekly run; People, History and Data kept last: Edition 2.0) (${n.tabs})`);
   ok(await p.evaluate(() => document.querySelectorAll('#wfmTabs .wfmgrp').length) === 5, 'the tabs come in five groups: this month, every day, every week, insight, keep');
   ok(await p.evaluate(() => !document.getElementById('buildActs').hidden && !!document.querySelector('#buildActs #buildTop') && document.getElementById('buildBar').hidden), 'Build Excel and the month sit in the header; the old step bar is gone');
   await p.screenshot({ path: path.join(out, 'analyst-import.png') });
@@ -64,7 +64,7 @@ const PEOPLE = [{ id: 'u1', name: 'Yousef T.', username: 'yousef.t', role: 'user
   ok(n.tabs === 'emails,run,daily,wrun,analytics,agents,inter,data' && n.ws === 'wfm', `manager: Emails, Daily run, Daily, Weekly run, Analytics, Agents, Interactions, Data (${n.tabs})`);
   ok(await p.evaluate(() => document.getElementById('setBtn').hidden), 'manager: no Settings of the build');
   await p.check('#coverNote [data-cover="u1"]'); await p.waitForTimeout(300); n = await nav(p);
-  ok(n.tabs === 'import,review,export,emails,run,daily,wrun,analytics,agents,inter,data' && /covering for the WFM analyst/.test(n.eye), `an analyst on vacation: the manager has their tabs too (${n.tabs})`);
+  ok(n.tabs === 'import,export,emails,run,daily,wrun,analytics,agents,inter,review,hist,data' && /covering for the WFM analyst/.test(n.eye), `an analyst on vacation: the manager has their tabs too (${n.tabs})`);
   ok(await p.evaluate(() => !document.getElementById('setBtn').hidden), 'and the build\'s Settings');
   await p.screenshot({ path: path.join(out, 'manager-cover.png') });
   await p.click('#wfmTabs [data-wt="import"]'); await p.waitForTimeout(250);

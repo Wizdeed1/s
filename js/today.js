@@ -109,9 +109,9 @@ function todayItems() {
   }
   if (hasRole('admin', 'user') && state.ctx && (state.issues || []).length) add('info', `${plural(state.issues.length, 'name')} to check in this month's exports`, 'Link each unknown name to a person, or add them.', 'step:issues', 'Review');
   if (isBuilder() && state.ctx) {   // the month's decisions, before the build: the checks, and the sure fixes the roster scan found
-    let dec = 0, sure = 0; try { dec = checkNotes().filter(n => n.sev === 'decide').length; } catch (e) { dec = 0; } try { sure = rosterScan().filter(f => f.g === 'sure').length; } catch (e) { sure = 0; }
-    if (sure) add('todo', `${plural(sure, 'sure fix', 'sure fixes')} ready for the roster`, 'Rows that are not people, duplicates the tool is sure of, IDs found by the Genesys name: one click applies them all, one Undo takes them back.', 'rosterfix', 'Fix the roster');
-    if (dec) add('todo', `${plural(dec, 'decision')} waiting in Review › Checks`, 'Each check says what happened and offers its fix in place.', 'step:review', 'Review');
+    let dec = 0, sure = 0; try { ({ dec, sure } = rsvCounts()); } catch (e) { dec = 0; sure = 0; }   // Edition 2.0: one queue, Import › Resolve
+    if (sure) add('todo', `${plural(sure, 'sure fix', 'sure fixes')} ready in Resolve`, 'Rows that are not people, duplicates the tool is sure of, IDs found by the Genesys name: Apply sure fixes applies them all, one Undo takes them back.', 'step:import', 'Resolve');
+    if (dec) add('todo', `${plural(dec, 'decision')} waiting in Import › Resolve`, 'Each card shows its evidence and its choices: J and K move, 1 to 4 choose, S is Not now.', 'step:import', 'Resolve');
     const H = state.history[monthKey()];
     if (!(H && !H.daily)) { let miss = []; try { miss = mwAttMissing(); } catch (e) { miss = []; }
       if (miss.length) add('todo', `Attendance not in yet: ${plural(miss.length, 'team')}`, `${miss.slice(0, 6).map(g => g.dep + (g.spv ? ` (${g.spv})` : '')).join(', ')}${miss.length > 6 ? '…' : ''}. Make their templates on Import, or drop the filled ones as they come back.`, 'step:import', 'Import'); }

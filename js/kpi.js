@@ -34,7 +34,7 @@ const DEFAULTS = {
     CC: { title: 'Member Care Champion', kpis: [
       K('csat', 'DRC-CSAT', 'file', 'pct', 'high', 0.25, [0.85, 0.80, 0.60, null], ['drc csat', 'csat', 'drccsat']),
       K('qobs', 'Quality Observations', 'file', 'pct', 'high', 0.25, PCT4, ['quality', 'quality observation', 'quality obs']),
-      K('aht', 'AHT', 'aht', 'sec', 'low', 0.05, [150, 159.99, 170, null], ['average handling time', 'aht']),
+      K('aht', 'AHT', 'aht', 'sec', 'low', 0.05, [150, 159, 169, null], ['average handling time', 'aht']),   // R11: 151–159 is 4, 160–169 is 3, 170 and over is 1
       K('emp', 'Empowerment Utilization', 'file', 'pct', 'high', 0.15, PCT4, ['empowerment', 'empowerment utilisation']),
       K('fcr', 'Call Reason & FCR Accuracy', 'file', 'pct', 'high', 0.10, PCT4, ['call reason fcr accuracy', 'fcr accuracy', 'call reason', 'fcr']),
       K('adh', 'Adherence', 'adh', 'pct', 'high', 0.10, PCT4, ['adherance']),
@@ -45,7 +45,7 @@ const DEFAULTS = {
       K('emp', 'Empowerment Utilization', 'file', 'pct', 'high', 0.10, PCT4, ['empowerment']),
       K('fcr', 'Call Reason & FCR Accuracy', 'file', 'pct', 'high', 0.15, PCT4, ['call reason fcr accuracy', 'fcr accuracy', 'fcr']),
       K('adh', 'Adherence', 'adh', 'pct', 'high', 0.20, PCT4, ['adherance']),
-      K('aht', 'SM AHT', 'aht', 'sec', 'low', 0.25, [180, 239.99, 359.99, 479.99], ['sm average handling time', 'aht']),
+      K('aht', 'SM AHT', 'aht', 'sec', 'low', 0.25, [179, 239, 359, 479], ['sm average handling time', 'aht']),   // R11: 180–239 is 4, 480 and over is 1
       K('tardy', 'Tardiness', 'tardy', 'min', 'low', 0.10, [9, 14, 20, 29], ['tardy']),
     ] },
     CT: { title: 'Member Care Complaint Team Champion', kpis: [
@@ -66,7 +66,7 @@ const DEFAULTS = {
     WF: { title: 'Member Care Support WF Specialist', kpis: [
       K('sl', 'Service Level', 'file', 'pct', 'high', 0.30, [0.85, 0.80, 0.75, 0.70], ['service level'], FIG),
       K('radh', 'Resources Adherence', 'file', 'pct', 'high', 0.25, PCT4, ['resources adherence', 'resource adherence', 'resources adherance'], FIG),
-      K('qow', 'Quality of Work', 'file', 'pct', 'high', 0.40, PCT4, ['quality', 'quality of work']),   // the WF card ranks 95% as 5
+      K('qow', 'Quality of Work', 'file', 'pct', 'high', 0.40, QOW, ['quality', 'quality of work']),   // R11 (6.4): Quality of Work has the same bands on every card
       K('adhd', 'Adherence (days under 95%)', 'adhUnder', 'days', 'low', 0.05, [2, 4, 6, null], []),
     ] },
     TS: { title: 'Tele Sales Champion', pay: 1000, kpis: [
@@ -130,9 +130,12 @@ const dayCode = code => DAY_CODES.find(d => d.code === code) || MORE_CODES.find(
 // old incentive files did. The days % is never rounded: the old files pay with the exact days. cv: 2 marks a section saved since then.
 // secDp: seconds KPIs (AHT) are ranked on whole seconds, as the incentive file shows them (150.29 s ranks as 150, 159.97 s as 160).
 // na: a KPI marked NA for a person ranks 5, as the September 2026 file has it ('scale': it is left out and the others are scaled).
-const CV = 2;
+// money: 'exact' keeps the target and the earned amount with their decimals (shown as whole SR; a total adds the exact amounts), as
+// the final October 2026 incentive workbook does (Edition 2.0, R15); 'round', 'floor' and 'ceil' make whole SR. cv 3: a section
+// saved before then with the old default, 'round', takes 'exact'.
+const CV = 3;
 const COUNT0 = { sched: DAY_CODES.map(d => d.code), lateOver: 0, absentExtra: 0, absentPer: 'day', absentFlat: 0, countedMin: 0, eligDays: 'attended', missing: 'scale', edge: 'in',
-  rankDp: 2, valDp: 0, secDp: 0, na: 'rank5', pctOf: 'rank5', pctTable: [], pctDp: 2, daysPct: 'ratio', money: 'round', attitude: 'attitude|abuse|hr action', cv: CV };
+  rankDp: 2, valDp: 0, secDp: 0, na: 'rank5', pctOf: 'rank5', pctTable: [], pctDp: 2, daysPct: 'ratio', money: 'exact', attitude: 'attitude|abuse|hr action', cv: CV };
 const NORMED = new WeakSet();   // sections already made whole (they are never changed: an edit makes a new one)
 /** a saved 'count' section made whole and safe: anything missing or out of range takes the default */
 function normCount(c) {
@@ -149,14 +152,16 @@ function normCount(c) {
   const n = { sched, lateOver: num(o.lateOver, 0, 1440, 0), absentExtra: num(o.absentExtra, 0, 31, 0), absentPer: one(o.absentPer, ['day', 'run'], 'day'), absentFlat: num(o.absentFlat, 0, 31, 0),
     countedMin: num(o.countedMin, 0, 31, 0), eligDays: one(o.eligDays, ['attended', 'counted'], 'attended'), missing: one(o.missing, ['scale', 'rank1', 'none'], 'scale'), edge: one(o.edge, ['in', 'out'], 'in'),
     rankDp: num(o.rankDp, -1, 4, 2), valDp: num(o.valDp, -1, 4, 0), secDp: num(o.secDp, -1, 3, 0), na: one(o.na, ['rank5', 'scale'], 'rank5'), pctOf: one(o.pctOf, ['rank5', 'table'], 'rank5'), pctTable, pctDp: num(o.pctDp, -1, 6, 2),
-    daysPct: one(o.daysPct, ['ratio', 'full'], 'ratio'), money: one(o.money, ['round', 'floor', 'ceil'], 'round'), attitude, cv: CV };
+    daysPct: one(o.daysPct, ['ratio', 'full'], 'ratio'), money: one(o.money, ['exact', 'round', 'floor', 'ceil'], D.money), attitude, cv: CV };
   NORMED.add(n); return n;
 }
 /** a 'count' section as it was saved. One saved before the rounding defaults (no cv) had 'not rounded' as its default, so 'not
-    rounded' there takes today's default; anything saved since stays as it is */
+    rounded' there takes today's default; one saved before cv 3 had 'round' as the default for the money, so 'round' there takes
+    'exact' (Edition 2.0, R15: the earned amount keeps its decimals, as the final workbook); anything saved since stays as it is */
 function fromSaved(c) {
   if (!c || typeof c !== 'object' || +c.cv >= CV) return c;
-  return { ...c, cv: CV, ...(+c.valDp === -1 ? { valDp: COUNT0.valDp } : {}), ...(+c.pctDp === -1 ? { pctDp: COUNT0.pctDp } : {}) };
+  const old = +c.cv || 0;
+  return { ...c, cv: CV, ...(old < 2 && +c.valDp === -1 ? { valDp: COUNT0.valDp } : {}), ...(old < 2 && +c.pctDp === -1 ? { pctDp: COUNT0.pctDp } : {}), ...(old < 3 && (c.money == null || c.money === 'round') ? { money: 'exact' } : {}) };
 }
 /** the fields of a 'count' section that differ from the defaults ({} when it counts with the defaults) */
 function countDiff(cfg) { const c = normCount(cfg), out = {}; for (const f of Object.keys(COUNT0)) if (JSON.stringify(c[f]) !== JSON.stringify(COUNT0[f])) out[f] = c[f]; return out; }
@@ -281,10 +286,10 @@ function score(card, vals, att, base, cfg) {
   const absent = att && att.absent != null ? +att.absent || 0 : 0, runs = att && att.runs != null ? +att.runs || 0 : absent > 0 ? 1 : 0;
   const pen = penalty(attended, absent, runs, c), actual = pen.counted;
   const daysPct = sched ? (c.daysPct === 'full' ? 1 : actual / sched) : null;
-  const B = base ?? 1000, M = c.money === 'floor' ? x => Math.floor(x + 1e-9) : c.money === 'ceil' ? x => Math.ceil(x - 1e-9) : null;
-  const tgt = daysPct == null ? null : M ? M(B * daysPct) : Math.round(B * daysPct);
-  // earned = base x actual-days % x final %, rounded (22 sched / 18 actual at 87% -> 712)
-  const earned = daysPct == null || finalPct == null ? null : M ? M(B * daysPct * finalPct) : Math.round(B * daysPct * finalPct + 1e-9);
+  const B = base ?? 1000, X = c.money === 'exact', M = c.money === 'floor' ? x => Math.floor(x + 1e-9) : c.money === 'ceil' ? x => Math.ceil(x - 1e-9) : null;
+  const tgt = daysPct == null ? null : X ? B * daysPct : M ? M(B * daysPct) : Math.round(B * daysPct);
+  // earned = base x actual-days % x final %: exact (22 sched / 18 actual at 87% -> 711.82, shown as 712), or rounded to whole SR
+  const earned = daysPct == null || finalPct == null ? null : X ? B * daysPct * finalPct : M ? M(B * daysPct * finalPct) : Math.round(B * daysPct * finalPct + 1e-9);
   // every step in short keys (kept on the month's rows as kx, without the KPIs, which the rows carry already)
   const how = { rr: fr, ws: wHave, wt: wSum, mm: c.missing, rd: c.rankDp, fr: finalRank, po: c.pctOf, tr: tRow ? { min: tRow.min, pct: tRow.pct } : null, pd: c.pctDp, fp: finalPct, vd: c.valDp, ed: c.edge,
     ...(c.secDp !== COUNT0.secDp ? { sd: c.secDp } : {}), ...(rows.some(x => x.na) ? { na: c.na } : {}),

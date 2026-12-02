@@ -173,11 +173,11 @@ function findPages(role) {
   const wfm = tab => () => { state.wfmTab = tab; setWs('wfm'); renderWs(); };
   if (W.includes('build')) {
     add('import', 'Import the month\'s files', 'import|upload|drop files|exports|build the month', 'WFM team', () => setStep('import'));
-    add('people', 'Review: people and names', 'review|roster|names|people list', 'WFM team', () => setStep('people'));
+    add('people', 'Keep › People: the roster and its names', 'review|roster|names|people list|keep', 'WFM team', () => setStep('people'));
     add('matchsys', 'Match system names: the Genesys names nobody matches yet', 'match system names|system names|genesys names|match names|link names|unmatched names|names not on the roster', 'WFM team', () => { setStep('people'); openMatch(null); });
     add('dups', 'Duplicates: people entered twice, combined into one', 'duplicates|duplicate|entered twice|same person twice|combine|merge people|double names|same national id', 'WFM team', () => openDups());
     add('sysasname', 'Use the Genesys names as the names', 'use system names as names|genesys names as names|rename to the genesys name|system name as name', 'WFM team', () => { setStep('people'); askSysNames(); });
-    add('issues', 'Review: things to check', 'issues|checks|problems|to check', 'WFM team', () => setStep('issues'));
+    add('issues', 'Import › Resolve: the decisions waiting', 'resolve|issues|checks|problems|to check|decisions', 'WFM team', () => setStep('import'));
     add('kpitab', 'KPI results of the month', 'kpi results|kpi tab', 'WFM team', () => setStep('kpi'));
     add('histtab', 'History of past months', 'history|past months|previous months', 'WFM team', () => setStep('history'));
     add('export', 'Build the Excel workbook', 'export|excel|workbook|build excel|download', 'WFM team', () => setStep('export'));

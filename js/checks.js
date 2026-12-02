@@ -120,7 +120,7 @@ function readinessHtml() {
     <p class="cap keep">${ready ? (wr.length || left ? 'The workbook can be built now; the warnings below say what it would leave out.' : 'Nothing is left out.') : esc(buildBlocker()) + '.'}</p>
     <h3>What would block it</h3><ul class="checklist">${items.filter(x => x.block).map(x => `<li><span class="ck ${x.ok ? 'ok' : 'no'}" aria-hidden="true"><svg width="12" height="12"><use href="#${x.ok ? 'i-check' : 'i-dash'}"/></svg></span><span>${esc(x.t)}</span></li>`).join('')}</ul>
     ${wr.length || left ? `<h3>What it would leave out</h3><ul class="checklist">${left ? `<li><span class="ck wa" aria-hidden="true"><svg width="12" height="12"><use href="#i-bang"/></svg></span><span>${plural(left, 'name')} in the exports not on the roster${isBuilder() ? ' <button class="linkbtn" data-go="match">Match names…</button>' : ''}</span></li>` : ''}${wr.map(x => `<li><span class="ck wa" aria-hidden="true"><svg width="12" height="12"><use href="#i-bang"/></svg></span><span>${esc(x.t)}</span></li>`).join('')}</ul>` : ''}
-    <button class="btn primary" data-go="export"${ready ? '' : ' disabled'}>Continue to Export</button>`;
+    <button class="btn primary" data-go="export"${ready ? '' : ' disabled'}>Continue to Build</button>`;
 }
 function renderChecks() {
   const N = checkNotes(), blocking = canBuild() ? 0 : 1, F = state.chkFilter;
@@ -234,7 +234,7 @@ function askBuild(btn) {
   $('buildDlgBody').innerHTML = `<p>This writes <b>${esc(fileNameOut())}</b> on this computer: nine sheets, formula-driven, for ${plural(shown || rosterRows().length, 'person', 'people')} from ${plural(n, 'export')}${state.attFiles.length ? ` and ${plural(state.attFiles.length, 'attendance sheet')}` : ''}.</p>
     <p class="hint">Nothing is sent or uploaded. ${state.built ? (stale ? 'The earlier file stays as it was; this makes a new one with your latest changes.' : 'The earlier file stays as it was; this makes a new one.') : 'Your browser asks where to save it, or saves it to Downloads.'}</p>
     ${state.issues.length ? `<p class="warnline"><svg class="sti" aria-hidden="true"><use href="#i-alert"/></svg>${plural(state.issues.length, 'name')} in the exports ${state.issues.length === 1 ? 'is' : 'are'} not on the roster and will be left out.</p>` : ''}
-    <p class="hint">${state.db ? 'A locked copy is kept with the shared data (Export › Saved workbooks), so you can download it again later.' : 'A copy is kept in this browser (Export › Saved workbooks).'}</p>
+    <p class="hint">${state.db ? 'A locked copy is kept with the shared data (Build › Saved workbooks), so you can download it again later.' : 'A copy is kept in this browser (Build › Saved workbooks).'}</p>
     ${state.db && state.db.folder ? `<label class="check keeprep"><input type="checkbox" id="buildKeep"${lsGet('mc-keep-reports') === '1' ? ' checked' : ''}> Also put a plain copy in <b>${esc(reportsWhere())}</b>, to open in Excel from the folder</label><p class="hint warnline"><svg class="sti" aria-hidden="true"><use href="#i-alert"/></svg>Not locked: anyone who can open the shared folder, agents included, can open it and see every agent's IDs, deductions and absences. The incentive file goes there too.</p>` : ''}`;
   openDlg('dBuild', btn);
 }

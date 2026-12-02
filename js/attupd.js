@@ -83,7 +83,7 @@ function renderUpd() {
     const bad = R.bad.length ? `<details class="updbad" open><summary>${plural(R.bad.length, 'line')} not read</summary><ul>${R.bad.slice(0, 30).map(b => `<li><span dir="auto">${esc(b.text)}</span> <span class="subtle">${esc(b.why)}</span></li>`).join('')}</ul></details>` : '';
     const none = !R.groups.length && !R.bad.length ? '<p class="hint">Nothing to change was found. Paste the table (Name and the days, like 27-Oct; or a day, a name and the reason on each line), or type a line like: set Nawaf as absent on 10 Oct.</p>' : '';
     prev = `<div class="updprev" aria-live="polite"><p class="hint">Read from ${esc(state.updFrom || 'the box')}: ${plural(R.groups.length, 'person', 'people')}${R.table ? ' from a table' : ''}. Untick a day to leave it as it is.</p>${grp}${bad}${none}
-      <div class="acts updgo"><button class="btn primary" data-updapply${n ? '' : ' disabled'}>${n ? `Apply ${plural(n, 'change')}${people > 1 ? ` for ${people} people` : ''}` : 'Nothing to apply'}</button><button class="btn ghost" data-updclear>Clear</button></div></div>`;
+      <div class="acts updgo">${n && updCanRebuild() ? '<button class="btn primary" data-updrebuild>Apply and rebuild</button>' : ''}<button class="btn${n && updCanRebuild() ? '' : ' primary'}" data-updapply${n ? '' : ' disabled'}>${n ? `Apply ${plural(n, 'change')}${people > 1 ? ` for ${people} people` : ''}` : 'Nothing to apply'}</button><button class="btn ghost" data-updclear>Clear</button></div></div>`;
   }
   // what was applied from here over the period: each month's days in it (a final month's: the deduction's own corrections)
   const byP = new Map();
@@ -152,6 +152,18 @@ function updSelected() {
   const R = state.updRes; if (!R) return [];
   return updRowsOf(R).flatMap(({ g, pid, rows }) => rows.filter(r => r.on).map(r => ({ pid, k: r.k, day: r.day, v: r.c.v, exc: r.c.exc, why: r.c.why, clear: r.c.clear, note: (g.src === 'typed' ? g.text : `${g.text} · from ${state.updFrom || 'an update'}`).slice(0, 200) })));
 }
+/** Apply and rebuild (Edition 2.0): the WFM analysts, with the month's exports read, make the corrections the month's and build the
+    incentive file again in one go, after one dialog */
+const updCanRebuild = () => isBuilder() && !!state.ctx;
+function askUpdRebuild(btn) {
+  const sel = updSelected(); if (!sel.length || !updCanRebuild()) return;
+  const people = new Set(sel.map(c => c.pid)).size;
+  $('urDlgBody').innerHTML = `<p>${plural(sel.length, 'change')} for ${plural(people, 'person', 'people')} become the month's corrections: every sheet, both workbooks and the final email follow them.</p>
+    <p>Then the incentive file for <b>${esc(ymLabel(monthKey()))}</b> is built again, so the senior manager has them.</p><p class="hint">Nothing is sent or uploaded. Ctrl Z takes the corrections back.</p>`;
+  openDlg('dUpdRebuild', btn);
+}
+$('urCancel').addEventListener('click', () => closeDlg());
+$('urGo').addEventListener('click', async () => { closeDlg(false, false); if (!updApply()) return; if (updCanRebuild()) await buildInc(); });
 function updApply() {
   if (!canUpd() || !state.updRes) return;
   const sel = updSelected(); if (!sel.length) return;
@@ -172,13 +184,14 @@ function updApply() {
     if (state.db) queueWrite(at2, () => state.db.doc(at2).set(body)).catch(e => toast(`Not saved (${(e && e.code) || 'error'}).`));
     if (!fix && agentHasAccount(pid)) setTimeout(() => publishAgent(pid, k, { quiet: true }), 900);   // the agent's own page follows (a final month's stays)
   }
-  if (!undo.length) return;
+  if (!undo.length) return false;
   state.attEditsVer++; state.dedFixVer++;
   markFresh('attendance', `${[...names].slice(0, 2).join(', ')}${names.size > 2 ? ` and ${names.size - 2} more` : ''}: ${plural(n, 'day')}`);
   state.updRes = null; state.updText = ''; state.updPick = {}; state.updOn = {}; state.updNote = '';
   updAfter(ks);
   const kept = REP.loaded && [...ks].some(k => REP.list.some(x => x && x.k === k && x.kind === 'incentive'));   // an incentive file the senior manager has already
-  undoable(`Applied: ${plural(n, 'day')} for ${plural(names.size, 'person', 'people')}. Every sheet, the workbooks and the final email have them${kept ? '; build the incentive file again (Export) so the senior manager has them too' : ''}.`, { undo: () => updRestore(undo), redo: () => updRestore(redoL), keys: undo.map(u => `${u.fix ? 'dedfix' : 'att'}/${u.k}/edits/${u.pid}`), finalOk: true, can: () => canUpd() });
+  undoable(`Applied: ${plural(n, 'day')} for ${plural(names.size, 'person', 'people')}. Every sheet, the workbooks and the final email have them${kept ? '; build the incentive file again (Build) so the senior manager has them too' : ''}.`, { undo: () => updRestore(undo), redo: () => updRestore(redoL), keys: undo.map(u => `${u.fix ? 'dedfix' : 'att'}/${u.k}/edits/${u.pid}`), finalOk: true, can: () => canUpd() });
+  return true;
 }
 /** the corrections as they were before (Undo), or without the ones made from here (Remove) */
 function updRestore(L, msg) {
@@ -219,6 +232,7 @@ $('wfmUpd').addEventListener('click', e => {
   else if (t.matches('[data-updfile]')) $('wfmUpd').querySelector('[data-updpick]').click();
   else if (t.matches('[data-updclear]')) { state.updRes = null; state.updText = ''; state.updNote = ''; state.updPick = {}; state.updOn = {}; renderUpd(); }
   else if (t.matches('[data-updapply]')) updApply();
+  else if (t.matches('[data-updrebuild]')) askUpdRebuild(t);
   else if (t.matches('[data-updrm]')) updRemove(t.dataset.updrm);
 });
 $('wfmUpd').addEventListener('change', e => {

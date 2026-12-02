@@ -2773,6 +2773,37 @@ li.uxmoreoff { display: none !important; }
   .wkacts { padding: 4px 16px 14px; }
 }
 
+/* ---- Edition 2.0 · Import › Resolve: one queue of every decision, under the drop (phase 3) */
+.rsvcard { margin: 0 0 var(--s5); padding: 16px 20px 14px; }
+.rsvhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rsvhead h2 { margin: 0; }
+.rsvkeys { margin: 0; font-size: 12px; }
+.rsvsure { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 0 0; padding: 10px 12px; border-radius: var(--r-chip); background: var(--good-bg, var(--fill)); border: 1px solid var(--good-line, var(--line)); }
+.rsvsure p { margin: 0; flex: 1 1 260px; overflow-wrap: anywhere; }
+.rsvkinds { margin: 12px 0 0; flex-wrap: wrap; }
+.rsvlist { list-style: none; margin: 10px 0 0; padding: 0; display: grid; }
+.rsvitem { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: start; padding: 11px 8px; border-top: 1px solid var(--line); border-radius: 8px; outline-offset: 2px; }
+.rsvitem:first-child { border-top: 0; }
+.rsvitem:focus { outline: 2px solid var(--focus, currentColor); background: var(--fill); }
+.rsvq { display: grid; gap: 3px; min-width: 0; }
+.rsvq b { font-weight: 600; overflow-wrap: anywhere; }
+.rsvq small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.rsvkind { justify-self: start; font: 600 11px/1.6 var(--text); letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
+.rsvwhy { margin: 2px 0 0; padding-inline-start: 18px; color: var(--ink-2); font-size: 13px; }
+.rsvacts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.rsvacts kbd { min-width: 18px; height: 18px; margin-inline-end: 6px; font-size: 10.5px; }
+.rsvnone { margin: 8px 0 0; }
+@media (max-width: 1023px) { .rsvitem { grid-template-columns: minmax(0, 1fr); } .rsvacts { justify-content: flex-start; } }
+
+/* ---- Edition 2.0 · Build › Build all (phase 3) */
+.buildall { margin: 0 0 var(--s5); padding: 16px 20px; }
+.bahead { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.bahead > div { flex: 1 1 280px; min-width: 0; }
+.bahead h2 { margin: 0; }
+.bahead .hint { margin: 4px 0 0; }
+.bawhat { margin: 10px 0 0; padding-inline-start: 20px; display: grid; gap: 2px; }
+.bawhat li.off { color: var(--muted); }
+
 /* ------------------------------------------------------------------------------------------------------------- WFM › Report builder (the analysts) and WFM › Daily emails (the WFM manager) */
 .rb { display: grid; gap: 18px; min-width: 0; }
 .rbgrid { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }
@@ -4309,6 +4340,7 @@ body.presenting .shtry-out { position: static; }
     </div>
     <input type="file" id="picker" multiple accept=".csv,.txt,.xlsx,.xlsm,.xlsb,.xls,.msg" hidden>
     <ul class="pending" id="pending" aria-live="polite"></ul>
+    <section class="card rsvcard" id="rsvCard" aria-labelledby="h-rsv" hidden></section>
     <h3 class="impgrp"><span class="tabn" aria-hidden="true">1</span>The four Genesys exports</h3>
     <div class="slots" id="slots"></div>
     <h3 class="impgrp"><span class="tabn" aria-hidden="true">2</span>Attendance</h3>
@@ -4325,7 +4357,7 @@ body.presenting .shtry-out { position: static; }
     <input type="file" id="upRepPick" accept=".csv,.txt,.xlsx,.xlsm,.xlsb" hidden>
     <div class="next">
       <p class="hint" id="importNote"></p>
-      <button class="btn primary" id="toReview">Continue to Review<svg width="16" height="16" aria-hidden="true"><use href="#i-chevr"/></svg></button>
+      <button class="btn primary" id="toReview">Continue to Build<svg width="16" height="16" aria-hidden="true"><use href="#i-chevr"/></svg></button>
     </div>
     </div>
     <aside class="impside" aria-label="Import status">
@@ -4359,7 +4391,7 @@ body.presenting .shtry-out { position: static; }
         <div class="chkmain"><div class="chksum" id="checksSum" aria-live="polite"></div><div class="chktiles" id="checksTiles" role="group" aria-label="Show one group"></div><div id="checksBody"></div></div>
         <aside class="chkside"><section class="card readycard" id="readyCard" aria-labelledby="h-ready"></section></aside>
       </div>
-      <div class="next"><button class="btn ghost" data-go="import"><svg width="16" height="16" aria-hidden="true"><use href="#i-chevl"/></svg>Back to Import</button><span class="spacer"></span><button class="btn primary" data-go="export">Continue to Export<svg width="16" height="16" aria-hidden="true"><use href="#i-chevr"/></svg></button></div>
+      <div class="next"><button class="btn ghost" data-go="import"><svg width="16" height="16" aria-hidden="true"><use href="#i-chevl"/></svg>Back to Import</button><span class="spacer"></span><button class="btn primary" data-go="export">Continue to Build<svg width="16" height="16" aria-hidden="true"><use href="#i-chevr"/></svg></button></div>
     </div>
 
     <div role="tabpanel" id="p-people" aria-labelledby="t-people" class="view" style="gap:12px" hidden>
@@ -4466,10 +4498,11 @@ body.presenting .shtry-out { position: static; }
   <section class="view" id="v-export" aria-labelledby="h-export" hidden>
     <div class="viewhead">
       <div>
-        <h2 class="vt" id="h-export">Export</h2>
-        <p>Build the monthly report, the incentive data workbook and Smart-Link's attendance file. They are formula-driven, so a change in Excel updates every table.</p>
+        <h2 class="vt" id="h-export">Build the month</h2>
+        <p>Build the monthly report, the incentive data workbook and Smart-Link's attendance file, all at once or one by one. They are formula-driven, so a change in Excel updates every table.</p>
       </div>
     </div>
+    <section class="card buildall" id="baCard" aria-labelledby="h-ba"><div class="bahead"><div><h2 id="h-ba">Build all</h2><p class="hint" id="baNote"></p></div><button class="btn primary lg" id="buildAll" disabled><svg width="18" height="18" aria-hidden="true"><use href="#i-down"/></svg>Build all</button></div><ul class="bawhat" id="baWhat"></ul></section>
     <div class="card success" id="success" hidden></div>
     <section class="card upcard repcard" id="repCard" aria-labelledby="h-rep" hidden></section>
     <div class="grid2">
@@ -4667,6 +4700,22 @@ body.presenting .shtry-out { position: static; }
   <div class="body" id="personBody"></div>
 </aside>
 
+<div class="dlg" id="dUpdRebuild" role="dialog" aria-modal="true" aria-labelledby="h-updrebuild" aria-describedby="urDlgBody" hidden>
+  <div class="dlgbox">
+    <h2 id="h-updrebuild">Apply the corrections and build the incentive file again?</h2>
+    <div class="dlgbody" id="urDlgBody"></div>
+    <div class="dlgfoot"><button class="btn" id="urCancel">Cancel</button><button class="btn primary" id="urGo">Apply and rebuild</button></div>
+  </div>
+</div>
+
+<div class="dlg" id="dBuildAll" role="dialog" aria-modal="true" aria-labelledby="h-buildall" aria-describedby="baDlgBody" hidden>
+  <div class="dlgbox">
+    <h2 id="h-buildall">Build the whole month?</h2>
+    <div class="dlgbody" id="baDlgBody"></div>
+    <div class="dlgfoot"><button class="btn" id="baCancel">Cancel</button><button class="btn primary" id="baGo"><svg width="16" height="16" aria-hidden="true"><use href="#i-down"/></svg>Build all</button></div>
+  </div>
+</div>
+
 <div class="dlg" id="dBuild" role="dialog" aria-modal="true" aria-labelledby="h-build" aria-describedby="buildDlgBody" hidden>
   <div class="dlgbox">
     <h2 id="h-build">Build the monthly workbook?</h2>
@@ -4842,7 +4891,7 @@ body.presenting .shtry-out { position: static; }
         <li>Check <b>Preview</b>, then press <b>Build Excel</b>.</li>
         <li>Performance (optional): export the <b>Agent Performance Summary</b> a second time with every column (Answered, Handle, Avg Handle, Avg Talk, Avg Hold, Avg ACW, Held, Transferred, Outbound) and drop it on Import. <b>Preview</b> then shows each employee's performance with team totals and a sortable table (green at least 15% better than the team, red at least 15% worse), and each person's page compares them with their team. Times are weighted the way Genesys works them out. Exports of past months go to the history, so the person's chart can show answered, handle time, hold, ACW and transfer rate by month. An export with only voice also gives the AHT.</li>
         <li>Workforce and exceptions: with the Schedule and Agent Status Timeline in, every scheduled day of the month is judged with the same rules as the Daily WFM &amp; Performance Review (late after 0 min, no sign-on after 180 min, short of shift from 15 min, adherence 95%, AHT ceiling 2:30, high hold 45 s, at least 5 calls; leave days left out) and added up per employee: shifts, worked, no sign-on, late sign-ons and minutes, short of shift, break changes, time signed on, occupancy, conformance and exceptions. <b>Preview</b> shows the totals by team, the priority follow-up list with reasons and a sortable table; each person's page lists their days one by one. Late first call, calls under 10 s, longest calls and dropped calls need the daily Interactions export, so they stay in the daily email.</li>
-        <li>Build the incentive data workbook too (<b>Export › Build incentive file</b>). Both files are filled in, including attendance and tardy minutes. The incentive file is kept with the shared data for the senior manager, who sends the incentive email to the champions from <b>Supervisors › Incentive email</b> (for review, then final); build it again after corrections and the senior manager's page takes the newer one.</li>
+        <li>Build the incentive data workbook too (<b>Build › Build incentive file</b>). Both files are filled in, including attendance and tardy minutes. The incentive file is kept with the shared data for the senior manager, who sends the incentive email to the champions from <b>Supervisors › Incentive email</b> (for review, then final); build it again after corrections and the senior manager's page takes the newer one.</li>
         <li>On <b>WFM team › Emails › Deduction and absences</b>, pick For review and where the numbers come from: <b>Shared month</b> (with the supervisors' attendance corrections) or <b>This build</b>. Use <b>Copy for Outlook</b> and paste into a new email, or <b>Download .eml</b> and open it in Outlook. The data sent for review is remembered. The WFM manager sends the same emails from the same place, from the shared month. The attachment (<b>Save attachment</b>) is one workbook with the Attendance Report and the Monthly Deduction; the emails' workbooks carry no National IDs.</li>
         <li>Everything you drop on Import is kept (<b>Import › Saved uploads</b>), so signing out loses nothing: the month is back in Build when you sign in again. Pick a month there to load it, move a file to another month, replace or delete it.</li>
         <li>On vacation? The WFM manager ticks your name on the WFM team page (Vacation cover) and has your tabs until you are back; when the manager is away, you tick theirs.</li>
@@ -4859,8 +4908,8 @@ body.presenting .shtry-out { position: static; }
       <h3>Getting each export from Genesys Cloud</h3>
       <p>A number shows as – or "not found" when the person is not in that export. Export for the whole month, for every team you report on, and drop the files together. Menu names can differ slightly with your Genesys version or permissions.</p>
       <div class="tablewrap gxtab"><table><thead><tr><th>Export</th><th>Where in Genesys Cloud</th><th>Settings</th><th>Fills</th></tr></thead><tbody>
-        <tr><td><b>Schedule</b> (activities)</td><td>Admin › Workforce Management › Schedules, open the schedule, <b>Export › Activities</b></td><td>Every schedule that touches the month (schedules run 4 or 5 weeks, so usually two), for every business unit: Virgin, FRiENDi, FRiENDi Pay. Teams that are not scheduled in WFM never appear.</td><td>Sched. / Actual / Diff, deduction, conformance, no sign-on, late sign-on, short of shift, break changes</td></tr>
-        <tr><td><b>Agent Status Timeline</b></td><td>Analytics Workspace › Agent Status Summary view, <b>Export › Agent Status Timeline Details</b></td><td>The month, all agents. One month per export.</td><td>Actual minutes, first sign-on, time signed on, occupancy</td></tr>
+        <tr><td><b>Schedule</b> (activities)</td><td>Admin › Workforce Management › Schedules, open the schedule, <b>Build › Activities</b></td><td>Every schedule that touches the month (schedules run 4 or 5 weeks, so usually two), for every business unit: Virgin, FRiENDi, FRiENDi Pay. Teams that are not scheduled in WFM never appear.</td><td>Sched. / Actual / Diff, deduction, conformance, no sign-on, late sign-on, short of shift, break changes</td></tr>
+        <tr><td><b>Agent Status Timeline</b></td><td>Analytics Workspace › Agent Status Summary view, <b>Build › Agent Status Timeline Details</b></td><td>The month, all agents. One month per export.</td><td>Actual minutes, first sign-on, time signed on, occupancy</td></tr>
         <tr><td><b>Agent Performance Summary</b> (AHT)</td><td>Analytics Workspace › Agents Performance Summary view, <b>Export</b></td><td>The month, Media Type voice, columns Interval Start, Media Type, Agent Name, Avg Handle.</td><td>AHT, the AHT sheet, the AHT KPI</td></tr>
         <tr><td><b>Agent Performance</b> (all columns)</td><td>The same view, <b>Export</b> with Include all columns</td><td>The month. Keep Answered, Handle, Avg Handle, Avg Talk, Avg Hold, Avg ACW, Total Talk, Total Hold, Total ACW, Held, Transferred, Outbound and Alert - No Answer. Voice only also fills AHT.</td><td>Performance in Preview and on each person's page, occupancy, high hold, no-answer alerts</td></tr>
         <tr><td><b>Monthly Adherence</b></td><td>The adherence export you use today (one column per day)</td><td>The whole month, every team.</td><td>Daily adherence, Adherence Avr., days under target</td></tr>
@@ -4882,7 +4931,7 @@ body.presenting .shtry-out { position: static; }
       <h3>Roles and pages</h3>
       <ul>
         <li><b>Supervisor › Team</b>: their own agents (the roster's Supervisor column), the team's average of every KPI (their own KPIs as a supervisor), their supervisor scorecard, a one-to-one board, the month's attendance (counted from Genesys for CC and SM, from the supervisor's attendance template for TS, MG, CT, QA, DE and WF; only the supervisor can correct a day), the agents waiting for their approval, and <b>Finish my team</b>, which tells the senior manager in the tool and makes an email draft to him. It stays grey until every agent's one-to-one is done. The one-to-one: arrange it; an agent with an account fills in their part on their own page (what was discussed, the root cause, their comments, actions, the next review date) and sends it; the supervisor reads it, accepts or rejects it with a final comment and sends the final back; only then does the agent sign. For an agent without an account the supervisor fills in the form when they meet. Supervisors do not see the incentive amounts.</li>
-        <li><b>Senior manager › Supervisors › Month close</b>: the month in eight numbered steps, in the order they are done: 1 the incentive data for review to the champions; 2 the results on the agents' pages; 3 the one-to-one deadline and “One-to-ones are ready” (to the supervisors); 4 which supervisors have finished (a notification and a count on the page button when one does), the agents' objections and the deadline reminder (to those not finished); 5 the results for review (“Hi All”: the ID, name, final % and earned SR of everyone on the incentive list who earned it, with the same table as an Excel file), with the <b>incentive list</b> under it: who is on this email and the final form, in order, with the names as the tool has them (add or remove people there); 6 Finalize on Results; 7 the final result form (the senior manager's own form: everyone on the incentive list with their final % and earned SR, the month's total and the table the VP, HR Director, Finance Director and CEO sign, as an email and as the same Excel form); 8 the final incentive data. After the steps: the supervisors' results and scorecards (team averages, one-to-ones by the deadline, the quality team's leader items, or items typed by hand), then what is set once (the scorecard, the email addresses, the due days). <b>Incentive email</b> (the page's other tab, and steps 1 and 8): the incentive data email to the champions, for review (with the review deadline) and then final, with the same body as always (what changed since the review is shown to the sender to check, not in the email). The attachment is the incentive file the WFM analysts built (WFM team › Export › Build incentive file), kept with the shared data and shown here by itself, without the National IDs; an edited file can be dropped there instead. Copy for Outlook or Download .eml, as on the WFM team's Emails. The emails carry no logo or name: Outlook adds your signature. <b>Results</b>: every agent; the senior manager decides who is eligible against the rules and finalizes the month.</li>
+        <li><b>Senior manager › Supervisors › Month close</b>: the month in eight numbered steps, in the order they are done: 1 the incentive data for review to the champions; 2 the results on the agents' pages; 3 the one-to-one deadline and “One-to-ones are ready” (to the supervisors); 4 which supervisors have finished (a notification and a count on the page button when one does), the agents' objections and the deadline reminder (to those not finished); 5 the results for review (“Hi All”: the ID, name, final % and earned SR of everyone on the incentive list who earned it, with the same table as an Excel file), with the <b>incentive list</b> under it: who is on this email and the final form, in order, with the names as the tool has them (add or remove people there); 6 Finalize on Results; 7 the final result form (the senior manager's own form: everyone on the incentive list with their final % and earned SR, the month's total and the table the VP, HR Director, Finance Director and CEO sign, as an email and as the same Excel form); 8 the final incentive data. After the steps: the supervisors' results and scorecards (team averages, one-to-ones by the deadline, the quality team's leader items, or items typed by hand), then what is set once (the scorecard, the email addresses, the due days). <b>Incentive email</b> (the page's other tab, and steps 1 and 8): the incentive data email to the champions, for review (with the review deadline) and then final, with the same body as always (what changed since the review is shown to the sender to check, not in the email). The attachment is the incentive file the WFM analysts built (WFM team › Build › Build incentive file), kept with the shared data and shown here by itself, without the National IDs; an edited file can be dropped there instead. Copy for Outlook or Download .eml, as on the WFM team's Emails. The emails carry no logo or name: Outlook adds your signature. <b>Results</b>: every agent; the senior manager decides who is eligible against the rules and finalizes the month.</li>
         <li><b>WFM</b>: Analytics by team, brand and month; Agents with every measure and the best and worst quarter marked; Daily with the stored days; <b>Report builder</b> (the WFM analysts: the day's exports, MC Leaders, the WFM Daily Review); <b>Daily emails</b> (the WFM manager: the four brand emails to send); Interactions from the interactions export; Emails with the deduction and absences emails (the WFM manager). The senior manager and the analysts read the rest of the page.</li>
         <li><b>Team page</b> for the senior manager, the WFM team and the admin: every team; the agents ranked lowest first (adherence, final %, exceptions, absence or tardiness), with a name search and the supervisor under each name.</li>
         <li><b>Quality team › Quality</b>, in six numbered steps: the EVAL template with IDs, the Final EVAL, the names, the DRC-CSAT, the check, the accepted objections. Drop the Final EVAL; Call QA fills Quality Observations (CT: the Final Score), critical errors are kept (an attitude error stops the incentive), the Leaders sheet scores the team leads. Any quality KPI can be corrected by hand until the month is final; each change is logged.</li>
@@ -4937,7 +4986,7 @@ body.presenting .shtry-out { position: static; }
     </section>
     <section>
       <h3>Your data</h3>
-      <p>Export files are read on your computer and never sent anywhere. What is kept: the roster, the months' results (one row per agent), the quality numbers, the forms and signatures, day totals of the daily data and of the interactions export (never the callers' numbers), the month's Genesys exports and attendance sheets as you dropped them (WFM team › Import › Saved uploads), so signing out loses nothing, and every workbook built (Export › Saved workbooks); only the WFM team opens them. A plain copy of a workbook goes to MC Data › MC Reports only when chosen in the build dialog: that copy is not locked. With the shared folder it is kept there, locked; otherwise in this browser on this computer. Use Export roster for a backup copy of the roster. The WFM team and admins export everything to one file locked with a password, and import it back, on <b>WFM team › Data</b>; accounts and passwords are never in it.</p>
+      <p>Export files are read on your computer and never sent anywhere. What is kept: the roster, the months' results (one row per agent), the quality numbers, the forms and signatures, day totals of the daily data and of the interactions export (never the callers' numbers), the month's Genesys exports and attendance sheets as you dropped them (WFM team › Import › Saved uploads), so signing out loses nothing, and every workbook built (Build › Saved workbooks); only the WFM team opens them. A plain copy of a workbook goes to MC Data › MC Reports only when chosen in the build dialog: that copy is not locked. With the shared folder it is kept there, locked; otherwise in this browser on this computer. Use Export roster for a backup copy of the roster. The WFM team and admins export everything to one file locked with a password, and import it back, on <b>WFM team › Data</b>; accounts and passwords are never in it.</p>
     </section>
   </div>
 </aside>
@@ -14282,7 +14331,7 @@ const DEFAULTS = {
     CC: { title: 'Member Care Champion', kpis: [
       K('csat', 'DRC-CSAT', 'file', 'pct', 'high', 0.25, [0.85, 0.80, 0.60, null], ['drc csat', 'csat', 'drccsat']),
       K('qobs', 'Quality Observations', 'file', 'pct', 'high', 0.25, PCT4, ['quality', 'quality observation', 'quality obs']),
-      K('aht', 'AHT', 'aht', 'sec', 'low', 0.05, [150, 159.99, 170, null], ['average handling time', 'aht']),
+      K('aht', 'AHT', 'aht', 'sec', 'low', 0.05, [150, 159, 169, null], ['average handling time', 'aht']),   // R11: 151–159 is 4, 160–169 is 3, 170 and over is 1
       K('emp', 'Empowerment Utilization', 'file', 'pct', 'high', 0.15, PCT4, ['empowerment', 'empowerment utilisation']),
       K('fcr', 'Call Reason & FCR Accuracy', 'file', 'pct', 'high', 0.10, PCT4, ['call reason fcr accuracy', 'fcr accuracy', 'call reason', 'fcr']),
       K('adh', 'Adherence', 'adh', 'pct', 'high', 0.10, PCT4, ['adherance']),
@@ -14293,7 +14342,7 @@ const DEFAULTS = {
       K('emp', 'Empowerment Utilization', 'file', 'pct', 'high', 0.10, PCT4, ['empowerment']),
       K('fcr', 'Call Reason & FCR Accuracy', 'file', 'pct', 'high', 0.15, PCT4, ['call reason fcr accuracy', 'fcr accuracy', 'fcr']),
       K('adh', 'Adherence', 'adh', 'pct', 'high', 0.20, PCT4, ['adherance']),
-      K('aht', 'SM AHT', 'aht', 'sec', 'low', 0.25, [180, 239.99, 359.99, 479.99], ['sm average handling time', 'aht']),
+      K('aht', 'SM AHT', 'aht', 'sec', 'low', 0.25, [179, 239, 359, 479], ['sm average handling time', 'aht']),   // R11: 180–239 is 4, 480 and over is 1
       K('tardy', 'Tardiness', 'tardy', 'min', 'low', 0.10, [9, 14, 20, 29], ['tardy']),
     ] },
     CT: { title: 'Member Care Complaint Team Champion', kpis: [
@@ -14314,7 +14363,7 @@ const DEFAULTS = {
     WF: { title: 'Member Care Support WF Specialist', kpis: [
       K('sl', 'Service Level', 'file', 'pct', 'high', 0.30, [0.85, 0.80, 0.75, 0.70], ['service level'], FIG),
       K('radh', 'Resources Adherence', 'file', 'pct', 'high', 0.25, PCT4, ['resources adherence', 'resource adherence', 'resources adherance'], FIG),
-      K('qow', 'Quality of Work', 'file', 'pct', 'high', 0.40, PCT4, ['quality', 'quality of work']),   // the WF card ranks 95% as 5
+      K('qow', 'Quality of Work', 'file', 'pct', 'high', 0.40, QOW, ['quality', 'quality of work']),   // R11 (6.4): Quality of Work has the same bands on every card
       K('adhd', 'Adherence (days under 95%)', 'adhUnder', 'days', 'low', 0.05, [2, 4, 6, null], []),
     ] },
     TS: { title: 'Tele Sales Champion', pay: 1000, kpis: [
@@ -14378,9 +14427,12 @@ const dayCode = code => DAY_CODES.find(d => d.code === code) || MORE_CODES.find(
 // old incentive files did. The days % is never rounded: the old files pay with the exact days. cv: 2 marks a section saved since then.
 // secDp: seconds KPIs (AHT) are ranked on whole seconds, as the incentive file shows them (150.29 s ranks as 150, 159.97 s as 160).
 // na: a KPI marked NA for a person ranks 5, as the September 2026 file has it ('scale': it is left out and the others are scaled).
-const CV = 2;
+// money: 'exact' keeps the target and the earned amount with their decimals (shown as whole SR; a total adds the exact amounts), as
+// the final October 2026 incentive workbook does (Edition 2.0, R15); 'round', 'floor' and 'ceil' make whole SR. cv 3: a section
+// saved before then with the old default, 'round', takes 'exact'.
+const CV = 3;
 const COUNT0 = { sched: DAY_CODES.map(d => d.code), lateOver: 0, absentExtra: 0, absentPer: 'day', absentFlat: 0, countedMin: 0, eligDays: 'attended', missing: 'scale', edge: 'in',
-  rankDp: 2, valDp: 0, secDp: 0, na: 'rank5', pctOf: 'rank5', pctTable: [], pctDp: 2, daysPct: 'ratio', money: 'round', attitude: 'attitude|abuse|hr action', cv: CV };
+  rankDp: 2, valDp: 0, secDp: 0, na: 'rank5', pctOf: 'rank5', pctTable: [], pctDp: 2, daysPct: 'ratio', money: 'exact', attitude: 'attitude|abuse|hr action', cv: CV };
 const NORMED = new WeakSet();   // sections already made whole (they are never changed: an edit makes a new one)
 /** a saved 'count' section made whole and safe: anything missing or out of range takes the default */
 function normCount(c) {
@@ -14397,14 +14449,16 @@ function normCount(c) {
   const n = { sched, lateOver: num(o.lateOver, 0, 1440, 0), absentExtra: num(o.absentExtra, 0, 31, 0), absentPer: one(o.absentPer, ['day', 'run'], 'day'), absentFlat: num(o.absentFlat, 0, 31, 0),
     countedMin: num(o.countedMin, 0, 31, 0), eligDays: one(o.eligDays, ['attended', 'counted'], 'attended'), missing: one(o.missing, ['scale', 'rank1', 'none'], 'scale'), edge: one(o.edge, ['in', 'out'], 'in'),
     rankDp: num(o.rankDp, -1, 4, 2), valDp: num(o.valDp, -1, 4, 0), secDp: num(o.secDp, -1, 3, 0), na: one(o.na, ['rank5', 'scale'], 'rank5'), pctOf: one(o.pctOf, ['rank5', 'table'], 'rank5'), pctTable, pctDp: num(o.pctDp, -1, 6, 2),
-    daysPct: one(o.daysPct, ['ratio', 'full'], 'ratio'), money: one(o.money, ['round', 'floor', 'ceil'], 'round'), attitude, cv: CV };
+    daysPct: one(o.daysPct, ['ratio', 'full'], 'ratio'), money: one(o.money, ['exact', 'round', 'floor', 'ceil'], D.money), attitude, cv: CV };
   NORMED.add(n); return n;
 }
 /** a 'count' section as it was saved. One saved before the rounding defaults (no cv) had 'not rounded' as its default, so 'not
-    rounded' there takes today's default; anything saved since stays as it is */
+    rounded' there takes today's default; one saved before cv 3 had 'round' as the default for the money, so 'round' there takes
+    'exact' (Edition 2.0, R15: the earned amount keeps its decimals, as the final workbook); anything saved since stays as it is */
 function fromSaved(c) {
   if (!c || typeof c !== 'object' || +c.cv >= CV) return c;
-  return { ...c, cv: CV, ...(+c.valDp === -1 ? { valDp: COUNT0.valDp } : {}), ...(+c.pctDp === -1 ? { pctDp: COUNT0.pctDp } : {}) };
+  const old = +c.cv || 0;
+  return { ...c, cv: CV, ...(old < 2 && +c.valDp === -1 ? { valDp: COUNT0.valDp } : {}), ...(old < 2 && +c.pctDp === -1 ? { pctDp: COUNT0.pctDp } : {}), ...(old < 3 && (c.money == null || c.money === 'round') ? { money: 'exact' } : {}) };
 }
 /** the fields of a 'count' section that differ from the defaults ({} when it counts with the defaults) */
 function countDiff(cfg) { const c = normCount(cfg), out = {}; for (const f of Object.keys(COUNT0)) if (JSON.stringify(c[f]) !== JSON.stringify(COUNT0[f])) out[f] = c[f]; return out; }
@@ -14529,10 +14583,10 @@ function score(card, vals, att, base, cfg) {
   const absent = att && att.absent != null ? +att.absent || 0 : 0, runs = att && att.runs != null ? +att.runs || 0 : absent > 0 ? 1 : 0;
   const pen = penalty(attended, absent, runs, c), actual = pen.counted;
   const daysPct = sched ? (c.daysPct === 'full' ? 1 : actual / sched) : null;
-  const B = base ?? 1000, M = c.money === 'floor' ? x => Math.floor(x + 1e-9) : c.money === 'ceil' ? x => Math.ceil(x - 1e-9) : null;
-  const tgt = daysPct == null ? null : M ? M(B * daysPct) : Math.round(B * daysPct);
-  // earned = base x actual-days % x final %, rounded (22 sched / 18 actual at 87% -> 712)
-  const earned = daysPct == null || finalPct == null ? null : M ? M(B * daysPct * finalPct) : Math.round(B * daysPct * finalPct + 1e-9);
+  const B = base ?? 1000, X = c.money === 'exact', M = c.money === 'floor' ? x => Math.floor(x + 1e-9) : c.money === 'ceil' ? x => Math.ceil(x - 1e-9) : null;
+  const tgt = daysPct == null ? null : X ? B * daysPct : M ? M(B * daysPct) : Math.round(B * daysPct);
+  // earned = base x actual-days % x final %: exact (22 sched / 18 actual at 87% -> 711.82, shown as 712), or rounded to whole SR
+  const earned = daysPct == null || finalPct == null ? null : X ? B * daysPct * finalPct : M ? M(B * daysPct * finalPct) : Math.round(B * daysPct * finalPct + 1e-9);
   // every step in short keys (kept on the month's rows as kx, without the KPIs, which the rows carry already)
   const how = { rr: fr, ws: wHave, wt: wSum, mm: c.missing, rd: c.rankDp, fr: finalRank, po: c.pctOf, tr: tRow ? { min: tRow.min, pct: tRow.pct } : null, pd: c.pctDp, fp: finalPct, vd: c.valDp, ed: c.edge,
     ...(c.secDp !== COUNT0.secDp ? { sd: c.secDp } : {}), ...(rows.some(x => x.na) ? { na: c.na } : {}),
@@ -15420,7 +15474,7 @@ function earnedOf(o, cfg) {
   if (!o || !(o.sched > 0) || o.fin == null || o.attended == null) return null;
   const c = K.normCount(cfg), absent = +o.absent || 0, runs = o.runs != null ? +o.runs || 0 : absent > 0 ? 1 : 0;
   const pen = K.penalty(o.attended, absent, runs, c), dp = c.daysPct === 'full' ? 1 : pen.counted / o.sched, x = (o.base ?? 1000) * dp * o.fin;
-  return c.money === 'floor' ? Math.floor(x + 1e-9) : c.money === 'ceil' ? Math.ceil(x - 1e-9) : Math.round(x + 1e-9);
+  return c.money === 'exact' ? x : c.money === 'floor' ? Math.floor(x + 1e-9) : c.money === 'ceil' ? Math.ceil(x - 1e-9) : Math.round(x + 1e-9);
 }
 /** the Final % values a typed 2-decimal Final % can stand for: multiples of 0.002 (a final ranking to 2 decimals ÷ 5) that round to it */
 function finRange(F) {
@@ -15478,7 +15532,7 @@ function fitAbsence(cases, cfg) {
   const base = K.normCount(cfg), L = (cases || []).filter(c => c && c.ks > 0 && c.ka != null && c.F != null && c.E != null);
   if (!L.length) return { fits: [], least: null, decided: false, one: [], two: [], three: [], cases: 0 };
   const top = Math.min(31, Math.max(12, ...L.map(c => c.ka))), minTop = Math.min(10, Math.min(...L.map(c => c.ka)));
-  const all = p => L.every(c => earnedOf({ base: c.base, sched: c.ks, attended: c.ka, absent: c.absent, runs: c.runs, fin: c.F }, { ...base, ...p }) === c.E);
+  const all = p => L.every(c => { const e = earnedOf({ base: c.base, sched: c.ks, attended: c.ka, absent: c.absent, runs: c.runs, fin: c.F }, { ...base, ...p }); return e != null && Math.abs(e - c.E) < 0.5; });   // an exact amount (R15) against the old file's
   const fits = [];
   for (const per of ['day', 'run']) for (let k = 0; k <= top; k++) for (let flat = 0; flat <= top; flat++) for (let min = 0; min <= minTop; min++) {
     if (!k && !flat) continue;
@@ -23406,6 +23460,8 @@ function clone(o) { return JSON.parse(JSON.stringify(o)); }
 const pct = (v, d = 2) => (v == null ? '–' : (v * 100).toFixed(d) + '%');
 const mss = s => { if (s == null) return '–'; const t = Math.round(s); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 const plural = (n, a, b) => `${n} ${n === 1 ? a : (b || a + 's')}`;
+/** an amount as it is shown: whole SR (the amount itself keeps its decimals, R15) */
+const srWhole = v => (v == null || !Number.isFinite(+v) ? v : Math.round(+v));
 const monthLabel = () => `${MON[state.m - 1]} ${state.y}`;
 const fileNameOut = () => `MC Monthly Report - ${monthLabel()}.xlsx`;
 const fmtSize = b => (b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
@@ -25214,7 +25270,7 @@ function renderBadges() {
 }
 
 // ---- import
-function renderImport() { renderPending(); renderSlots(); renderAttCard(); renderIdsCard(); renderKpiCard(); renderOthers(); renderImportNote(); renderImpSide(); renderUploads(); impGroups(); $('drop').classList.toggle('slim', KINDS.some(k => state.slots[k.kind])); }
+function renderImport() { renderPending(); renderResolve(); renderSlots(); renderAttCard(); renderIdsCard(); renderKpiCard(); renderOthers(); renderImportNote(); renderImpSide(); renderUploads(); impGroups(); $('drop').classList.toggle('slim', KINDS.some(k => state.slots[k.kind])); }
 /** the Import page in the order the month is put together: 1 the exports, 2 the attendance, 3 the IDs and KPI inputs (a heading
     only when one of them is on the page) */
 function impGroups() { const g = $('impG3'); if (g) g.hidden = ['idsCard', 'kpiCardImp', 'csatImp'].every(id => $(id).hidden); }
@@ -25327,6 +25383,7 @@ function renderPeopleMeta() {
     : '';
   const b = $('bulk'); b.hidden = !state.sel.size || state.pview === 'cards' || state.rf === 'dup'; $('bulkN').textContent = `${state.sel.size} selected`;
   renderMatchBadge(); renderRosterFixBadge(); if (openId === 'dRoster') renderRosterFix();
+  if (state.step === 'import' && state.ws === 'build') renderResolve();   // Import › Resolve counts again after a change to the roster
 }
 function syncSel() {
   const vis = (state.vrows || []).map(p => p._id), n = vis.filter(id => state.sel.has(id)).length;
@@ -25505,7 +25562,7 @@ function renderExport() {
   $('build').disabled = !ready || state.building;
   $('buildNote').textContent = ready ? 'The file is saved to your computer after you confirm.' : buildBlocker() + '.';
   $('sheets').innerHTML = sheetsHtml(!!state.ctx);
-  renderIncExport(); renderSlExport(); renderRepCard(); renderExpDone();
+  renderIncExport(); renderSlExport(); renderRepCard(); renderExpDone(); renderBuildAll();
   $('sheets').closest('.card').hidden = !!freshBuild();
   const sc = $('success');
   sc.classList.remove('success', 'building', 'failed', 'sweep');
@@ -25549,7 +25606,7 @@ function renderExpDone() {
 }
 
 // ---------------------------------------------------------------- build + save
-/** every build is kept locked with the shared data (Export › Saved workbooks, uploads.js). A plain copy can also go to the data
+/** every build is kept locked with the shared data (Build › Saved workbooks, uploads.js). A plain copy can also go to the data
     folder, MC Data › MC Reports, to open in Excel without the tool: off unless chosen in the build dialog, because anyone who can
     open the shared folder (agents too) could open it, while the rest of the folder stays locked. */
 const REPORTS_DIR = 'MC Reports';   // a space: never the name of one of the tool's own folders
@@ -25575,7 +25632,7 @@ async function build() {
     const bytes = await Writer2.build(ctx);
     const filename = fileNameOut();
     const c = await saveRaw(filename, new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-    const locked = await repKeep(filename, bytes, 'monthly');   // kept, locked, with the shared data (Export › Saved workbooks)
+    const locked = await repKeep(filename, bytes, 'monthly');   // kept, locked, with the shared data (Build › Saved workbooks)
     const kept = await saveToReports(filename, bytes);   // and, when chosen, a plain copy in MC Data › MC Reports
     if (c === 'ok' || kept === 'ok' || locked === 'ok') {
       state.built = { ver: state.ver, filename, at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }), sheets: sheetsHtml(true), kept, locked, down: c === 'ok' }; state.builtNew = true;
@@ -25588,7 +25645,10 @@ async function build() {
   }
 }
 let downloadsP = null;
+/** Build all collects its files here instead of downloading each (one zip at the end); null otherwise */
+let SAVESET = null;
 async function saveRaw(filename, blob) {
+  if (SAVESET) { SAVESET.push({ name: filename, blob }); return 'ok'; }
   if (window.claude && typeof window.claude.use === 'function') {
     downloadsP = downloadsP || window.claude.use('downloads');
     let dl = null; try { dl = await downloadsP; } catch (e) { dl = null; }
@@ -25602,7 +25662,50 @@ async function saveRaw(filename, blob) {
 function saveMsg(c, filename) {
   return c === 'ok' ? `Saved ${filename}` : c === 'declined' ? 'Save cancelled.' : c === 'rate_limited' ? 'A save prompt is already open.' : c === 'unavailable' ? 'Saving files is not available in this view.' : 'The file could not be saved (' + c + ').';
 }
-async function save(filename, blob) { const c = await saveRaw(filename, blob); toast(saveMsg(c, filename)); return c === 'ok'; }
+async function save(filename, blob) { const c = await saveRaw(filename, blob); if (!SAVESET) toast(saveMsg(c, filename)); return c === 'ok'; }
+/** Build all (Edition 2.0, Master Document 4.2): the deduction workbook, the incentive data workbook, the month added to the history
+    and Smart-Link's attendance file, one after the other, each exactly as its own button builds it and kept in Saved workbooks as
+    before, then the files in one download. A build that cannot run is said and the others still run. */
+async function buildAll() {
+  if (!canBuild() || state.building || state.incBuilding || state.slBuilding || SAVESET) return;
+  const set = SAVESET = [], done = [], left = [];
+  try {
+    await build(); if (state.buildErr) left.push(`the deduction workbook (${state.buildErr})`); else done.push('the deduction workbook');
+    if (state.ctx) { await buildInc(); done.push('the incentive data workbook'); } else left.push('the incentive data workbook (no exports read)');
+    const was = { ...state.history }, k = await saveMonthToHistory('Build all');
+    if (k) { const old = was[k], now = state.history[k]; done.push(`${ymLabel(k)} in the history`); undoable(`${ymLabel(k)} ${old ? 'updated in' : 'added to'} the history`, { undo: () => { if (old) putHistory(old); else dropHistory(k); render(); }, redo: () => { putHistory(now); render(); }, keys: ['history/' + k] }); }
+    const d = slData(monthKey()); if (d && d.rows.length) { await buildSl(); done.push('Smart-Link\'s attendance file'); }
+  } catch (e) { left.push(String((e && e.message) || e)); }
+  finally { SAVESET = null; }
+  if (set.length) {
+    const zn = `${MONTH_LONG[state.m - 1]} ${state.y} - the month built.zip`;
+    const files = await Promise.all(set.map(async x => ({ name: x.name, data: new Uint8Array(await x.blob.arrayBuffer()) })));
+    const c = await saveRaw(zn, new Blob([await Core.writeZip(files)], { type: 'application/zip' }));
+    toast(c === 'ok' ? `Saved ${zn}: ${files.map(f => f.name).join(', ')}. Each one is also kept in Saved workbooks.${left.length ? ' Not built: ' + left.join('; ') + '.' : ''}` : saveMsg(c, zn), null, 12000);
+  } else if (left.length) toast('Nothing was built: ' + left.join('; ') + '.');
+  state.builtAll = { at: new Date().toISOString(), done }; renderExport();
+}
+/** Build › Build all: what one click makes, and when it was last done (each build can still be run on its own below) */
+function renderBuildAll() {
+  const b = $('buildAll'); if (!b) return;
+  const ready = canBuild(), busy = state.building || state.incBuilding || state.slBuilding || !!SAVESET, k = monthKey(), sl = slData(k), B = state.builtAll;
+  b.disabled = !ready || busy;
+  const L = [['The deduction workbook (the monthly report)', true, ''], ['The incentive data workbook', !!state.ctx, 'it needs the exports'], [`${ymLabel(k)} in the history`, true, ''], ["Smart-Link's attendance file", !!(sl && sl.rows.length), 'nobody on Smart-Link\'s list this month']];
+  $('baWhat').innerHTML = L.map(([t, on, why]) => `<li class="${on ? '' : 'off'}">${esc(t)}${on ? '' : ` <span class="hint">(not this time: ${esc(why)})</span>`}</li>`).join('');
+  $('baNote').textContent = !ready ? buildBlocker() + '.' : B ? `Built ${fmtWhen(B.at)}: ${B.done.join(', ')}.` : 'Everything the month needs, in one download, after one question.';
+}
+function askBuildAll(btn) {
+  if (state.building || state.incBuilding || state.slBuilding || SAVESET) return;
+  if (!canBuild()) { toast(buildBlocker() + '.'); return; }
+  const k = monthKey(), sl = slData(k), L = [`<b>${esc(fileNameOut())}</b>, the deduction workbook`, state.ctx ? 'the incentive data workbook' : '', `${esc(ymLabel(k))} ${state.history[k] ? 'updated in' : 'added to'} the history`, sl && sl.rows.length ? 'Smart-Link\'s attendance file' : ''].filter(Boolean);
+  $('baDlgBody').innerHTML = `<p>This makes, one after the other:</p><ul class="bawhat">${L.map(x => `<li>${x}</li>`).join('')}</ul>
+    <p class="hint">They are saved in one zip on this computer, and each file is kept in Saved workbooks as when it is built on its own. Nothing is sent or uploaded.</p>
+    ${state.issues.length ? `<p class="warnline"><svg class="sti" aria-hidden="true"><use href="#i-alert"/></svg>${plural(state.issues.length, 'name')} in the exports ${state.issues.length === 1 ? 'is' : 'are'} not on the roster and will be left out. Resolve ${state.issues.length === 1 ? 'it' : 'them'} on Import first.</p>` : ''}`;
+  openDlg('dBuildAll', btn);
+}
+$('buildAll').addEventListener('click', e => askBuildAll(e.currentTarget));
+$('baCancel').addEventListener('click', () => closeDlg());
+$('baGo').addEventListener('click', () => { closeDlg(false, false); buildAll().then(() => { const b = $('buildAll'); if (b && !b.disabled) b.focus({ preventScroll: true }); }); });
 
 // ---------------------------------------------------------------- roster import / export
 function rosterCsv() {
@@ -26415,7 +26518,7 @@ function computeKpi() {
   for (let i = 0; i < 3 && lead.length; i++) for (const K of lead) one(K.m, K.card, teamPerf(K.m.p._id, pid => { const X = out.get(pid); return X ? X.res.finalPct : null; }));
   return out;
 }
-const kpiSum = r => ({ finalRank: r.finalRank == null ? '–' : r.finalRank.toFixed(2), finalPct: pct1(r.finalPct), sched: r.sched, actual: r.actual, daysPct: pct1(r.daysPct), target: srHidden() ? '–' : r.target, earned: srHidden() ? '–' : r.earned, missing: r.missing.join(', ') });
+const kpiSum = r => ({ finalRank: r.finalRank == null ? '–' : r.finalRank.toFixed(2), finalPct: pct1(r.finalPct), sched: r.sched, actual: r.actual, daysPct: pct1(r.daysPct), target: srHidden() ? '–' : srWhole(r.target), earned: srHidden() ? '–' : srWhole(r.earned), missing: r.missing.join(', ') });
 const kpiRowsOut = res => res.rows.map(x => ({ name: x.k.name, weight: `${+(x.w * 100).toFixed(1)}%`, target: Kpi.target(x.k), result: Kpi.fmtVal(x.k, Kpi.rankedVal(x)), rank: x.r }));
 function agentOf(p) { return { name: gname(p), id: Core.cleanId(p.nid) || normSpace(p.nid) || '', team: p.team || '', teamName: DEP_NAMES[p.team] || '', brand: p.brand || '' }; }
 const rankChip = r => (r == null ? '<span class="rk na" title="No value">–</span>' : `<span class="rk r${r}">${r}</span>`);
@@ -26487,13 +26590,13 @@ function renderKpiTab() {
   const card = state.kpiTeam ? CT[state.kpiTeam] || null : null;
   const tot = L.reduce((t, K) => t + (K.res.earned || 0), 0), full = L.filter(K => K.res.complete).length;
   const sr = !srHidden();   // the WFM analysts do not see the incentive amounts
-  $('kpiCount').textContent = `${plural(L.length, 'agent')} · ${full} with every KPI${sr ? ` · earned ${tot.toLocaleString('en-US')} SR in total` : ''}`;
+  $('kpiCount').textContent = `${plural(L.length, 'agent')} · ${full} with every KPI${sr ? ` · earned ${Math.round(tot).toLocaleString('en-US')} SR in total` : ''}`;
   const sortBtn = `<button class="linkbtn" data-ksort="${dir === 'desc' ? 'asc' : 'desc'}">Final % ${dir === 'desc' ? '↓' : dir === 'asc' ? '↑' : ''}</button>`;
   const head = `<tr><th><button class="linkbtn" data-ksort="name">Name</button></th><th>Team</th>${card ? card.kpis.map(k => `<th class="r" title="${esc(Kpi.bandText(k))}">${esc(k.name)}<br><small>${+(k.weight * 100).toFixed(1)}%</small></th>`).join('') : ''}<th class="r">Final ranking</th><th class="r">${sortBtn}</th><th class="r">Actual days %</th>${sr ? '<th class="r">Target SR</th><th class="r">Earned SR</th>' : ''}${card ? '' : '<th>Missing</th>'}</tr>`;
   const body = L.map(K => { const r = K.res;
     return `<tr><td><button class="linkbtn nm" data-open="${esc(K.m.p._id)}" data-agent="${esc(K.m.p._id)}" dir="auto">${esc(K.m.exp)}</button></td><td>${esc(K.m.p.team)}</td>
       ${card ? r.rows.map(x => `<td class="r num">${esc(Kpi.fmtVal(x.k, Kpi.rankedVal(x)))} ${rankChip(x.r)}</td>`).join('') : ''}
-      <td class="r num">${r.finalRank == null ? '–' : r.finalRank.toFixed(2)}</td><td class="r num"><b>${pct1(r.finalPct)}</b></td><td class="r num">${pct1(r.daysPct)}</td>${sr ? `<td class="r num">${r.target ?? '–'}</td><td class="r num"><b>${r.earned ?? '–'}</b></td>` : ''}${card ? '' : `<td class="subtle">${esc(r.missing.join(', '))}</td>`}</tr>`; }).join('');
+      <td class="r num">${r.finalRank == null ? '–' : r.finalRank.toFixed(2)}</td><td class="r num"><b>${pct1(r.finalPct)}</b></td><td class="r num">${pct1(r.daysPct)}</td>${sr ? `<td class="r num">${srWhole(r.target) ?? '–'}</td><td class="r num"><b>${srWhole(r.earned) ?? '–'}</b></td>` : ''}${card ? '' : `<td class="subtle">${esc(r.missing.join(', '))}</td>`}</tr>`; }).join('');
   el.innerHTML = `<div class="tablewrap histgrid kpigrid"><table><thead>${head}</thead><tbody>${body || '<tr><td colspan="10" class="empty">Nobody matches.</td></tr>'}</tbody></table></div>
     ${card ? `<p class="hint">${card.kpis.map(k => `<b>${esc(k.name)}</b> (${esc(k.fig ? "the month's figure, else " : '')}${esc(Kpi.SRC[k.src] || k.src)}): ${esc(Kpi.bandText(k))}`).join('<br>')}</p>` : ''}`;
   renderKpiExtra();
@@ -26631,7 +26734,7 @@ function kpiEmailHtml(K) {
   const lab = t => td(t, { bg: '#1F3864', color: '#FFFFFF', b: true }), rows = [];
   rows.push([lab('Name'), td(K.m.exp, { b: true })], [lab('Team'), td(`${normSpace(K.m.p.brand)} · ${K.m.p.team}`)]);
   for (const x of r.rows) { rows.push([lab(x.k.name), td(Kpi.fmtVal(x.k, Kpi.rankedVal(x)), { b: true })]); rows.push([lab('Ranking'), td(x.r == null ? '–' : String(x.r), { bg: '#D9D9D9' })]); }
-  rows.push([lab('Final ranking'), td(r.finalRank == null ? '–' : r.finalRank.toFixed(2), { bg: '#D9D9D9' })], [lab('Final %'), td(pct1(r.finalPct), { b: true })], [lab('Scheduled days'), td(r.sched ?? '–')], [lab('Actual days'), td(r.actual ?? '–')], [lab('Actual days %'), td(pct1(r.daysPct))], ...(srHidden() ? [] : [[lab('Incentive target'), td(r.target ?? '–')], [lab('Earned SR'), td(r.earned ?? '–', { b: true })]]));
+  rows.push([lab('Final ranking'), td(r.finalRank == null ? '–' : r.finalRank.toFixed(2), { bg: '#D9D9D9' })], [lab('Final %'), td(pct1(r.finalPct), { b: true })], [lab('Scheduled days'), td(r.sched ?? '–')], [lab('Actual days'), td(r.actual ?? '–')], [lab('Actual days %'), td(pct1(r.daysPct))], ...(srHidden() ? [] : [[lab('Incentive target'), td(srWhole(r.target) ?? '–')], [lab('Earned SR'), td(srWhole(r.earned) ?? '–', { b: true })]]));
   const t = `<table class="MsoNormalTable" border="0" cellspacing="0" cellpadding="0" style="border-collapse:collapse">${rows.map(x => `<tr>${x.join('')}</tr>`).join('')}</table>`;
   return `<html><head><meta charset="utf-8"></head><body><p class="MsoNormal" style="font-family:Calibri,sans-serif;font-size:11pt;margin:0 0 8pt"><b>KPI results – ${esc(kpiPeriod())}</b></p>${t}${state.logo && state.mailLogo ? '<p class="MsoNormal">&nbsp;</p>' + logoTag(state.logo.dataUrl) : ''}</body></html>`;
 }
@@ -26663,8 +26766,12 @@ async function kpiTemplate() {
 // take the month's figures for the KPIs that rank a figure of the whole floor (the QA specialists their own brand's)
 function migrateCards(teams) {
   if (!teams || typeof teams !== 'object') return;
-  const q = teams.WF && (teams.WF.kpis || []).find(k => k.id === 'qow');
-  if (q && JSON.stringify(q.bands) === JSON.stringify([0.98, 0.95, 0.9, null])) q.bands = [0.95, 0.90, 0.85, 0.80];
+  // Edition 2.0, R11: the bands read as numbers (Master Document 6.4). A card still on the old default edges takes the written ones;
+  // a band someone changed by hand stays as it is
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), kpiOf = (t, id) => teams[t] && (teams[t].kpis || []).find(k => k.id === id);
+  const q = kpiOf('WF', 'qow'); if (q && same(q.bands, [0.95, 0.90, 0.85, 0.80])) q.bands = [0.98, 0.95, 0.90, null];   // Quality of Work: the same bands on every card
+  const a = kpiOf('CC', 'aht'); if (a && same(a.bands, [150, 159.99, 170, null])) a.bands = [150, 159, 169, null];   // 170 s is past 160–169: rank 1
+  const s2 = kpiOf('SM', 'aht'); if (s2 && same(s2.bands, [180, 239.99, 359.99, 479.99])) s2.bands = [179, 239, 359, 479];   // 180 s is 180–239: rank 4
   const D = Kpi.DEFAULTS().teams;
   for (const [t, ids] of [['QA', ['fqos', 'aht']], ['WF', ['sl', 'radh']]]) {
     const c = teams[t]; if (!c || !Array.isArray(c.kpis)) continue;
@@ -26898,11 +27005,11 @@ function incData() {
 }
 function incMailModel(stage) {
   const d = incData(), warns = [], { y, m } = incMonth();
-  if (!d) warns.push(state.incK ? `Nothing to send yet: the WFM analysts have not built the incentive file for ${MONTH_LONG[m - 1]} ${y} (WFM team › Export › Build incentive file). It shows here by itself once they have; or drop the file here.` : 'Nothing to send yet. Drop the exports and the attendance files on Import, or drop the incentive workbook here.');
+  if (!d) warns.push(state.incK ? `Nothing to send yet: the WFM analysts have not built the incentive file for ${MONTH_LONG[m - 1]} ${y} (WFM team › Build › Build incentive file). It shows here by itself once they have; or drop the file here.` : 'Nothing to send yet. Drop the exports and the attendance files on Import, or drop the incentive workbook here.');
   else {
     if (state.incK && state.incWb && state.incWb.rows.y && ymKey(state.incWb.rows.y, state.incWb.rows.m) !== state.incK) warns.push(`The workbook is for ${MONTH_LONG[m - 1]} ${y}; the email is for that month.`);
     const sv = state.incWb && state.incWb.saved; if (sv && sv.k && !monthLocked(sv.k)) watchAttEdits(sv.k);   // the month's corrections, to compare
-    const why = sv && sv.k ? attNewer(sv, sv.k) : '', built = sv ? `${fmtWhen(sv.at)}${sv.by ? ` by ${sv.by}` : ''}` : '', ask = 'Ask the WFM analysts to build it again (WFM team › Export › Build incentive file); the newer file shows here by itself.';
+    const why = sv && sv.k ? attNewer(sv, sv.k) : '', built = sv ? `${fmtWhen(sv.at)}${sv.by ? ` by ${sv.by}` : ''}` : '', ask = 'Ask the WFM analysts to build it again (WFM team › Build › Build incentive file); the newer file shows here by itself.';
     if (why === 'changed') warns.push(`The month's corrections changed after this incentive file was built (${built}). ${ask}`);
     if (why === 'old') warns.push(`This incentive file (built ${built}) was made by an earlier Cadence and may not have every correction of the month. ${ask}`);
     if (!d.att.length) warns.push('The Attendance Report is empty. Drop the supervisors\' attendance files on Import.');
@@ -27938,7 +28045,7 @@ function popHtml(pid) {
     if (m.inDed) cells.push(['Deduction', `<b>${m.ded ?? 0} min</b>`]);
   }
   if (c) { const at = attOf(pid), sa = at ? attSA(at.days) : null; cells.push([sa ? 'Scheduled / actual' : 'Worked days', `<b>${sa ? `${sa.sched} / ${sa.actual}` : c.worked}</b>`]); cells.push(['Absent', `<b>${c.absent}</b>`]); cells.push(['Tardy', `<b>${Math.round(c.tardyMin)} min</b>`]); }
-  if (K) { cells.push(['Final %', `<b>${pct1(K.res.finalPct)}</b>`]); if (!srHidden()) cells.push(['Earned', `<b>${K.res.earned == null ? '–' : K.res.earned + ' SR'}</b>`]); }
+  if (K) { cells.push(['Final %', `<b>${pct1(K.res.finalPct)}</b>`]); if (!srHidden()) cells.push(['Earned', `<b>${K.res.earned == null ? '–' : srWhole(K.res.earned) + ' SR'}</b>`]); }
   if (m && m.wf) cells.push(['Exceptions', `<b>${m.wf.exc}</b>`]);
   if (m && m.pf) { cells.push([m.pf.ans != null ? 'Answered' : 'Handled', `<b>${n0(m.pf.ans ?? m.pf.hnd)}</b>`]); cells.push(['Avg handle', `<b>${tms(m.pf.pAht)}</b>`]); }
   const q = state.roster.find(x => x._id === pid) || p;
@@ -28442,7 +28549,7 @@ $('others').addEventListener('click', e => {
   if (rm != null) { const o = state.others[+rm]; state.others.splice(+rm, 1); if (o) impLogAdd('removed', `Removed ${o.name}`); renderOthers(); renderImpSide(); }
   if (ro != null) { const o = state.others[+ro]; prepareMerge(o.det.data, o.name); }
 });
-$('toReview').addEventListener('click', () => setStep('review'));
+$('toReview').addEventListener('click', () => setStep('export'));   // Edition 2.0: Import with Resolve, then Build
 $('distBtn').addEventListener('click', openDistPaste);
 document.querySelectorAll('.step').forEach(b => b.addEventListener('click', () => setStep(b.dataset.step)));
 $('monthBtn').addEventListener('click', () => { openDrawer('dSettings'); $('month').focus(); });
@@ -29587,7 +29694,7 @@ function howHtml(r, k, o = {}) {
   }
   // 6. changes by hand
   const A = r._adj;
-  if (A) step('Changed by hand', `<p>${esc([A.elig === true ? 'eligible (decided)' : A.elig === false ? 'not eligible (decided)' : '', A.fin != null ? `final % set to ${pct1(A.fin)}` : '', A.earned != null && sr ? `earned set to ${A.earned} SR` : '', A.note ? `note: ${A.note}` : ''].filter(Boolean).join(' · ') || 'changed')}${A.by ? ` · ${esc(A.by)}` : ''}${A.at ? ` · ${esc(fmtWhen(A.at))}` : ''}.</p>`);
+  if (A) step('Changed by hand', `<p>${esc([A.elig === true ? 'eligible (decided)' : A.elig === false ? 'not eligible (decided)' : '', A.fin != null ? `final % set to ${pct1(A.fin)}` : '', A.earned != null && sr ? `earned set to ${srWhole(A.earned)} SR` : '', A.note ? `note: ${A.note}` : ''].filter(Boolean).join(' · ') || 'changed')}${A.by ? ` · ${esc(A.by)}` : ''}${A.at ? ` · ${esc(fmtWhen(A.at))}` : ''}.</p>`);
   // 7. the rules
   const diff = [...new Set(Object.keys(Kpi.countDiff(cfg)).map(f => CNT_LBL[cntGroup(f)]).filter(Boolean))];
   out.push(`<li class="howrules">Counted with ${esc(R.from ? `the rules from ${ymLabel(R.from)}` : 'the first rules')}.${diff.length ? ` Changed from the default: ${esc(andList(diff.map(l => l[0].toLowerCase() + l.slice(1))))}.` : ''} <button type="button" class="linkbtn" data-rulesopen data-rulesset="${esc(R.from)}">See the rules</button></li>`);
@@ -30168,7 +30275,7 @@ function renderResults() {
   const edit = senior && locked;
   const cell = (x, c) => {
     const r = x.r, rk = rowKey(r);
-    if (edit && (c === 'fin' || c === 'earned')) return `<td class="r"><input class="cell adj${r._adj && r._adj[c] != null ? ' changed' : ''}" data-adj="${esc(rk)}" data-f="${c}" value="${esc(c === 'fin' ? (r.fin == null ? '' : (r.fin * 100).toFixed(1)) : (r.earned ?? ''))}" inputmode="decimal" aria-label="${c === 'fin' ? 'Final %' : 'Earned SR'} of ${esc(x.exp)}" title="${r._adj && r._adj[c] != null ? `Changed by ${esc(r._adj.by || '')}${r._adj.note ? ': ' + esc(r._adj.note) : ''}` : 'Calculated'}"></td>`;
+    if (edit && (c === 'fin' || c === 'earned')) return `<td class="r"><input class="cell adj${r._adj && r._adj[c] != null ? ' changed' : ''}" data-adj="${esc(rk)}" data-f="${c}" value="${esc(c === 'fin' ? (r.fin == null ? '' : (r.fin * 100).toFixed(1)) : (srWhole(r.earned) ?? ''))}" inputmode="decimal" aria-label="${c === 'fin' ? 'Final %' : 'Earned SR'} of ${esc(x.exp)}" title="${r._adj && r._adj[c] != null ? `Changed by ${esc(r._adj.by || '')}${r._adj.note ? ': ' + esc(r._adj.note) : ''}` : 'Calculated'}"></td>`;
     if (c === 'name') return `<td><button class="linkbtn nm" data-open="${esc(x.p._id)}" data-agent="${esc(x.p._id)}" dir="auto">${esc(x.exp)}</button>${r._adj ? ' <span class="pill warn" title="' + esc(r._adj.note || 'Changed by the senior manager') + '">changed</span>' : ''}</td>`;
     if (c === 'unit') return `<td>${esc(x.unit)}</td>`; if (c === 'spv') return `<td>${esc(x.spv || '–')}</td>`;
     if (c === 'one') return `<td>${x.os.st === 'none' ? '<span class="fst none">None</span>' : formStatusChip(x.os.o)}${x.os.o ? ' ' + sigChip(x.os.o) : ''}</td>`;
@@ -30317,7 +30424,7 @@ function renderPersonWs(p) {
     const sa = r.ks != null ? { s: r.ks, a: r.kat ?? r.ka } : (r.d || r.dx) ? (t => (t.sched || t.attended ? { s: t.sched, a: t.attended } : null))(Kpi.countDays(daysOfRow(r, Core.daysIn(+k.slice(0, 4), +k.slice(5))), countFor(k))) : null;   // as the incentive counts them
     const mini = (b, l, cls) => `<div class="${cls || ''}"><b>${esc(b)}</b><span>${esc(l)}</span></div>`;
     h += `<section class="sec"><h3>${esc(ymLabel(k))}</h3><div class="minis wsminis">${mini(pct(r.adh), 'Adherence Avr.', r.adh != null && r.adh < set.target ? 'bad' : '')}${mini(r.adhUnder ?? '–', 'Days under target')}${mini(mss(r.aht), 'AHT')}${mini(r.ded ?? '–', 'Deduction (min)')}${mini(pct(r.conf), 'Conformance')}
-      ${mini(sa ? `${sa.s} / ${sa.a}` : '–', 'Scheduled / Actual days')}${mini(r.absent ?? '–', 'Absent')}${mini(r.tardy == null ? '–' : Math.round(r.tardy), 'Tardy (min)')}${mini(pct1(r.fin), 'Final %')}${srHidden() ? mini(r._el ? (r._el.ok ? 'Yes' : 'No') : '–', 'Eligible') : mini(r.earned ?? '–', 'Earned SR')}${mini(r.wfExc ?? '–', 'Exceptions')}</div>${r._adj ? `<p class="hint">Changed by ${esc(r._adj.by || 'the senior manager')}${r._adj.note ? ': ' + esc(r._adj.note) : ''}.</p>` : ''}</section>`;
+      ${mini(sa ? `${sa.s} / ${sa.a}` : '–', 'Scheduled / Actual days')}${mini(r.absent ?? '–', 'Absent')}${mini(r.tardy == null ? '–' : Math.round(r.tardy), 'Tardy (min)')}${mini(pct1(r.fin), 'Final %')}${srHidden() ? mini(r._el ? (r._el.ok ? 'Yes' : 'No') : '–', 'Eligible') : mini(srWhole(r.earned) ?? '–', 'Earned SR')}${mini(r.wfExc ?? '–', 'Exceptions')}</div>${r._adj ? `<p class="hint">Changed by ${esc(r._adj.by || 'the senior manager')}${r._adj.note ? ': ' + esc(r._adj.note) : ''}.</p>` : ''}</section>`;
     if (r.kpi && r.kpi.length) h += `<section class="sec"><h3>KPI results${r.kc ? ' · ' + esc(r.kc) : ''}</h3><div class="tablewrap formtab"><table><thead><tr><th>KPI</th><th class="r">Weight</th><th>Target</th><th class="r">Result</th><th class="r">Ranking</th></tr></thead><tbody>${r.kpi.map(([n, w, t, v, rk]) => `<tr><td>${esc(n)}</td><td class="r">${w}%</td><td>${esc(t)}</td><td class="r num">${esc(v)}</td><td class="r">${rankChip(rk)}</td></tr>`).join('')}<tr class="tot"><td>Final</td><td></td><td></td><td class="r num">${pct1(r.fin)}</td><td class="r">${r.fr != null ? (+r.fr).toFixed(2) : '–'}</td></tr></tbody></table></div>${r.ks != null ? `<p class="hint">Days ${r.ka ?? '–'} of ${r.ks}${r.kat != null && r.kat !== r.ka ? ` (${r.kat} attended)` : ''}${srHidden() ? '' : ` · incentive target ${r.kt ?? '–'} SR · earned ${r.earned ?? '–'} SR`}.${r._el && !r._el.ok ? ` Not eligible: ${esc((r._el.why || []).join(', '))}.` : ''}</p>` : ''}${howDetailsHtml(r, k, p)}</section>`;
     if (r.hnd != null) h += `<section class="sec"><h3>Performance</h3><div class="pfgrid">${['ans', 'hnd', 'pAht', 'talk', 'hold', 'acw', 'heldR', 'xferR', 'out'].map(c => `<div><span>${esc(PFM[c][0])}</span><b>${esc(PFM[c][1](pfVal(r, c)))}</b></div>`).join('')}</div></section>`;
     if (r.wfShift != null) h += `<section class="sec"><h3>Workforce and exceptions</h3><div class="pfgrid wfgrid"><div><span>Shifts</span><b>${r.wfShift}</b></div><div class="${r.wfWorked < r.wfShift ? 'bad' : ''}"><span>Worked</span><b>${r.wfWorked}</b></div><div class="${r.wfAbs ? 'bad' : ''}"><span>No sign-on</span><b>${r.wfAbs}</b></div><div class="${r.wfLate ? 'bad' : ''}"><span>Late sign-ons</span><b>${r.wfLate}</b><small>${hmin(r.wfLateMin)}</small></div><div class="${r.wfShort ? 'bad' : ''}"><span>Short of shift</span><b>${r.wfShort}</b><small>${hmin(r.wfShortMin)}</small></div><div><span>Break changes</span><b>${r.wfBrk}</b></div><div><span>Signed on</span><b>${hmin(r.wfLogged)}</b></div><div class="${r.wfExc ? 'bad' : 'good'}"><span>Exceptions</span><b>${r.wfExc}</b></div></div></section>`;
@@ -30333,7 +30440,7 @@ function renderPersonWs(p) {
 function popHtmlWs(pid) {
   const p = effP(pid) || state.roster.find(x => x._id === pid); if (!p) return '';
   const k = wsMonthNow(), r = k ? rowOf(pid, k) : null, nm = gname(p) || p.name, set = state.settings, on = p.status !== 'Inactive', os = k ? oneStatus(pid, k) : { st: 'none' };
-  const cells = r ? [['Adherence', r.adh == null ? '<b>–</b>' : r.adh < set.target ? belowB(r.adh, pct(r.adh)) : `<b>${pct(r.adh)}</b>`], ['Final %', `<b>${pct1(r.fin)}</b>`], srHidden() ? ['Tardy', `<b>${r.tardy == null ? '–' : Math.round(r.tardy) + ' min'}</b>`] : ['Earned', `<b>${r.earned == null ? '–' : r.earned + ' SR'}</b>`], ['AHT', `<b>${mss(r.aht)}</b>`], ['Exceptions', `<b>${r.wfExc ?? '–'}</b>`], ['Absent', `<b>${r.absent ?? '–'}</b>`]] : [];
+  const cells = r ? [['Adherence', r.adh == null ? '<b>–</b>' : r.adh < set.target ? belowB(r.adh, pct(r.adh)) : `<b>${pct(r.adh)}</b>`], ['Final %', `<b>${pct1(r.fin)}</b>`], srHidden() ? ['Tardy', `<b>${r.tardy == null ? '–' : Math.round(r.tardy) + ' min'}</b>`] : ['Earned', `<b>${r.earned == null ? '–' : srWhole(r.earned) + ' SR'}</b>`], ['AHT', `<b>${mss(r.aht)}</b>`], ['Exceptions', `<b>${r.wfExc ?? '–'}</b>`], ['Absent', `<b>${r.absent ?? '–'}</b>`]] : [];
   return `<div class="ph"><span class="av" aria-hidden="true"${avStyle(nm)}>${esc(initials(nm))}</span><div class="pwho"><b dir="auto">${esc(nm)}</b>${spvLine(pid)}<small>${esc(unitOf(p))}</small></div><span class="stt${on ? ' on' : ''}">${on ? 'Active' : 'Inactive'}</span></div>
     ${cells.length ? `<div class="pmx">${cells.map(([l, v]) => `<div>${v}<span>${esc(l)}</span></div>`).join('')}</div>` : `<p class="subtle" style="margin:0">Not in the ${esc(k ? ymLabel(k) : '')} results.</p>`}
     <p class="phint">One-to-one: ${esc(os.st === 'none' ? 'none yet' : (FORM_STATUS.find(z => z[0] === os.st) || [, ''])[1].toLowerCase())} · Click for the full profile</p>`;
@@ -30829,7 +30936,7 @@ function attNewer(meta, k) {
 }
 /** when the month's last correction was made (its newest day), or '' */
 function attLastAt(k) { const E = attEditsOf(k); let t = ''; if (E) for (const v of E.values()) for (const d of Object.values((v && v.days) || {})) if (d && d.at && String(d.at) > t) t = String(d.at); return t; }
-/** the newest incentive file kept for a month (Export › Saved workbooks), and whether it is older than the month's last correction */
+/** the newest incentive file kept for a month (Build › Saved workbooks), and whether it is older than the month's last correction */
 function incKept(k) {
   const kept = REP.loaded ? REP.list.filter(x => x && x.k === k && x.kind === 'incentive').sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0] || null : null;
   return { kept, old: kept ? attNewer(kept, k) === 'changed' : false, last: kept ? attLastAt(k) : '' };
@@ -32397,7 +32504,7 @@ function renderCycle() {
 
 // ---------------------------------------------------------------- the incentive email: the senior manager's, to the champions
 // The incentive data email (for review, then final after the review) is sent from Supervisors › Incentive email with the incentive
-// file the WFM analysts build (WFM team › Export › Build incentive file). Each build is kept with the shared data (Saved workbooks),
+// file the WFM analysts build (WFM team › Build › Build incentive file). Each build is kept with the shared data (Saved workbooks),
 // so the month's newest file shows here by itself and is attached without the National IDs; a file dropped here is used instead.
 // The email itself is the one the WFM team page had (#v-email), moved into this page.
 Object.assign(state, { cycTab: 'close', incK: '' });
@@ -32539,7 +32646,7 @@ async function mail4(kind) {
     if (!L.length) { toast(`Nobody on the incentive list has an earned SR for ${M} yet.`); return; }
     if (!monthLocked(k)) toast(`${M} is not final yet: these are today's numbers. Finalize it on Results so they cannot change.`);
     if (off) setTimeout(() => toast(`Left off the form: ${plural(off, 'person', 'people')} with an earned SR of 0 or none.`), 2600);
-    const tot = L.reduce((a, x) => a + (finalEarned(x) || 0), 0), title = finalTitle(k), signers = signersNow();   // the total is the column's sum
+    const tot = L.reduce((a, x) => a + (finalExact(x) || 0), 0), title = finalTitle(k), signers = signersNow();   // the total adds the exact amounts (R15), shown as whole SR
     let bytes = null; try { bytes = await finalFormXlsx(title, L, tot, signers); } catch (e) { toast('Could not make the Excel file: ' + (e && e.message ? e.message : e)); }
     const gap = contactGap('form');   // no address yet: the draft opens with nobody in To, and the message says where it is filled in
     ok = await saveEml(title, { to: splitAddr(con.form), cc: [], subject: title, html: finalFormHtml(title, L, tot, signers), files: bytes ? [{ name: `${fileSafe(title)}.xlsx`, bytes }] : [], hint: gap, fix: gap ? CT_FIX : null });
@@ -32638,10 +32745,10 @@ async function reviewXlsx(L) {
   const S = new Writer2.Styles(), W = new Writer2.Sheet('Sheet1'), K = 'FF000000', box = { l: K, r: K, t: K, b: K };
   const cal = (sz, b, color = K) => ({ name: 'Calibri', sz, b, color });
   const sHead = S.get({ font: cal(12, true, 'FFFFFFFF'), fill: 'FFC00000', border: box, align: { h: 'center' } }), sTxt = S.get({ font: cal(11, false), border: box, align: { h: 'left' } });
-  const sPct = S.get({ font: cal(11, false), border: box, align: { h: 'center' }, numFmt: '0%' }), sNum = S.get({ font: cal(11, false), border: box, align: { h: 'center' } });
+  const sPct = S.get({ font: cal(11, false), border: box, align: { h: 'center' }, numFmt: '0%' }), sNum = S.get({ font: cal(11, false), border: box, align: { h: 'center' }, numFmt: '0' });   // the exact amount (R15), shown as whole SR
   [12.43, 36.43, 23, 12.43].forEach((w, i) => W.width(i + 1, w)); W.grid = true;
   ['ID', 'Name', 'Final %', 'Earned SR'].forEach((h, i) => W.set(1, i + 1, h, sHead)); W.heights[1] = 16.5;
-  L.forEach((x, j) => { const r = j + 2; W.set(r, 1, finalId(x.id), sTxt); W.set(r, 2, x.name, sTxt); W.set(r, 3, x.fin, sPct); W.set(r, 4, finalEarned(x), sNum); });
+  L.forEach((x, j) => { const r = j + 2; W.set(r, 1, finalId(x.id), sTxt); W.set(r, 2, x.name, sTxt); W.set(r, 3, x.fin, sPct); W.set(r, 4, finalExact(x), sNum); });
   return Writer2.pack([W], S, {}, {});
 }
 
@@ -32655,7 +32762,8 @@ function signersNow() { const L = String(contactsNow().signers || '').split('\n'
 const signRows = i => (i < 2 ? 2 : 3);   // as in his form: two rows for the first two, three for the others
 function finalTitle(k) { const [y, m] = k.split('-').map(Number), mo = MON[m - 1] + (MON[m - 1] !== MONTH_LONG[m - 1] ? '.' : ''); return `Final result For ${mo} ${y} Incentive`; }
 /** a person's earned SR on the form: 0 when not eligible, empty when the tool has none */
-const finalEarned = x => (x.el && !x.el.ok ? 0 : x.earned == null ? null : Math.round(x.earned));
+const finalExact = x => (x.el && !x.el.ok ? 0 : x.earned == null ? null : +x.earned);   // earned keeps its decimals (R15)
+const finalEarned = x => (finalExact(x) == null ? null : Math.round(finalExact(x)));   // and is shown as whole SR
 const finalId = id => (/^[1-9]\d{0,14}$/.test(String(id || '')) ? Number(id) : String(id || ''));
 function finalFormHtml(title, L, tot, signers) {
   const W = [91.2, 242.65, 134.65, 71.0, 27.3], B = 'solid windowtext 1.0pt', RED = '#C00000', NB = '&nbsp;', px = pt => Math.round(pt * 4 / 3);
@@ -32686,7 +32794,7 @@ async function finalFormXlsx(title, L, tot, signers) {
   const st = (font, o = {}) => S.get({ font, bstyle: 'medium', border: box, align: { h: 'center' }, ...o });
   const cal = (sz, b, color = K) => ({ name: 'Calibri', sz, b, color }), ver = (sz, b, color = K) => ({ name: 'Verdana', sz, b, color });
   const sTitle = S.get({ font: cal(14, true), fill: WH, align: { h: 'center' } }), sHead = st(cal(12, true, WH), { fill: RED }), sId = st(ver(10, false));
-  const sName = st(cal(11, false), { fill: WH, align: {} }), sPct = st(cal(11, false), { numFmt: '0%' }), sCell = st(cal(11, false));
+  const sName = st(cal(11, false), { fill: WH, align: {} }), sPct = st(cal(11, false), { numFmt: '0%' }), sCell = st(cal(11, false)), sSR = st(cal(11, false), { numFmt: '0' });   // sSR: the exact amount shown as whole SR (R15)
   const sTot = st(cal(12, true, WH), { fill: RED, numFmt: '#,##0' }), sSigHead = st(ver(8, true, WH), { fill: RED }), sSigHeadL = st(ver(8, true, WH), { fill: RED, align: {} });
   const sSig = st(ver(8, true)), sSigBox = st(ver(8, false));
   [12.42578125, 36.42578125, 23, 12.42578125, 5.28515625].forEach((w, i) => W.width(i + 1, w));
@@ -32694,7 +32802,7 @@ async function finalFormXlsx(title, L, tot, signers) {
   W.set(1, 1, title, sTitle); for (let c = 2; c <= 5; c++) W.set(1, c, null, sTitle); W.merge(1, 1, 1, 5);
   ['ID', 'Name', 'Final %', 'Earned SR', null].forEach((h, i) => W.set(2, i + 1, h, sHead)); W.heights[2] = 16.5;
   let r = 3;
-  for (const x of L) { W.set(r, 1, finalId(x.id), sId); W.set(r, 2, x.name, sName); W.set(r, 3, x.fin, sPct); W.set(r, 4, finalEarned(x), sCell); W.set(r, 5, null, sCell); W.heights[r] = 16.5; r++; }
+  for (const x of L) { W.set(r, 1, finalId(x.id), sId); W.set(r, 2, x.name, sName); W.set(r, 3, x.fin, sPct); W.set(r, 4, finalExact(x), sSR); W.set(r, 5, null, sCell); W.heights[r] = 16.5; r++; }
   for (let c = 1; c <= 3; c++) W.set(r, c, null, sHead); W.merge(r, 1, r, 3); W.set(r, 4, Math.round(tot), sTot); W.set(r, 5, null, sCell); W.heights[r] = 16.5; r++;
   for (let c = 1; c <= 5; c++) W.set(r, c, null, sCell); W.heights[r] = 16.5; r++;
   W.set(r, 1, null, sSigHead); W.set(r, 2, null, sSigHead); W.merge(r, 1, r, 2); W.set(r, 3, 'Designation', sSigHeadL); W.set(r, 4, 'Signature', sSigHead); W.set(r, 5, 'Date', sSigHead); W.heights[r] = 16.5; r++;
@@ -33050,7 +33158,7 @@ async function meKpiPdf() {
   const M = state.me, k = state.meMonth, rec = M && M.months[k], r = rec && rec.row, P = (M && M.prof) || {}; if (!r || !r.kpi) return;
   const card = { agent: { name: P.name || r.n, id: P.nid || r.id || '', team: P.team || '', teamName: P.teamName || '', brand: P.brand || '' }, scorecard: r.kc || '',
     rows: r.kpi.map(([name, w, target, result, rank]) => ({ name, weight: `${w}%`, target, result, rank })),
-    sum: { finalRank: r.fr != null ? (+r.fr).toFixed(2) : '–', finalPct: pct1(r.fin), sched: r.ks ?? '–', actual: r.ka ?? '–', daysPct: r.ks ? pct1(r.ka / r.ks) : '–', target: rec.status === 'final' ? r.kt ?? '–' : '–', earned: rec.status === 'final' ? r.earned ?? '–' : 'when final', missing: '', comment: '' } };
+    sum: { finalRank: r.fr != null ? (+r.fr).toFixed(2) : '–', finalPct: pct1(r.fin), sched: r.ks ?? '–', actual: r.ka ?? '–', daysPct: r.ks ? pct1(r.ka / r.ks) : '–', target: rec.status === 'final' ? srWhole(r.kt) ?? '–' : '–', earned: rec.status === 'final' ? srWhole(r.earned) ?? '–' : 'when final', missing: '', comment: '' } };
   try { const bytes = await Forms.kpiCards([card], { period: ymLabel(k), logo: await logoPixels() }); await save(`KPI card - ${normSpace(card.agent.name).replace(/[\\/:*?"<>|]/g, '')} - ${ymLabel(k)}.pdf`, new Blob([bytes], { type: 'application/pdf' })); }
   catch (e) { toast('Could not make the PDF: ' + (e && e.message ? e.message : e)); }
 }
@@ -35680,16 +35788,16 @@ interPicker.addEventListener('change', async () => { const f = interPicker.files
 // Insight: Analytics (departments and months), Agents (every measure per agent) and Interactions (the interactions export).
 // Keep: Data (export and import of everything). Each role sees its own tabs; the senior manager reads.
 Object.assign(state, { agQ: '', agSort: 'adh', agDir: 'asc', agUnit: '', agSpv: '', agCols: 'core', wfmAt: '' });
-const WFM_TABS = [['import', 'Import'], ['review', 'Review'], ['export', 'Export'], ['emails', 'Emails'], ['run', 'Daily run'], ['daily', 'Daily'], ['wrun', 'Weekly run'], ['analytics', 'Analytics'], ['agents', 'Agents'], ['inter', 'Interactions'], ['data', 'Data']];
-const WFM_STEPS = ['import', 'review', 'export'];   // the month's build, shown on the WFM team page
-const WFM_GROUPS = [['This month', ['import', 'review', 'export', 'emails']], ['Every day', ['run', 'daily']], ['Every week', ['wrun']], ['Insight', ['analytics', 'agents', 'inter']], ['Keep', ['data']]];   // Edition 2.0: the day's work in one Daily run, the week's in one Weekly run
+const WFM_TABS = [['import', 'Import'], ['export', 'Build'], ['emails', 'Deduction email'], ['run', 'Daily run'], ['daily', 'Daily'], ['wrun', 'Weekly run'], ['analytics', 'Analytics'], ['agents', 'Agents'], ['inter', 'Interactions'], ['review', 'People'], ['hist', 'History'], ['data', 'Data']];
+const WFM_STEPS = ['import', 'review', 'export', 'hist'];   // the month's build, shown on the WFM team page (People and History are the build's Review page, kept under Keep)
+const WFM_GROUPS = [['This month', ['import', 'export', 'emails']], ['Every day', ['run', 'daily']], ['Every week', ['wrun']], ['Insight', ['analytics', 'agents', 'inter']], ['Keep', ['review', 'hist', 'data']]];   // Edition 2.0 (4.0): 1 Import with Resolve, 2 Build, 3 Deduction email; the roster and the history kept under Keep   // Edition 2.0: the day's work in one Daily run, the week's in one Weekly run
 /** every email the WFM team sends, in one place shared by the WFM manager and the WFM analysts: the four daily brand emails and
     the month's deduction and absences emails. Both can edit them and send them (the tool copies them or opens them in Outlook). */
 const canWfmMail = () => hasRole('admin', 'wfm', 'user');
 Object.assign(state, { mailSub: '' });
 function wfmTabsFor() { return WFM_TABS.filter(([t]) => ((t === 'daily' || t === 'run') && !dailyShown() ? false : t === 'run' ? isBuilder() || canDailyMail() : WFM_STEPS.includes(t) ? isBuilder() : t === 'emails' ? canWfmMail() : t === 'wrun' ? canWeekly() || canPerf() : t === 'data' ? canBackup() : true)); }
 /** the tab now on screen: a step of the month's build, or a WFM tab */
-const wfmTabNow = () => (state.ws === 'build' ? (WFM_STEPS.includes(state.step) ? state.step : 'import') : state.wfmTab);
+const wfmTabNow = () => (state.ws === 'build' ? (state.step === 'review' && state.tab === 'history' ? 'hist' : WFM_STEPS.includes(state.step) ? state.step : 'import') : state.wfmTab);
 /** the WFM team page's header: the title, the tabs of the role (with what each needs), and the actions of the tab */
 function renderWfmHead() {
   const head = $('wfmHead'); if (!head) return;
@@ -35697,7 +35805,7 @@ function renderWfmHead() {
   const tabs = wfmTabsFor(), have = new Set(tabs.map(x => x[0])), cur = wfmTabNow(), lab = Object.fromEntries(WFM_TABS);
   const unsent = canDailyMail() ? (dmUnsent()[0] || { left: [] }).left.length : 0;
   const badge = t => {
-    if (t === 'import') { const n = nSlots(); return `<span class="cnt${n === 4 ? ' good' : ''}" aria-label="${n} of 4 Genesys exports">${n}/4</span>`; }
+    if (t === 'import') { const n = nSlots(), q = rsvCounts().dec; return `<span class="cnt${n === 4 ? ' good' : ''}" aria-label="${n} of 4 Genesys exports">${n}/4</span>${q ? `<span class="cnt warn" aria-label="${plural(q, 'decision')} waiting in Resolve">${q}</span>` : ''}`; }
     if (t === 'review') { let n = 0; try { n = state.ctx ? checkNotes().filter(x => x.sev === 'decide' || x.sev === 'warn').length : 0; } catch (e) { /* the checks are drawn once the month is read */ } return n ? `<span class="cnt warn" aria-label="${plural(n, 'check')} to look at">${n}</span>` : ''; }
     if (t === 'export') return freshBuild() ? '<svg class="tick" width="13" height="13" aria-label="Built"><use href="#i-check"/></svg>' : '';
     if (t === 'run') return unsent ? `<span class="cnt warn" aria-label="${plural(unsent, 'daily email')} to send">${unsent}</span>` : '';
@@ -35716,7 +35824,9 @@ function renderWfmHead() {
 }
 /** a WFM team tab: a step of the build, or a WFM tab */
 function wfmGo(t, focus) {
-  if (WFM_STEPS.includes(t)) { state.wfmAt = 'build'; setStep(t); }
+  if (t === 'hist') { state.wfmAt = 'build'; setStep('history'); }   // Keep › History: the build's Review page on its History tab
+  else if (t === 'review') { state.wfmAt = 'build'; setStep(state.step === 'review' && state.tab !== 'history' ? 'review' : 'people'); }   // Keep › People
+  else if (WFM_STEPS.includes(t)) { state.wfmAt = 'build'; setStep(t); }
   else { const was = state.ws === 'wfm' && state.wfmTab === t; state.wfmAt = 'wfm'; state.wfmTab = t; if (state.ws !== 'wfm') setWs('wfm'); else { renderWs(); if (!was) animIn($('v-wfm')); } }
   if (focus) { const b = $('wfmTabs').querySelector(`[data-wt="${t}"]`); if (b) b.focus(); }
 }
@@ -36002,7 +36112,7 @@ function renderUpd() {
     const bad = R.bad.length ? `<details class="updbad" open><summary>${plural(R.bad.length, 'line')} not read</summary><ul>${R.bad.slice(0, 30).map(b => `<li><span dir="auto">${esc(b.text)}</span> <span class="subtle">${esc(b.why)}</span></li>`).join('')}</ul></details>` : '';
     const none = !R.groups.length && !R.bad.length ? '<p class="hint">Nothing to change was found. Paste the table (Name and the days, like 27-Oct; or a day, a name and the reason on each line), or type a line like: set Nawaf as absent on 10 Oct.</p>' : '';
     prev = `<div class="updprev" aria-live="polite"><p class="hint">Read from ${esc(state.updFrom || 'the box')}: ${plural(R.groups.length, 'person', 'people')}${R.table ? ' from a table' : ''}. Untick a day to leave it as it is.</p>${grp}${bad}${none}
-      <div class="acts updgo"><button class="btn primary" data-updapply${n ? '' : ' disabled'}>${n ? `Apply ${plural(n, 'change')}${people > 1 ? ` for ${people} people` : ''}` : 'Nothing to apply'}</button><button class="btn ghost" data-updclear>Clear</button></div></div>`;
+      <div class="acts updgo">${n && updCanRebuild() ? '<button class="btn primary" data-updrebuild>Apply and rebuild</button>' : ''}<button class="btn${n && updCanRebuild() ? '' : ' primary'}" data-updapply${n ? '' : ' disabled'}>${n ? `Apply ${plural(n, 'change')}${people > 1 ? ` for ${people} people` : ''}` : 'Nothing to apply'}</button><button class="btn ghost" data-updclear>Clear</button></div></div>`;
   }
   // what was applied from here over the period: each month's days in it (a final month's: the deduction's own corrections)
   const byP = new Map();
@@ -36071,6 +36181,18 @@ function updSelected() {
   const R = state.updRes; if (!R) return [];
   return updRowsOf(R).flatMap(({ g, pid, rows }) => rows.filter(r => r.on).map(r => ({ pid, k: r.k, day: r.day, v: r.c.v, exc: r.c.exc, why: r.c.why, clear: r.c.clear, note: (g.src === 'typed' ? g.text : `${g.text} · from ${state.updFrom || 'an update'}`).slice(0, 200) })));
 }
+/** Apply and rebuild (Edition 2.0): the WFM analysts, with the month's exports read, make the corrections the month's and build the
+    incentive file again in one go, after one dialog */
+const updCanRebuild = () => isBuilder() && !!state.ctx;
+function askUpdRebuild(btn) {
+  const sel = updSelected(); if (!sel.length || !updCanRebuild()) return;
+  const people = new Set(sel.map(c => c.pid)).size;
+  $('urDlgBody').innerHTML = `<p>${plural(sel.length, 'change')} for ${plural(people, 'person', 'people')} become the month's corrections: every sheet, both workbooks and the final email follow them.</p>
+    <p>Then the incentive file for <b>${esc(ymLabel(monthKey()))}</b> is built again, so the senior manager has them.</p><p class="hint">Nothing is sent or uploaded. Ctrl Z takes the corrections back.</p>`;
+  openDlg('dUpdRebuild', btn);
+}
+$('urCancel').addEventListener('click', () => closeDlg());
+$('urGo').addEventListener('click', async () => { closeDlg(false, false); if (!updApply()) return; if (updCanRebuild()) await buildInc(); });
 function updApply() {
   if (!canUpd() || !state.updRes) return;
   const sel = updSelected(); if (!sel.length) return;
@@ -36091,13 +36213,14 @@ function updApply() {
     if (state.db) queueWrite(at2, () => state.db.doc(at2).set(body)).catch(e => toast(`Not saved (${(e && e.code) || 'error'}).`));
     if (!fix && agentHasAccount(pid)) setTimeout(() => publishAgent(pid, k, { quiet: true }), 900);   // the agent's own page follows (a final month's stays)
   }
-  if (!undo.length) return;
+  if (!undo.length) return false;
   state.attEditsVer++; state.dedFixVer++;
   markFresh('attendance', `${[...names].slice(0, 2).join(', ')}${names.size > 2 ? ` and ${names.size - 2} more` : ''}: ${plural(n, 'day')}`);
   state.updRes = null; state.updText = ''; state.updPick = {}; state.updOn = {}; state.updNote = '';
   updAfter(ks);
   const kept = REP.loaded && [...ks].some(k => REP.list.some(x => x && x.k === k && x.kind === 'incentive'));   // an incentive file the senior manager has already
-  undoable(`Applied: ${plural(n, 'day')} for ${plural(names.size, 'person', 'people')}. Every sheet, the workbooks and the final email have them${kept ? '; build the incentive file again (Export) so the senior manager has them too' : ''}.`, { undo: () => updRestore(undo), redo: () => updRestore(redoL), keys: undo.map(u => `${u.fix ? 'dedfix' : 'att'}/${u.k}/edits/${u.pid}`), finalOk: true, can: () => canUpd() });
+  undoable(`Applied: ${plural(n, 'day')} for ${plural(names.size, 'person', 'people')}. Every sheet, the workbooks and the final email have them${kept ? '; build the incentive file again (Build) so the senior manager has them too' : ''}.`, { undo: () => updRestore(undo), redo: () => updRestore(redoL), keys: undo.map(u => `${u.fix ? 'dedfix' : 'att'}/${u.k}/edits/${u.pid}`), finalOk: true, can: () => canUpd() });
+  return true;
 }
 /** the corrections as they were before (Undo), or without the ones made from here (Remove) */
 function updRestore(L, msg) {
@@ -36138,6 +36261,7 @@ $('wfmUpd').addEventListener('click', e => {
   else if (t.matches('[data-updfile]')) $('wfmUpd').querySelector('[data-updpick]').click();
   else if (t.matches('[data-updclear]')) { state.updRes = null; state.updText = ''; state.updNote = ''; state.updPick = {}; state.updOn = {}; renderUpd(); }
   else if (t.matches('[data-updapply]')) updApply();
+  else if (t.matches('[data-updrebuild]')) askUpdRebuild(t);
   else if (t.matches('[data-updrm]')) updRemove(t.dataset.updrm);
 });
 $('wfmUpd').addEventListener('change', e => {
@@ -36790,7 +36914,7 @@ $('upCard').addEventListener('click', async e => {
 
 // ---------------------------------------------------------------- SAVED WORKBOOKS: every build is kept, locked, with the shared data
 // The monthly workbook and the incentive file are kept after each build (the latest of each kind per month) as locked records
-// like the rest of the data: Export › Saved workbooks downloads them again or deletes them. Only the WFM team opens them.
+// like the rest of the data: Build › Saved workbooks downloads them again or deletes them. Only the WFM team opens them.
 const REP = { list: [], loaded: false, confirm: '' };
 async function repKeep(name, bytes, kind) {
   if (!isBuilder()) return '';
@@ -37238,11 +37362,11 @@ function findPages(role) {
   const wfm = tab => () => { state.wfmTab = tab; setWs('wfm'); renderWs(); };
   if (W.includes('build')) {
     add('import', 'Import the month\'s files', 'import|upload|drop files|exports|build the month', 'WFM team', () => setStep('import'));
-    add('people', 'Review: people and names', 'review|roster|names|people list', 'WFM team', () => setStep('people'));
+    add('people', 'Keep › People: the roster and its names', 'review|roster|names|people list|keep', 'WFM team', () => setStep('people'));
     add('matchsys', 'Match system names: the Genesys names nobody matches yet', 'match system names|system names|genesys names|match names|link names|unmatched names|names not on the roster', 'WFM team', () => { setStep('people'); openMatch(null); });
     add('dups', 'Duplicates: people entered twice, combined into one', 'duplicates|duplicate|entered twice|same person twice|combine|merge people|double names|same national id', 'WFM team', () => openDups());
     add('sysasname', 'Use the Genesys names as the names', 'use system names as names|genesys names as names|rename to the genesys name|system name as name', 'WFM team', () => { setStep('people'); askSysNames(); });
-    add('issues', 'Review: things to check', 'issues|checks|problems|to check', 'WFM team', () => setStep('issues'));
+    add('issues', 'Import › Resolve: the decisions waiting', 'resolve|issues|checks|problems|to check|decisions', 'WFM team', () => setStep('import'));
     add('kpitab', 'KPI results of the month', 'kpi results|kpi tab', 'WFM team', () => setStep('kpi'));
     add('histtab', 'History of past months', 'history|past months|previous months', 'WFM team', () => setStep('history'));
     add('export', 'Build the Excel workbook', 'export|excel|workbook|build excel|download', 'WFM team', () => setStep('export'));
@@ -38547,9 +38671,9 @@ function todayItems() {
   }
   if (hasRole('admin', 'user') && state.ctx && (state.issues || []).length) add('info', `${plural(state.issues.length, 'name')} to check in this month's exports`, 'Link each unknown name to a person, or add them.', 'step:issues', 'Review');
   if (isBuilder() && state.ctx) {   // the month's decisions, before the build: the checks, and the sure fixes the roster scan found
-    let dec = 0, sure = 0; try { dec = checkNotes().filter(n => n.sev === 'decide').length; } catch (e) { dec = 0; } try { sure = rosterScan().filter(f => f.g === 'sure').length; } catch (e) { sure = 0; }
-    if (sure) add('todo', `${plural(sure, 'sure fix', 'sure fixes')} ready for the roster`, 'Rows that are not people, duplicates the tool is sure of, IDs found by the Genesys name: one click applies them all, one Undo takes them back.', 'rosterfix', 'Fix the roster');
-    if (dec) add('todo', `${plural(dec, 'decision')} waiting in Review › Checks`, 'Each check says what happened and offers its fix in place.', 'step:review', 'Review');
+    let dec = 0, sure = 0; try { ({ dec, sure } = rsvCounts()); } catch (e) { dec = 0; sure = 0; }   // Edition 2.0: one queue, Import › Resolve
+    if (sure) add('todo', `${plural(sure, 'sure fix', 'sure fixes')} ready in Resolve`, 'Rows that are not people, duplicates the tool is sure of, IDs found by the Genesys name: Apply sure fixes applies them all, one Undo takes them back.', 'step:import', 'Resolve');
+    if (dec) add('todo', `${plural(dec, 'decision')} waiting in Import › Resolve`, 'Each card shows its evidence and its choices: J and K move, 1 to 4 choose, S is Not now.', 'step:import', 'Resolve');
     const H = state.history[monthKey()];
     if (!(H && !H.daily)) { let miss = []; try { miss = mwAttMissing(); } catch (e) { miss = []; }
       if (miss.length) add('todo', `Attendance not in yet: ${plural(miss.length, 'team')}`, `${miss.slice(0, 6).map(g => g.dep + (g.spv ? ` (${g.spv})` : '')).join(', ')}${miss.length > 6 ? '…' : ''}. Make their templates on Import, or drop the filled ones as they come back.`, 'step:import', 'Import'); }
@@ -39217,7 +39341,7 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
 // by a link it says "Not one of your pages" with the way back. Nothing here reads or writes any data the role could not before.
 const WS_LABEL = { dash: 'Dashboard', build: 'WFM team', team: 'Team', results: 'Results', cycle: 'Supervisors', wfm: 'WFM team', quality: 'Quality', me: 'My page', show: 'Showcase', wait: 'Waiting for access', blocked: 'Not one of your pages' };
 const WS_ICON = { dash: 'i-home', build: 'i-up', team: 'i-team', results: 'i-check', cycle: 'i-clock', wfm: 'i-chart', quality: 'i-star', me: 'i-user', show: 'i-present' };
-const STEP_LABEL = { import: 'Import', review: 'Review', export: 'Export', email: 'Email' };
+const STEP_LABEL = { import: 'Import', review: 'People', export: 'Build', email: 'Email' };
 const mqPhone = matchMedia('(max-width: 767.98px)'), mqLaptop = matchMedia('(max-width: 1279.98px)');
 const lsGet3 = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
 
@@ -39506,13 +39630,13 @@ const DEPT = [
     'At month end, the numbered tabs are the month\'s steps, in order: <b>1 Import</b>, <b>2 Review</b>, <b>3 Export</b>, <b>4 Emails</b>. On <b>Import</b>, drop every file of the month at once: the four Genesys exports, the supervisors\' filled attendance templates, the IDs file and the quality Final EVAL (the KPIs are worked out in the tool). The tool recognises each file on this computer and sends it where it belongs; anything it is not sure about, it asks.',
     '<b>Attendance</b>: CC and SM are counted from the Schedule and the Agent Status Timeline by themselves. For TS, MG, CT, QA, DE and WF, <b>Import › Attendance templates</b> makes one file per department for the month (one per supervisor when a department has several; or all of them as one .zip). Each opens on <b>How to fill</b>: a row only for each late, absent, leave or day off, every other day counts as a working day. Drop the filled files on Import.',
     'The CT team can send its <b>incentive workbook</b> instead (CT - Incentive - month, .xlsb or .xlsx: a block per day with the tickets, hours, % and Attendance). Drop it on Import: each CT agent\'s days come from its Attendance column, matched by the National IDs in its own list, and the month\'s <b>Utilization</b> (the average of each day\'s %) counts in the CT scorecard. It is never taken for the IDs file.',
-    'Type the month\'s <b>DRC-CSAT</b> once (on Import or on Review › KPI results): it counts for every agent.',
-    'On <b>Review › KPI results</b>, under the table: <b>Month figures</b> takes the floor\'s numbers once a month, one per brand (Service Level, Floor QoS / Empowerment, AHT, Resources Adherence, Utilization, Digital and Complaints resolution time) for the SPVs\', specialists\' and managers\' cards; <b>Typed by hand</b> takes a value for one person that is in no file (Staff Satisfaction, Digital projects, CST compliance…), or NA when a KPI does not apply. The scores follow at once.',
-    '<b>Review › People</b>: use <b>Match system names</b> to apply every Genesys name at once, and <b>Duplicates</b> to combine people entered twice. <b>Checks</b> lists what the tool needs you to decide.',
-    '<b>Export</b>: <b>Build Excel</b> makes the deduction workbook, kept locked in <b>Saved workbooks</b> to download again (a plain copy in MC Data › MC Reports only if you choose it). People with no schedule in the month are left out of every sheet (Settings; Review › Checks names them).',
-    '<b>Export › Build incentive file</b>: the incentive data workbook. It is kept with the shared data for the senior manager, who sends the incentive email to the champions (Supervisors › Incentive email); build it again after corrections and the senior manager gets the newer one. The card says so when the month\'s corrections changed after the file was built.',
+    'Type the month\'s <b>DRC-CSAT</b> once (on Import or on Keep › People › KPI results): it counts for every agent.',
+    'On <b>Keep › People › KPI results</b>, under the table: <b>Month figures</b> takes the floor\'s numbers once a month, one per brand (Service Level, Floor QoS / Empowerment, AHT, Resources Adherence, Utilization, Digital and Complaints resolution time) for the SPVs\', specialists\' and managers\' cards; <b>Typed by hand</b> takes a value for one person that is in no file (Staff Satisfaction, Digital projects, CST compliance…), or NA when a KPI does not apply. The scores follow at once.',
+    '<b>Keep › People</b>: use <b>Match system names</b> to apply every Genesys name at once, and <b>Duplicates</b> to combine people entered twice. <b>Import › Resolve</b> lists what the tool needs you to decide.',
+    '<b>Build</b>: <b>Build all</b> makes the month at once, after one question; <b>Build Excel</b> makes the deduction workbook, kept locked in <b>Saved workbooks</b> to download again (a plain copy in MC Data › MC Reports only if you choose it). People with no schedule in the month are left out of every sheet (Settings; Review › Checks names them).',
+    '<b>Build › Build incentive file</b>: the incentive data workbook. It is kept with the shared data for the senior manager, who sends the incentive email to the champions (Supervisors › Incentive email); build it again after corrections and the senior manager gets the newer one. The card says so when the month\'s corrections changed after the file was built.',
     '<b>Refresh data</b> (the round arrows at the top of every page) reads the shared data again at once and counts the month again: use it when a change made on another computer has not shown yet.',
-    '<b>Export › Smart-Link attendance</b>: first, <b>Set Smart-Link\'s list from its file</b> once (any of Smart-Link\'s attendance files: its ID and Name columns), so the file holds exactly Smart-Link\'s agents, the SM agents and those on Virgin too. Then the month\'s attendance of those agents in Smart-Link\'s own file (Smart-Link Attendance -Sep 2026.xlsx): each day\'s code, the late minutes and the counts with Smart-Link\'s formulas, and the National IDs, as Smart-Link\'s file has them. It is made from the shared month, with the supervisors\' corrections, and kept in Saved workbooks; send it to Smart-Link yourself.',
+    '<b>Build › Smart-Link attendance</b>: first, <b>Set Smart-Link\'s list from its file</b> once (any of Smart-Link\'s attendance files: its ID and Name columns), so the file holds exactly Smart-Link\'s agents, the SM agents and those on Virgin too. Then the month\'s attendance of those agents in Smart-Link\'s own file (Smart-Link Attendance -Sep 2026.xlsx): each day\'s code, the late minutes and the counts with Smart-Link\'s formulas, and the National IDs, as Smart-Link\'s file has them. It is made from the shared month, with the supervisors\' corrections, and kept in Saved workbooks; send it to Smart-Link yourself.',
     '<b>Emails › Deduction and absences</b>: send the deduction for review, then the final after the review deadline (it lists what changed). Its attachment is one workbook with the Attendance Report and the Monthly Deduction, without National IDs. The email, its tables and its workbook run from the 13th of the month before to the 12th of the month (November\'s: 13 Oct – 12 Nov; Settings › Deduction period), the Attendance Report Virgin only: for the month\'s first days, drop the supervisors\' attendance sheets (and the month\'s Schedule and Agent Status Timeline for the minutes) in <b>The period</b> box, beside the email.',
     '<b>Corrections after the review</b> (above the deduction email): when a champion or a supervisor sends corrections, paste the table from their email (Name, Team, Dep and the days, like 27-Oct with SL leaves), drop the email itself (.msg or .eml) or a sheet, or type them, one a line: <i>set Nawaf as absent on 10 Oct</i>, <i>Sara K. SL 27-29 Oct</i>, <i>Omar late 20 min on 5 Oct</i>, <i>clear Nawaf 10 Oct</i>. Exceptions too, as the supervisors list them (a day, the name and the reason: <i>Oct-22 · Name · Excuse</i>, <i>PC loading for 2 min</i>, <i>4:00 PM - 4:30 PM</i>): the day\'s lateness is excused and its minutes, or the whole day, come off the deduction (the Diff); a leave changes the Attendance Report and that day\'s deduction goes. You see each day (now → new) and choose when two people have the name; <b>Apply</b> makes them the month\'s corrections, so every sheet, the workbooks and the final email have them. Undo, or Remove in the list, takes them back.',
     '<b>WFM team › Data</b>: <b>Export all data</b> puts everything the tool keeps in one file locked with a password you choose (to keep a copy, or to move the data to another folder or computer); <b>Import data</b> brings it back. Accounts and passwords are never in it.',
@@ -39942,7 +40066,7 @@ function readinessHtml() {
     <p class="cap keep">${ready ? (wr.length || left ? 'The workbook can be built now; the warnings below say what it would leave out.' : 'Nothing is left out.') : esc(buildBlocker()) + '.'}</p>
     <h3>What would block it</h3><ul class="checklist">${items.filter(x => x.block).map(x => `<li><span class="ck ${x.ok ? 'ok' : 'no'}" aria-hidden="true"><svg width="12" height="12"><use href="#${x.ok ? 'i-check' : 'i-dash'}"/></svg></span><span>${esc(x.t)}</span></li>`).join('')}</ul>
     ${wr.length || left ? `<h3>What it would leave out</h3><ul class="checklist">${left ? `<li><span class="ck wa" aria-hidden="true"><svg width="12" height="12"><use href="#i-bang"/></svg></span><span>${plural(left, 'name')} in the exports not on the roster${isBuilder() ? ' <button class="linkbtn" data-go="match">Match names…</button>' : ''}</span></li>` : ''}${wr.map(x => `<li><span class="ck wa" aria-hidden="true"><svg width="12" height="12"><use href="#i-bang"/></svg></span><span>${esc(x.t)}</span></li>`).join('')}</ul>` : ''}
-    <button class="btn primary" data-go="export"${ready ? '' : ' disabled'}>Continue to Export</button>`;
+    <button class="btn primary" data-go="export"${ready ? '' : ' disabled'}>Continue to Build</button>`;
 }
 function renderChecks() {
   const N = checkNotes(), blocking = canBuild() ? 0 : 1, F = state.chkFilter;
@@ -40056,7 +40180,7 @@ function askBuild(btn) {
   $('buildDlgBody').innerHTML = `<p>This writes <b>${esc(fileNameOut())}</b> on this computer: nine sheets, formula-driven, for ${plural(shown || rosterRows().length, 'person', 'people')} from ${plural(n, 'export')}${state.attFiles.length ? ` and ${plural(state.attFiles.length, 'attendance sheet')}` : ''}.</p>
     <p class="hint">Nothing is sent or uploaded. ${state.built ? (stale ? 'The earlier file stays as it was; this makes a new one with your latest changes.' : 'The earlier file stays as it was; this makes a new one.') : 'Your browser asks where to save it, or saves it to Downloads.'}</p>
     ${state.issues.length ? `<p class="warnline"><svg class="sti" aria-hidden="true"><use href="#i-alert"/></svg>${plural(state.issues.length, 'name')} in the exports ${state.issues.length === 1 ? 'is' : 'are'} not on the roster and will be left out.</p>` : ''}
-    <p class="hint">${state.db ? 'A locked copy is kept with the shared data (Export › Saved workbooks), so you can download it again later.' : 'A copy is kept in this browser (Export › Saved workbooks).'}</p>
+    <p class="hint">${state.db ? 'A locked copy is kept with the shared data (Build › Saved workbooks), so you can download it again later.' : 'A copy is kept in this browser (Build › Saved workbooks).'}</p>
     ${state.db && state.db.folder ? `<label class="check keeprep"><input type="checkbox" id="buildKeep"${lsGet('mc-keep-reports') === '1' ? ' checked' : ''}> Also put a plain copy in <b>${esc(reportsWhere())}</b>, to open in Excel from the folder</label><p class="hint warnline"><svg class="sti" aria-hidden="true"><use href="#i-alert"/></svg>Not locked: anyone who can open the shared folder, agents included, can open it and see every agent's IDs, deductions and absences. The incentive file goes there too.</p>` : ''}`;
   openDlg('dBuild', btn);
 }
@@ -40905,6 +41029,93 @@ $('rfBody').addEventListener('click', e => {
   const next = $('rfBody').querySelector('.rfitem .btn.primary, [data-rfall]'); if (next) next.focus();
 });
 
+// ---------------------------------------------------------------- Import › Resolve (Edition 2.0)
+// Every decision the month's data needs, in one queue under Import's drop (Master Document 4.2 and 7, "The Resolve queue"): one
+// line at the top with the sure fixes ready and Apply sure fixes (one change in the history), then one card per decision, the
+// most blocking first: the question, its evidence, its choices as buttons, and Not now. A filter row narrows the cards by kind.
+// J and K move between the cards, 1 to 4 choose, Enter takes a card's first choice, S is Not now.
+// The cards are the roster scan's findings to check (Fix the roster: names nobody matches, one person under two spellings, a
+// missing or odd National ID, a status the exports contradict, the IDs file's questions) and the checks that wait for a decision
+// (Review › Checks). Each answer runs the same code as there, so it is kept in the same records and is in Undo, and the queue
+// counts the month again after it. Nothing new is stored: Not now is for this session, as in Fix the roster.
+Object.assign(state, { rsvKind: 'all', rsvSkip: new Set() });
+const RSV_KINDS = [['all', 'All'], ['names', 'Names'], ['dups', 'Duplicates'], ['ids', 'IDs'], ['status', 'Status'], ['values', 'Values'], ['other', 'Other']];
+const RSV_ORDER = { names: 0, dups: 1, ids: 2, status: 3, values: 4, other: 5 };   // the most blocking first: a name nobody matches is left out of every sheet
+const RSV_LABEL = { names: 'Name', dups: 'Duplicate', ids: 'National ID', status: 'Status', values: 'Value', other: 'Check' };
+function rsvKindOf(id) {
+  const s = String(id);
+  return /^sys:/.test(s) ? 'names' : /^(dup:|np$)/.test(s) ? 'dups' : /^(id(bad|fill|len|none):|ids:)/.test(s) ? 'ids' : /^(on:|off:|stale:|nojoin$|nospv$)/.test(s) ? 'status' : /^kpi:miss$/.test(s) ? 'values' : 'other';
+}
+/** the queue now: { sure: the roster scan's sure fixes, cards: [{ id, kind, src: rf | chk, title, who, why, acts }], info } */
+function rsvQueue() {
+  let F = []; try { F = rosterScan(); } catch (e) { F = []; }
+  const seen = new Set(F.map(f => f.id)), cards = F.filter(f => f.g === 'check').map(f => ({ ...f, kind: rsvKindOf(f.id), src: 'rf' }));
+  let N = []; try { N = state.ctx ? checkNotes().filter(n => (n.sev === 'decide' || n.id === 'kpi:miss') && !seen.has(n.id) && !state.rsvSkip.has(n.id)) : []; } catch (e) { N = []; }
+  for (const n of N) cards.push(n.id === 'kpi:miss'   // a KPI with no value: the month's figures and one person's values are typed in KPI results (6.4, 6.5)
+    ? { id: n.id, kind: 'values', src: 'chk', title: n.title, who: (n.list || []).slice(0, 3).join(' · '), why: ['The month\'s figures (one per brand) and a person\'s value no file carries are typed from the senior manager\'s results email, or NA where it does not apply.'], acts: [{ l: 'Type them in KPI results', go: () => { state.wfmAt = 'build'; setStep('kpi'); } }] }
+    : { id: n.id, kind: rsvKindOf(n.id), src: 'chk', title: n.title, who: '', why: n.body ? [n.body] : [], acts: [{ l: 'Decide in Checks', go: () => rsvOpenCheck(n.id) }] });
+  cards.sort((a, b) => RSV_ORDER[a.kind] - RSV_ORDER[b.kind]);   // stable: the scan's own order inside a kind
+  return { sure: F.filter(f => f.g === 'sure'), cards, info: F.filter(f => f.g === 'info').length };
+}
+/** how many decisions wait and how many sure fixes are ready (My work, the Import tab) */
+function rsvCounts() { if (!isBuilder() || !state.rosterReady) return { dec: 0, sure: 0 }; const Q = rsvQueue(); return { dec: Q.cards.length, sure: Q.sure.length }; }
+function rsvOpenCheck(id) { state.chkOpen.add(id); state.chkFilter = ''; state.wfmAt = 'build'; setStep('checks'); requestAnimationFrame(() => { const h = $('checksBody').querySelector(`[data-chk="${CSS.escape(id)}"]`); if (h) h.focus(); }); }
+function renderResolve() {
+  const el = $('rsvCard'); if (!el) return;
+  if (!isBuilder() || !state.rosterReady) { el.hidden = true; el.innerHTML = ''; return; }
+  const Q = rsvQueue(), n = Q.cards.length, s = Q.sure.length, skipped = state.rfSkip.size + state.rsvSkip.size;
+  if (!n && !s && !skipped) { el.hidden = !state.ctx; el.innerHTML = state.ctx ? `<div class="rsvhead"><h2 id="h-rsv">Resolve</h2><span class="cnt good" aria-label="No decision waiting">0</span></div><p class="hint rsvnone">No open question: the month's files agree with the roster.</p>` : ''; return; }
+  el.hidden = false;
+  const kinds = RSV_KINDS.filter(([k]) => k === 'all' || Q.cards.some(c => c.kind === k));
+  if (!kinds.some(([k]) => k === state.rsvKind)) state.rsvKind = 'all';
+  const K = state.rsvKind, L = K === 'all' ? Q.cards : Q.cards.filter(c => c.kind === K);
+  const what = [...new Set(Q.sure.map(f => f.id === 'np' ? 'rows that are not people' : f.id.startsWith('dup:') ? 'duplicates' : f.id.startsWith('sys:') ? 'Genesys names' : f.id.startsWith('idfill:') ? 'National IDs' : 'other fixes'))];
+  let i = 0;
+  const card = c => {
+    const t = `rsv-t-${++i}`, first = i === 1;
+    return `<li class="rsvitem" tabindex="${first ? 0 : -1}" data-rsvid="${esc(c.id)}" aria-labelledby="${t}"><div class="rsvq"><span class="rsvkind">${esc(RSV_LABEL[c.kind])}</span><b id="${t}" dir="auto">${esc(c.title)}</b>${c.who ? `<small dir="auto">${esc(c.who)}</small>` : ''}${c.why.length ? `<ul class="rsvwhy">${c.why.map(w => `<li dir="auto">${esc(w)}</li>`).join('')}</ul>` : ''}</div>
+      <div class="rsvacts">${c.acts.slice(0, 4).map((a, j) => `<button type="button" class="btn sm${j === 0 ? ' primary' : a.go ? ' ghost' : ''}" data-rsvdo="${j}" aria-describedby="${t}"><kbd aria-hidden="true">${j + 1}</kbd>${esc(a.l)}</button>`).join('')}<button type="button" class="btn sm ghost" data-rsvskip aria-describedby="${t}"><kbd aria-hidden="true">S</kbd>Not now</button></div></li>`;
+  };
+  el.innerHTML = `<div class="rsvhead"><h2 id="h-rsv">Resolve</h2><span class="cnt${n ? ' warn' : ' good'}" aria-label="${plural(n, 'decision')} waiting">${n}</span><span class="spacer"></span>${n ? '<span class="hint rsvkeys">J and K move · 1 to 4 choose · S is Not now</span>' : ''}</div>
+    ${s ? `<div class="rsvsure"><p><b>${plural(s, 'sure fix', 'sure fixes')} ready</b>${what.length ? `: ${esc(what.join(', '))}` : ''}. One click, one Undo.</p><button type="button" class="btn primary sm" data-rsvall>Apply sure fixes</button></div>` : ''}
+    ${n ? `${kinds.length > 2 ? `<div class="seg rsvkinds" role="group" aria-label="Show one kind of question">${kinds.map(([k, l]) => `<button type="button" data-rsvk="${k}" aria-pressed="${K === k}">${esc(l)} <span class="cnt">${k === 'all' ? n : Q.cards.filter(c => c.kind === k).length}</span></button>`).join('')}</div>` : ''}
+      <ol class="rsvlist">${L.map(card).join('')}</ol>` : `<p class="hint rsvnone">No question left${s ? ' but the sure fixes above' : ''}.</p>`}
+    ${skipped ? `<p class="hint">${plural(skipped, 'question')} put aside for now. <button type="button" class="linkbtn" data-rsvunskip>Show again</button></p>` : ''}`;
+}
+function rsvRefresh() { renderResolve(); try { renderRosterFixBadge(); renderWfmHead(); } catch (e) { /* drawn with the page */ } }
+function rsvFocus(at) {
+  const L = [...$('rsvCard').querySelectorAll('[data-rsvid]')], n = L[Math.min(at, L.length - 1)];
+  if (n) { L.forEach(x => { x.tabIndex = -1; }); n.tabIndex = 0; n.focus(); return; }
+  const a = $('rsvCard').querySelector('[data-rsvall], [data-rsvk], [data-rsvunskip]'); if (a) a.focus();
+}
+/** an answer on a card: its choice j (0 to 3), or 'skip' for Not now; the queue counts again and the next card takes the focus */
+function rsvAnswer(li, what) {
+  const at = [...$('rsvCard').querySelectorAll('[data-rsvid]')].indexOf(li), id = li.dataset.rsvid;
+  const c = rsvQueue().cards.find(x => x.id === id); if (!c) { rsvRefresh(); rsvFocus(at); return; }
+  if (what === 'skip') { (c.src === 'rf' ? state.rfSkip : state.rsvSkip).add(id); rsvRefresh(); rsvFocus(at); return; }
+  const a = c.acts[what]; if (!a) return;
+  if (a.go) { a.go(); return; }
+  a.run(); rsvRefresh(); rsvFocus(at);
+}
+$('rsvCard').addEventListener('click', e => {
+  if (e.target.closest('[data-rsvall]')) { rfFixSure(); rsvRefresh(); rsvFocus(0); return; }
+  const k = e.target.closest('[data-rsvk]');
+  if (k) { state.rsvKind = k.dataset.rsvk; renderResolve(); const b = $('rsvCard').querySelector(`[data-rsvk="${state.rsvKind}"]`); if (b) b.focus(); return; }
+  if (e.target.closest('[data-rsvunskip]')) { state.rfSkip = new Set(); state.rsvSkip = new Set(); rsvRefresh(); rsvFocus(0); return; }
+  const li = e.target.closest('[data-rsvid]'), b = e.target.closest('[data-rsvdo], [data-rsvskip]'); if (!li || !b) return;
+  rsvAnswer(li, b.hasAttribute('data-rsvskip') ? 'skip' : +b.dataset.rsvdo);
+});
+$('rsvCard').addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, textarea')) return;
+  const L = [...$('rsvCard').querySelectorAll('[data-rsvid]')]; if (!L.length) return;
+  const li = e.target.closest('[data-rsvid]'), i = L.indexOf(li), k = e.key.toLowerCase();
+  if (k === 'j' || k === 'k') { e.preventDefault(); rsvFocus(i < 0 ? 0 : Math.max(0, Math.min(L.length - 1, i + (k === 'j' ? 1 : -1)))); const f = document.activeElement; if (f && f.scrollIntoView) f.scrollIntoView({ block: 'nearest' }); return; }
+  if (!li) return;
+  if (/^[1-4]$/.test(e.key)) { const b = li.querySelector(`[data-rsvdo="${+e.key - 1}"]`); if (b) { e.preventDefault(); rsvAnswer(li, +e.key - 1); } return; }
+  if (k === 's') { e.preventDefault(); rsvAnswer(li, 'skip'); return; }
+  if (e.key === 'Enter' && e.target === li) { e.preventDefault(); rsvAnswer(li, 0); }
+});
+
 // ================================================================ THE WFM DASHBOARD (D2, D6): the first page of the admin, the WFM roles and the senior manager
 // Built only from what the tool already has: the shared history (the six measures and their trend), Today, the senior
 // manager's month close steps and when each source last came in. Nothing new is stored. The first load of a visit plays
@@ -41073,7 +41284,7 @@ function dashData() {
 // ---- the greeting and the role's quick actions
 const DASH_ACTS = {
   wfm: [['Daily run', 'Check and send the day\'s emails', 'wfm:run', 'i-mail'], ['Emails', 'Deduction and absences: edit and send', 'wfm:emails', 'i-mail'], ['Interactions', 'Add this week\'s export', 'wfm:inter', 'i-chart'], ['Every team', 'Agents ranked, one-to-ones', 'ws:team', 'i-team']],
-  user: [['Import this month\'s files', 'Exports, attendance, IDs', 'step:import', 'i-up'], ['Review the checks', 'Names, attendance, decisions', 'step:checks', 'i-check'], ['Daily run', 'The day\'s reports and emails, in one drop', 'wfm:run', 'i-file'], ['Emails', 'Deduction and absences: edit and send', 'wfm:emails', 'i-mail'], ['Daily data', 'Every stored day', 'wfm:daily', 'i-day']],
+  user: [['Import this month\'s files', 'Exports, attendance, IDs', 'step:import', 'i-up'], ['Resolve the decisions', 'Names, IDs, status, the checks', 'step:import', 'i-check'], ['Daily run', 'The day\'s reports and emails, in one drop', 'wfm:run', 'i-file'], ['Emails', 'Deduction and absences: edit and send', 'wfm:emails', 'i-mail'], ['Daily data', 'Every stored day', 'wfm:daily', 'i-day']],
   senior: [['Supervisors and month close', 'The month close, step by step', 'ws:cycle', 'i-clock'], ['Every team', 'Where each one-to-one stands', 'ws:team', 'i-team'], ['Results', 'Eligibility, finalize the month', 'ws:results', 'i-check'], ['Analytics', 'Every department and month', 'wfm:analytics', 'i-chart']],
   admin: [['Build the month', 'Import, review, export, email', 'step:import', 'i-up'], ['Supervisors', 'The senior manager\'s page', 'ws:cycle', 'i-clock'], ['Results', 'Every agent for the month', 'ws:results', 'i-check'], ['Manage accounts', 'Roles, access, resets', 'accounts', 'i-user']],
 };
@@ -41444,9 +41655,9 @@ const ShowStory = (() => {
       ...(E.minMonths > 0 ? [{ ok: x.mon >= E.minMonths, t: `${E.minMonths} months in the job`, now: `${x.mon} months` }] : []),
     ];
     const ok = gates.every(g => g.ok);
-    return { res, gates, ok, earned: ok ? res.earned || 0 : 0, abs };
+    return { res, gates, ok, earned: ok ? Math.round(res.earned || 0) : 0, abs };   // R15: the amount keeps its decimals and is shown as whole SR
   }
-  const money = env => (env.cfg.money === 'floor' ? 'rounded down' : env.cfg.money === 'ceil' ? 'rounded up' : 'rounded');
+  const money = env => (env.cfg.money === 'floor' ? 'rounded down' : env.cfg.money === 'ceil' ? 'rounded up' : env.cfg.money === 'exact' ? 'shown' : 'rounded');
   const formula = (env, c) => `${nf(env.base)} SR × ${pctT(c.res.daysPct)} × ${pctT(c.res.finalPct)}`;
   // ---------------------------------------------------------------- the parts drawn from the count
   /** the ticket in the hero: the champion's month, its bonus counting up as it comes into view */

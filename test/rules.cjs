@@ -22,7 +22,7 @@ const ok = (name, fn) => tests.push([name, fn]);
 const rng = seed => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
 
 // ---------------------------------------------------------------- 1a. Kpi.score: 'not rounded' gives v33's numbers, the defaults v33's on whole %
-const V33 = { valDp: -1, pctDp: -1, secDp: -1 };   // what v33 did: no rounding of percent KPIs, of seconds or of the Final %
+const V33 = { valDp: -1, pctDp: -1, secDp: -1, money: 'round' };   // what v33 did: no rounding of percent KPIs, of seconds or of the Final %; whole SR
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 const SCORE_KEYS = ['finalRank', 'finalPct', 'sched', 'actual', 'daysPct', 'target', 'earned', 'missing', 'complete', 'weightsOk'];
 const core = res => ({ ...Object.fromEntries(SCORE_KEYS.map(k => [k, res[k]])), rows: res.rows.map(x => [x.k.id, x.v, x.r, x.w]) });
@@ -55,7 +55,7 @@ ok('Kpi.score with percent KPIs and the Final % not rounded gives v33\'s numbers
     for (const k of card.kpis) { const v = randomValue(r, k); assert.equal(Kpi.rank(k, v), Old.Kpi.rank(k, v)); assert.equal(Kpi.rank(k, v, 'in'), Old.Kpi.rank(k, v)); }
   }
 });
-ok('Kpi.score with the default rules is v33 on percent KPIs rounded to a whole % (half up, as Excel shows them) and seconds to whole seconds, with the Final % rounded to a whole % and the days % exact (10,000 random people)', () => {
+ok('Kpi.score with the default rules is v33 on percent KPIs rounded to a whole % (half up, as Excel shows them) and seconds to whole seconds, with the Final % rounded to a whole % and the days % exact, and the target and the earned SR kept with their decimals (R15) (10,000 random people)', () => {
   const r = rng(20261021), cards = Object.values(Kpi.DEFAULTS().teams), xl = (x, dp) => { const f = 10 ** dp; return Math.round(+(x * f).toPrecision(15)) / f; };
   for (let i = 0; i < 10000; i++) {
     const card = pick(r, cards), vals = { file: {} }, whole = { file: {} };
@@ -70,8 +70,9 @@ ok('Kpi.score with the default rules is v33 on percent KPIs rounded to a whole %
     assert.deepEqual(x.rows.map(z => z.r), o.rows.map(z => z.r), `case ${i}: rankings`);
     assert.equal(x.finalRank, o.finalRank, `case ${i}: final ranking`);
     assert.equal(x.finalPct, fp, `case ${i}: final %`);
-    assert.equal(x.daysPct, o.daysPct, `case ${i}: days %`); assert.equal(x.target, o.target, `case ${i}: target`);
-    assert.equal(x.earned, o.daysPct == null || fp == null ? null : Math.round(B * o.daysPct * fp + 1e-9), `case ${i}: earned`);
+    assert.equal(x.daysPct, o.daysPct, `case ${i}: days %`); assert.equal(x.target, o.daysPct == null ? null : B * o.daysPct, `case ${i}: target`);
+    assert.equal(x.earned, o.daysPct == null || fp == null ? null : B * o.daysPct * fp, `case ${i}: earned`);
+    if (o.daysPct != null) assert.equal(Math.round(x.target), o.target, `case ${i}: the target shown is v33's`);
   }
 });
 ok('the band texts and targets read as before', () => {
@@ -146,13 +147,13 @@ const card60 = { kpis: [{ ...card55.kpis[0], weight: 0.6 }, { ...card55.kpis[1],
 const pen = Kpi.normCount({ absentExtra: 4, countedMin: 1 });
 ok('absence penalty (4 more days off per absent day, never below 1 counted day): 23 / 20 / 2 absent at 91% earns 475; 23 / 13 / 4 absent at 92% earns 40', () => {
   const a = Kpi.score(card55, { file: { a: 0.97, b: 0.91 } }, { sched: 23, attended: 20, absent: 2, runs: 2 }, 1000, pen);
-  assert.ok(Math.abs(a.finalPct - 0.91) < 1e-12); assert.equal(a.attended, 20); assert.equal(a.extra, 8); assert.equal(a.actual, 12); assert.equal(a.earned, 475);
-  assert.equal(a.target, Math.round(1000 * 12 / 23));
+  assert.ok(Math.abs(a.finalPct - 0.91) < 1e-12); assert.equal(a.attended, 20); assert.equal(a.extra, 8); assert.equal(a.actual, 12); assert.equal(Math.round(a.earned), 475);   // R15: the amount keeps its decimals, shown as 475
+  assert.equal(Math.round(a.target), Math.round(1000 * 12 / 23));
   const b = Kpi.score(card60, { file: { a: 0.97, b: 0.91 } }, { sched: 23, attended: 13, absent: 4, runs: 2 }, 1000, pen);
-  assert.ok(Math.abs(b.finalPct - 0.92) < 1e-12); assert.equal(b.extra, 16); assert.equal(b.actual, 1); assert.equal(b.earned, 40); assert.equal(b.attended, 13);
+  assert.ok(Math.abs(b.finalPct - 0.92) < 1e-12); assert.equal(b.extra, 16); assert.equal(b.actual, 1); assert.equal(Math.round(b.earned), 40); assert.equal(b.attended, 13);
   // the same without the rule: the tool's old numbers
-  assert.equal(Kpi.score(card55, { file: { a: 0.97, b: 0.91 } }, { sched: 23, attended: 20, absent: 2 }, 1000).earned, 791);
-  assert.equal(Kpi.score(card60, { file: { a: 0.97, b: 0.91 } }, { sched: 23, attended: 13, absent: 4 }, 1000).earned, 520);
+  assert.equal(Math.round(Kpi.score(card55, { file: { a: 0.97, b: 0.91 } }, { sched: 23, attended: 20, absent: 2 }, 1000).earned), 791);
+  assert.equal(Math.round(Kpi.score(card60, { file: { a: 0.97, b: 0.91 } }, { sched: 23, attended: 13, absent: 4 }, 1000).earned), 520);
 });
 ok('countDays: the absence penalty per day or per run of absent days (OFF does not break a run), the late limit, extra codes', () => {
   const d = ['Attend', 'Absent', 'OFF', 'Absent', 'Attend', 'Absent', 'SL', 'Absent', 30, 200, 'Exam', 'Attend'];
@@ -202,14 +203,16 @@ ok('band edges, value and ranking decimals, the final % table and its decimals, 
   assert.ok(Math.abs(Kpi.score(three, v3, null, 1000, { pctDp: -1 }).finalPct - 0.934) < 1e-12);
   const att = { sched: 23, attended: 20 };
   assert.equal(Kpi.score(three, v3, att, 1000, { daysPct: 'full' }).target, 1000);
-  assert.equal(Kpi.score(three, v3, att, 1000).earned, Math.round(1000 * 20 / 23 * 0.93 + 1e-9), 'the days % stays 20 ÷ 23, not rounded');
-  assert.equal(Kpi.score(three, v3, att, 1000, { pctDp: -1 }).earned, Math.round(1000 * 20 / 23 * 0.934 + 1e-9));
+  const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-9, `${m || ''} ${a} is not ${b}`);
+  near(Kpi.score(three, v3, att, 1000).earned, 1000 * 20 / 23 * 0.93, 'the days % stays 20 ÷ 23, not rounded, and the amount keeps its decimals (R15)');
+  near(Kpi.score(three, v3, att, 1000, { pctDp: -1 }).earned, 1000 * 20 / 23 * 0.934);
+  assert.equal(Kpi.score(three, v3, att, 1000, { money: 'round' }).earned, Math.round(1000 * 20 / 23 * 0.93 + 1e-9), 'whole SR when the rules say round');
   assert.equal(Kpi.score(three, v3, att, 1000, { money: 'floor' }).earned, Math.floor(1000 * 20 / 23 * 0.93));
   assert.equal(Kpi.score(three, v3, att, 1000, { money: 'ceil' }).earned, Math.ceil(1000 * 20 / 23 * 0.93));
 });
 ok('how: every step of a score is there to explain it', () => {
   const r = Kpi.score(card55, { file: { a: 0.97, b: 0.91 } }, { sched: 23, attended: 20, absent: 2, runs: 2 }, 1000, pen), h = r.how;
-  assert.deepEqual([h.fr, +h.fp.toFixed(12), h.s, h.a, h.ab, h.ex, h.c, h.b, h.e], [4.55, 0.91, 23, 20, 2, 8, 12, 1000, 475]);
+  assert.deepEqual([h.fr, +h.fp.toFixed(12), h.s, h.a, h.ab, h.ex, h.c, h.b, Math.round(h.e), h.mo], [4.55, 0.91, 23, 20, 2, 8, 12, 1000, 475, 'exact']);
   assert.deepEqual(h.kpis.map(x => [x.id, x.r, x.band]), [['a', 5, '≥ 95%'], ['b', 4, '≥ 90%']]);
   assert.deepEqual(h.pen, { k: 4, per: 'day', flat: 0, min: 1 });
   assert.equal(Kpi.bandOf(card55.kpis[0], 1), '< 80%'); assert.equal(Kpi.bandOf(card55.kpis[0], 1, 'out'), '≤ 80%');
@@ -224,7 +227,11 @@ ok('normCount keeps a saved section safe: unknown values take the default, numbe
 });
 ok('rules saved before the rounding defaults follow them; rules saved since keep what they say', () => {
   const old = Kpi.normCount(Kpi.fromSaved({ absentExtra: 4, countedMin: 1, valDp: -1, pctDp: -1, rankDp: 2 }));
-  assert.deepEqual([old.valDp, old.pctDp, old.absentExtra, old.cv], [0, 2, 4, 2]);
+  assert.deepEqual([old.valDp, old.pctDp, old.absentExtra, old.cv, old.money], [0, 2, 4, 3, 'exact']);
+  // R15: a section saved before cv 3 with the old default money ('round') keeps the decimals now; a floor or a ceiling picked by hand stays
+  assert.equal(Kpi.normCount(Kpi.fromSaved({ cv: 2, money: 'round', valDp: 0, pctDp: 2 })).money, 'exact');
+  assert.equal(Kpi.normCount(Kpi.fromSaved({ cv: 2, money: 'floor', valDp: 0, pctDp: 2 })).money, 'floor');
+  assert.equal(Kpi.normCount(Kpi.fromSaved({ cv: 3, money: 'round' })).money, 'round', "'round' picked since stays");
   assert.deepEqual(Kpi.countDiff(old), { absentExtra: 4, countedMin: 1 });
   const chosen = Kpi.normCount(Kpi.fromSaved({ valDp: 1, pctDp: 3 }));
   assert.deepEqual([chosen.valDp, chosen.pctDp], [1, 3], 'a rounding picked by hand stays');
@@ -252,7 +259,7 @@ ok('an SPV at 87% / 88% / 152.5 s / 99% / 82% is 98% and 1568 SR on 1600; a Tele
   assert.deepEqual(op.rows.map(x => x.r), [5, 5, 4, 5, 5]); assert.equal(op.finalPct, 0.98); assert.equal(op.earned, 1568);
   assert.deepEqual(op.how.kpis.map(x => x.s || ''), ['', 'fig', 'fig', 'hand', 'hand']);
   const ts = Kpi.score(D.TS, { adhUnder: 1, file: { qobs: 0.93, cfb: Kpi.NA, util: 0.5, crate: Kpi.NA } }, { sched: 22, attended: 20 }, 1000);
-  assert.deepEqual(ts.rows.map(x => x.r), [4, 5, 1, 5, 5]); assert.equal(ts.finalPct, 0.79); assert.equal(ts.earned, 718);   // 1000 × 20/22 × 79%
+  assert.deepEqual(ts.rows.map(x => x.r), [4, 5, 1, 5, 5]); assert.equal(ts.finalPct, 0.79); assert.equal(Math.round(ts.earned), 718);   // 1000 × 20/22 × 79% = 718.18, shown as 718 (R15)
   assert.deepEqual(ts.missing, []);
   const scaled = Kpi.score(D.TS, { adhUnder: 1, file: { qobs: 0.93, cfb: Kpi.NA, util: 0.5, crate: Kpi.NA } }, null, 1000, { na: 'scale' });
   assert.deepEqual(scaled.rows.map(x => x.r), [4, null, 1, null, 5]); assert.equal(scaled.finalRank, 3.09); assert.deepEqual(scaled.missing, []);   // (4×.25 + 1×.2 + 5×.1) ÷ .55 = 3.09
@@ -261,7 +268,11 @@ ok('an SPV at 87% / 88% / 152.5 s / 99% / 82% is 98% and 1568 SR on 1600; a Tele
 });
 ok('seconds are ranked on whole seconds by default (150.29 s ranks 5, 159.97 s ranks 3 on the CC card), and read from m:ss or an Excel time', () => {
   const D = Kpi.DEFAULTS().teams, aht = D.CC.kpis.find(k => k.id === 'aht'), r = (v, c) => Kpi.score({ kpis: [{ ...aht, weight: 1 }] }, { aht: v }, null, 1000, c).rows[0].r;
-  assert.deepEqual([r(150.289), r(159.966), r(150.289, { secDp: -1 }), r(159.966, { secDp: -1 })], [5, 3, 4, 4]);
+  // R10 rounds to whole seconds first; R11 reads the bands as numbers: 151–159 is 4, so 159.966 s kept exact is past 159 and ranks 3
+  assert.deepEqual([r(150.289), r(159.966), r(150.289, { secDp: -1 }), r(159.966, { secDp: -1 })], [5, 3, 4, 3]);
+  assert.deepEqual([150, 150.5, 159, 169, 169.4, 169.5, 170, 999].map(v => r(v)), [5, 4, 4, 3, 3, 1, 1, 1], 'an AHT of 170 s against 160–169 and 170 and over is rank 1 (no rank 2)');
+  const sm = D.SM.kpis.find(k => k.id === 'aht'), rs = v => Kpi.score({ kpis: [{ ...sm, weight: 1 }] }, { aht: v }, null, 1000).rows[0].r;
+  assert.deepEqual([179, 180, 239, 240, 359, 360, 479, 480].map(rs), [5, 4, 4, 3, 3, 2, 2, 1], 'SM-AHT: 179 and under, 180–239, 240–359, 360–479, 480 and over');
   assert.deepEqual(['2:32', '0:02:32', '152', 152 / 86400, 'n/a', 'N/A', 'NA', 'AL', '#N/A'].map(v => Kpi.normValue(aht, v)), [152, 152, 152, 152, 'NA', 'NA', 'NA', null, null]);
   assert.equal(Kpi.normValue({ id: 'x', unit: 'pct' }, 'N/A'), 'NA');
 });

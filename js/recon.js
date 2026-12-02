@@ -181,7 +181,7 @@ function earnedOf(o, cfg) {
   if (!o || !(o.sched > 0) || o.fin == null || o.attended == null) return null;
   const c = K.normCount(cfg), absent = +o.absent || 0, runs = o.runs != null ? +o.runs || 0 : absent > 0 ? 1 : 0;
   const pen = K.penalty(o.attended, absent, runs, c), dp = c.daysPct === 'full' ? 1 : pen.counted / o.sched, x = (o.base ?? 1000) * dp * o.fin;
-  return c.money === 'floor' ? Math.floor(x + 1e-9) : c.money === 'ceil' ? Math.ceil(x - 1e-9) : Math.round(x + 1e-9);
+  return c.money === 'exact' ? x : c.money === 'floor' ? Math.floor(x + 1e-9) : c.money === 'ceil' ? Math.ceil(x - 1e-9) : Math.round(x + 1e-9);
 }
 /** the Final % values a typed 2-decimal Final % can stand for: multiples of 0.002 (a final ranking to 2 decimals ÷ 5) that round to it */
 function finRange(F) {
@@ -239,7 +239,7 @@ function fitAbsence(cases, cfg) {
   const base = K.normCount(cfg), L = (cases || []).filter(c => c && c.ks > 0 && c.ka != null && c.F != null && c.E != null);
   if (!L.length) return { fits: [], least: null, decided: false, one: [], two: [], three: [], cases: 0 };
   const top = Math.min(31, Math.max(12, ...L.map(c => c.ka))), minTop = Math.min(10, Math.min(...L.map(c => c.ka)));
-  const all = p => L.every(c => earnedOf({ base: c.base, sched: c.ks, attended: c.ka, absent: c.absent, runs: c.runs, fin: c.F }, { ...base, ...p }) === c.E);
+  const all = p => L.every(c => { const e = earnedOf({ base: c.base, sched: c.ks, attended: c.ka, absent: c.absent, runs: c.runs, fin: c.F }, { ...base, ...p }); return e != null && Math.abs(e - c.E) < 0.5; });   // an exact amount (R15) against the old file's
   const fits = [];
   for (const per of ['day', 'run']) for (let k = 0; k <= top; k++) for (let flat = 0; flat <= top; flat++) for (let min = 0; min <= minTop; min++) {
     if (!k && !flat) continue;

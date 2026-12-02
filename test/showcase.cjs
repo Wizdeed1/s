@@ -21,7 +21,7 @@ function engine(v, att = 20, abs = 1, mon = 14, crit = false) {
   const vals = { file: {} }; for (const k of CC.kpis) { const x = k.unit === 'pct' ? v[k.id] / 100 : v[k.id]; if (k.src === 'file') vals.file[k.id] = x; else vals[k.src] = x; }
   const r = Kpi.score(CC, vals, { sched: 22, attended: att, absent: abs, runs: abs ? 1 : 0 }, 1000, CFG);
   const okAll = r.finalPct >= 0.8 - 1e-9 && !crit && r.attended >= 5 && mon >= 6;
-  return okAll ? r.earned : 0;
+  return okAll ? Math.round(r.earned) : 0;   // shown as whole SR (R15)
 }
 const num = t => +String(t || '').replace(/[^\d.]/g, '');
 async function tryIt(p, scope) {

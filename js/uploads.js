@@ -217,7 +217,7 @@ $('upCard').addEventListener('click', async e => {
 
 // ---------------------------------------------------------------- SAVED WORKBOOKS: every build is kept, locked, with the shared data
 // The monthly workbook and the incentive file are kept after each build (the latest of each kind per month) as locked records
-// like the rest of the data: Export › Saved workbooks downloads them again or deletes them. Only the WFM team opens them.
+// like the rest of the data: Build › Saved workbooks downloads them again or deletes them. Only the WFM team opens them.
 const REP = { list: [], loaded: false, confirm: '' };
 async function repKeep(name, bytes, kind) {
   if (!isBuilder()) return '';

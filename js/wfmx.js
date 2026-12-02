@@ -6,16 +6,16 @@
 // Insight: Analytics (departments and months), Agents (every measure per agent) and Interactions (the interactions export).
 // Keep: Data (export and import of everything). Each role sees its own tabs; the senior manager reads.
 Object.assign(state, { agQ: '', agSort: 'adh', agDir: 'asc', agUnit: '', agSpv: '', agCols: 'core', wfmAt: '' });
-const WFM_TABS = [['import', 'Import'], ['review', 'Review'], ['export', 'Export'], ['emails', 'Emails'], ['run', 'Daily run'], ['daily', 'Daily'], ['wrun', 'Weekly run'], ['analytics', 'Analytics'], ['agents', 'Agents'], ['inter', 'Interactions'], ['data', 'Data']];
-const WFM_STEPS = ['import', 'review', 'export'];   // the month's build, shown on the WFM team page
-const WFM_GROUPS = [['This month', ['import', 'review', 'export', 'emails']], ['Every day', ['run', 'daily']], ['Every week', ['wrun']], ['Insight', ['analytics', 'agents', 'inter']], ['Keep', ['data']]];   // Edition 2.0: the day's work in one Daily run, the week's in one Weekly run
+const WFM_TABS = [['import', 'Import'], ['export', 'Build'], ['emails', 'Deduction email'], ['run', 'Daily run'], ['daily', 'Daily'], ['wrun', 'Weekly run'], ['analytics', 'Analytics'], ['agents', 'Agents'], ['inter', 'Interactions'], ['review', 'People'], ['hist', 'History'], ['data', 'Data']];
+const WFM_STEPS = ['import', 'review', 'export', 'hist'];   // the month's build, shown on the WFM team page (People and History are the build's Review page, kept under Keep)
+const WFM_GROUPS = [['This month', ['import', 'export', 'emails']], ['Every day', ['run', 'daily']], ['Every week', ['wrun']], ['Insight', ['analytics', 'agents', 'inter']], ['Keep', ['review', 'hist', 'data']]];   // Edition 2.0 (4.0): 1 Import with Resolve, 2 Build, 3 Deduction email; the roster and the history kept under Keep   // Edition 2.0: the day's work in one Daily run, the week's in one Weekly run
 /** every email the WFM team sends, in one place shared by the WFM manager and the WFM analysts: the four daily brand emails and
     the month's deduction and absences emails. Both can edit them and send them (the tool copies them or opens them in Outlook). */
 const canWfmMail = () => hasRole('admin', 'wfm', 'user');
 Object.assign(state, { mailSub: '' });
 function wfmTabsFor() { return WFM_TABS.filter(([t]) => ((t === 'daily' || t === 'run') && !dailyShown() ? false : t === 'run' ? isBuilder() || canDailyMail() : WFM_STEPS.includes(t) ? isBuilder() : t === 'emails' ? canWfmMail() : t === 'wrun' ? canWeekly() || canPerf() : t === 'data' ? canBackup() : true)); }
 /** the tab now on screen: a step of the month's build, or a WFM tab */
-const wfmTabNow = () => (state.ws === 'build' ? (WFM_STEPS.includes(state.step) ? state.step : 'import') : state.wfmTab);
+const wfmTabNow = () => (state.ws === 'build' ? (state.step === 'review' && state.tab === 'history' ? 'hist' : WFM_STEPS.includes(state.step) ? state.step : 'import') : state.wfmTab);
 /** the WFM team page's header: the title, the tabs of the role (with what each needs), and the actions of the tab */
 function renderWfmHead() {
   const head = $('wfmHead'); if (!head) return;
@@ -23,7 +23,7 @@ function renderWfmHead() {
   const tabs = wfmTabsFor(), have = new Set(tabs.map(x => x[0])), cur = wfmTabNow(), lab = Object.fromEntries(WFM_TABS);
   const unsent = canDailyMail() ? (dmUnsent()[0] || { left: [] }).left.length : 0;
   const badge = t => {
-    if (t === 'import') { const n = nSlots(); return `<span class="cnt${n === 4 ? ' good' : ''}" aria-label="${n} of 4 Genesys exports">${n}/4</span>`; }
+    if (t === 'import') { const n = nSlots(), q = rsvCounts().dec; return `<span class="cnt${n === 4 ? ' good' : ''}" aria-label="${n} of 4 Genesys exports">${n}/4</span>${q ? `<span class="cnt warn" aria-label="${plural(q, 'decision')} waiting in Resolve">${q}</span>` : ''}`; }
     if (t === 'review') { let n = 0; try { n = state.ctx ? checkNotes().filter(x => x.sev === 'decide' || x.sev === 'warn').length : 0; } catch (e) { /* the checks are drawn once the month is read */ } return n ? `<span class="cnt warn" aria-label="${plural(n, 'check')} to look at">${n}</span>` : ''; }
     if (t === 'export') return freshBuild() ? '<svg class="tick" width="13" height="13" aria-label="Built"><use href="#i-check"/></svg>' : '';
     if (t === 'run') return unsent ? `<span class="cnt warn" aria-label="${plural(unsent, 'daily email')} to send">${unsent}</span>` : '';
@@ -42,7 +42,9 @@ function renderWfmHead() {
 }
 /** a WFM team tab: a step of the build, or a WFM tab */
 function wfmGo(t, focus) {
-  if (WFM_STEPS.includes(t)) { state.wfmAt = 'build'; setStep(t); }
+  if (t === 'hist') { state.wfmAt = 'build'; setStep('history'); }   // Keep › History: the build's Review page on its History tab
+  else if (t === 'review') { state.wfmAt = 'build'; setStep(state.step === 'review' && state.tab !== 'history' ? 'review' : 'people'); }   // Keep › People
+  else if (WFM_STEPS.includes(t)) { state.wfmAt = 'build'; setStep(t); }
   else { const was = state.ws === 'wfm' && state.wfmTab === t; state.wfmAt = 'wfm'; state.wfmTab = t; if (state.ws !== 'wfm') setWs('wfm'); else { renderWs(); if (!was) animIn($('v-wfm')); } }
   if (focus) { const b = $('wfmTabs').querySelector(`[data-wt="${t}"]`); if (b) b.focus(); }
 }

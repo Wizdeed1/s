@@ -18,31 +18,24 @@ async function odIn(p, user, pw) {
 }
 const fresh = keep => p => p.evaluate(keep => { const M = window.__mc, F = window.__FIX__; M.state.history = keep === 'all' ? F.history : Object.fromEntries(Object.entries(F.history).filter(([k]) => k !== '2026-09')); M.state.finals = F.finals; M.state.histVer++; M.state.finVer++; M.state.wsMonth = '2026-09'; M.setWs('dash'); M.renderWs(); }, keep);
 const JOBS = [
-  { id: 'W1', role: 'user', job: 'Build the month: Import, Review, Export (the workbook, the incentive file, the history, Smart-Link)', freq: 'monthly', setup: fresh('noSep'),
-    async run(H) {
+  { id: 'W1', role: 'user', job: 'Build the month: Import with Resolve, then Build all (the workbook, the incentive file, the history, Smart-Link)', freq: 'monthly', setup: fresh('noSep'),
+    async run(H) {   // Edition 2.0 (phase 3): the decisions in one queue under the drop, then one dialog builds the month
       const { p } = H;
       await p.click('[data-tgo="step:import"]');
       await p.setInputFiles('#picker', EXPORTS); await H.waitFor('[data-unslot="timeline"]', 'reading the 5 exports');
       await H.fill('#csat-imp', '90%'); await p.press('#csat-imp', 'Tab'); H.remember('the DRC CSAT of the month, from another report');
-      await p.click('#toReview'); await p.waitForTimeout(300);
-      let still = false;   // the Link panel moved on to the next name by itself (UX round 2, P07)
+      await H.waitFor('#rsvCard:not([hidden])', 'Resolve, under the drop');
+      if (await p.$('#rsvCard [data-rsvall]')) { await p.click('#rsvCard [data-rsvall]'); await p.waitForTimeout(300); H.note('Apply sure fixes: the sure ones in one click'); }
       for (const nm of ['nour x.', 'zaid q.']) {
-        if (still && (await p.textContent('#linkSub')).toLowerCase().includes(nm)) H.note(`the Link panel moved on to "${nm}" by itself`);
-        else { if (still) { await p.keyboard.press('Escape'); await p.waitForTimeout(200); } await p.click(`[data-chk="gen:${nm}"]`); await p.click(`[data-linkp="${nm}"]`); await H.waitFor('#dLink:not([hidden])', 'Link drawer'); }
-        H.decide(`who "${nm}" is among the likely people`); H.remember(`who "${nm}" is (ask the supervisor or look in Genesys)`);
-        if (await p.$('#dLink [data-lto]')) await p.click('#dLink [data-lto]');
-        else { H.note(`no likely person for "${nm}": added as a new person`); await p.click('#dLink [data-ladd]'); }
-        await p.waitForTimeout(300);
-        still = !!(await p.$('#dLink:not([hidden])'));
+        const card = `#rsvCard .rsvitem[data-rsvid="sys:${nm}"]`;
+        if (!(await p.$(card))) { H.note(`no card for "${nm}" in Resolve`); continue; }
+        const first = (await p.textContent(`${card} [data-rsvdo="0"]`)).replace(/^\d/, '').trim();
+        H.decide(`who "${nm}" is: the card's likely person, or a new person`); H.remember(`who "${nm}" is (ask the supervisor or look in Genesys)`);
+        await p.click(`${card} [data-rsvdo="0"]`); await p.waitForTimeout(300); H.note(`"${nm}": ${first}, on its card`);
       }
-      if (still) { H.note('the Link drawer stays open after the last name: closed with Esc'); await p.keyboard.press('Escape'); await p.waitForTimeout(200); }
-      await p.click('#t-issues'); await p.waitForTimeout(200); await p.click('#t-kpi'); await p.waitForTimeout(200); await p.click('#t-preview'); await p.waitForTimeout(300);
-      await p.click('[data-wt="export"]'); await p.waitForTimeout(300);
-      await p.click('#build'); await H.waitFor('#dBuild:not([hidden])', 'the Build dialog'); H.decide('build now (the dialog)');
-      await H.dl(() => p.click('#buildGo'), 'building the monthly workbook'); H.leave('Excel: open the workbook to check it');
-      await H.dl(() => p.click('#buildInc'), 'building the incentive file');
-      await p.click('#histAdd'); await p.waitForTimeout(300);
-      await H.dl(() => p.click('#buildSl'), 'building the Smart-Link file');
+      await p.click('#toReview'); await p.waitForTimeout(300);   // Continue to Build
+      await p.click('#buildAll'); await H.waitFor('#dBuildAll:not([hidden])', 'the Build all dialog'); H.decide('build the whole month (the dialog)');
+      await H.dl(() => p.click('#baGo'), 'building the month: the workbook, the incentive file, the history and Smart-Link\'s file, in one zip'); H.leave('Excel: open the workbook to check it');
     } },
   { id: 'W2', role: 'user', job: 'Attendance templates: one per supervisor, made and sent', freq: 'monthly', setup: fresh('noSep'),
     async run(H) {
@@ -68,10 +61,16 @@ const JOBS = [
       const pre = who ? await p.$eval('#wfmUpd [data-updwho]', s => s.value) : '';
       if (who && pre) H.note('the box starts on the person whose name is exactly the one written (UX round 2, P02)');
       else if (who) { const opts = await p.$$eval('#wfmUpd [data-updwho] option', L => L.map(o => [o.value, o.textContent])); const pick = opts.find(o => o[0] && o[1].startsWith(nm)) || opts.find(o => o[0]); await p.selectOption('#wfmUpd [data-updwho]', pick[0]); H.decide(`who the name in the correction is (asked even for the roster's exact name: ${opts.length - 1} choices)`); await p.waitForTimeout(300); }
-      await p.click('#wfmUpd [data-updapply]'); await p.waitForTimeout(400); H.decide('apply the correction');
-      await p.click('[data-wt="export"]'); await p.waitForTimeout(300);
-      await H.dl(() => p.click('#buildInc'), 'building the incentive file again');
-      H.leave('Outlook: send the incentive file again'); H.risk('the incentive file is built again by hand after each correction; an old copy may be sent');
+      if (await p.$('#wfmUpd [data-updrebuild]')) {   // Edition 2.0 (phase 3): Apply and rebuild, one dialog
+        await p.click('#wfmUpd [data-updrebuild]'); await H.waitFor('#dUpdRebuild:not([hidden])', 'the Apply and rebuild dialog'); H.decide('apply the correction and build the incentive file again');
+        await H.dl(() => p.click('#urGo'), 'applying, then building the incentive file again');
+      } else {
+        await p.click('#wfmUpd [data-updapply]'); await p.waitForTimeout(400); H.decide('apply the correction');
+        await p.click('[data-wt="export"]'); await p.waitForTimeout(300);
+        await H.dl(() => p.click('#buildInc'), 'building the incentive file again');
+        H.risk('the incentive file is built again by hand after each correction; an old copy may be sent');
+      }
+      H.leave('Outlook: send the incentive file again');
     } },
   { id: 'W4', role: 'user', job: 'The day\'s reports: drop the day\'s exports, then the IVR scorecard and its email', freq: 'daily', setup: async p => { await fresh('all')(p); },
     async run(H) {

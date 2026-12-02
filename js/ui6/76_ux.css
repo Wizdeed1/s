@@ -247,3 +247,34 @@ li.uxmoreoff { display: none !important; }
   .wkdecks { grid-template-columns: minmax(0, 1fr); padding: 4px 16px; }
   .wkacts { padding: 4px 16px 14px; }
 }
+
+/* ---- Edition 2.0 · Import › Resolve: one queue of every decision, under the drop (phase 3) */
+.rsvcard { margin: 0 0 var(--s5); padding: 16px 20px 14px; }
+.rsvhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rsvhead h2 { margin: 0; }
+.rsvkeys { margin: 0; font-size: 12px; }
+.rsvsure { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 0 0; padding: 10px 12px; border-radius: var(--r-chip); background: var(--good-bg, var(--fill)); border: 1px solid var(--good-line, var(--line)); }
+.rsvsure p { margin: 0; flex: 1 1 260px; overflow-wrap: anywhere; }
+.rsvkinds { margin: 12px 0 0; flex-wrap: wrap; }
+.rsvlist { list-style: none; margin: 10px 0 0; padding: 0; display: grid; }
+.rsvitem { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: start; padding: 11px 8px; border-top: 1px solid var(--line); border-radius: 8px; outline-offset: 2px; }
+.rsvitem:first-child { border-top: 0; }
+.rsvitem:focus { outline: 2px solid var(--focus, currentColor); background: var(--fill); }
+.rsvq { display: grid; gap: 3px; min-width: 0; }
+.rsvq b { font-weight: 600; overflow-wrap: anywhere; }
+.rsvq small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.rsvkind { justify-self: start; font: 600 11px/1.6 var(--text); letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
+.rsvwhy { margin: 2px 0 0; padding-inline-start: 18px; color: var(--ink-2); font-size: 13px; }
+.rsvacts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.rsvacts kbd { min-width: 18px; height: 18px; margin-inline-end: 6px; font-size: 10.5px; }
+.rsvnone { margin: 8px 0 0; }
+@media (max-width: 1023px) { .rsvitem { grid-template-columns: minmax(0, 1fr); } .rsvacts { justify-content: flex-start; } }
+
+/* ---- Edition 2.0 · Build › Build all (phase 3) */
+.buildall { margin: 0 0 var(--s5); padding: 16px 20px; }
+.bahead { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.bahead > div { flex: 1 1 280px; min-width: 0; }
+.bahead h2 { margin: 0; }
+.bahead .hint { margin: 4px 0 0; }
+.bawhat { margin: 10px 0 0; padding-inline-start: 20px; display: grid; gap: 2px; }
+.bawhat li.off { color: var(--muted); }

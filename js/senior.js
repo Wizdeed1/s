@@ -137,7 +137,7 @@ function renderCycle() {
 
 // ---------------------------------------------------------------- the incentive email: the senior manager's, to the champions
 // The incentive data email (for review, then final after the review) is sent from Supervisors › Incentive email with the incentive
-// file the WFM analysts build (WFM team › Export › Build incentive file). Each build is kept with the shared data (Saved workbooks),
+// file the WFM analysts build (WFM team › Build › Build incentive file). Each build is kept with the shared data (Saved workbooks),
 // so the month's newest file shows here by itself and is attached without the National IDs; a file dropped here is used instead.
 // The email itself is the one the WFM team page had (#v-email), moved into this page.
 Object.assign(state, { cycTab: 'close', incK: '' });
@@ -279,7 +279,7 @@ async function mail4(kind) {
     if (!L.length) { toast(`Nobody on the incentive list has an earned SR for ${M} yet.`); return; }
     if (!monthLocked(k)) toast(`${M} is not final yet: these are today's numbers. Finalize it on Results so they cannot change.`);
     if (off) setTimeout(() => toast(`Left off the form: ${plural(off, 'person', 'people')} with an earned SR of 0 or none.`), 2600);
-    const tot = L.reduce((a, x) => a + (finalEarned(x) || 0), 0), title = finalTitle(k), signers = signersNow();   // the total is the column's sum
+    const tot = L.reduce((a, x) => a + (finalExact(x) || 0), 0), title = finalTitle(k), signers = signersNow();   // the total adds the exact amounts (R15), shown as whole SR
     let bytes = null; try { bytes = await finalFormXlsx(title, L, tot, signers); } catch (e) { toast('Could not make the Excel file: ' + (e && e.message ? e.message : e)); }
     const gap = contactGap('form');   // no address yet: the draft opens with nobody in To, and the message says where it is filled in
     ok = await saveEml(title, { to: splitAddr(con.form), cc: [], subject: title, html: finalFormHtml(title, L, tot, signers), files: bytes ? [{ name: `${fileSafe(title)}.xlsx`, bytes }] : [], hint: gap, fix: gap ? CT_FIX : null });
@@ -378,10 +378,10 @@ async function reviewXlsx(L) {
   const S = new Writer2.Styles(), W = new Writer2.Sheet('Sheet1'), K = 'FF000000', box = { l: K, r: K, t: K, b: K };
   const cal = (sz, b, color = K) => ({ name: 'Calibri', sz, b, color });
   const sHead = S.get({ font: cal(12, true, 'FFFFFFFF'), fill: 'FFC00000', border: box, align: { h: 'center' } }), sTxt = S.get({ font: cal(11, false), border: box, align: { h: 'left' } });
-  const sPct = S.get({ font: cal(11, false), border: box, align: { h: 'center' }, numFmt: '0%' }), sNum = S.get({ font: cal(11, false), border: box, align: { h: 'center' } });
+  const sPct = S.get({ font: cal(11, false), border: box, align: { h: 'center' }, numFmt: '0%' }), sNum = S.get({ font: cal(11, false), border: box, align: { h: 'center' }, numFmt: '0' });   // the exact amount (R15), shown as whole SR
   [12.43, 36.43, 23, 12.43].forEach((w, i) => W.width(i + 1, w)); W.grid = true;
   ['ID', 'Name', 'Final %', 'Earned SR'].forEach((h, i) => W.set(1, i + 1, h, sHead)); W.heights[1] = 16.5;
-  L.forEach((x, j) => { const r = j + 2; W.set(r, 1, finalId(x.id), sTxt); W.set(r, 2, x.name, sTxt); W.set(r, 3, x.fin, sPct); W.set(r, 4, finalEarned(x), sNum); });
+  L.forEach((x, j) => { const r = j + 2; W.set(r, 1, finalId(x.id), sTxt); W.set(r, 2, x.name, sTxt); W.set(r, 3, x.fin, sPct); W.set(r, 4, finalExact(x), sNum); });
   return Writer2.pack([W], S, {}, {});
 }
 
@@ -395,7 +395,8 @@ function signersNow() { const L = String(contactsNow().signers || '').split('\n'
 const signRows = i => (i < 2 ? 2 : 3);   // as in his form: two rows for the first two, three for the others
 function finalTitle(k) { const [y, m] = k.split('-').map(Number), mo = MON[m - 1] + (MON[m - 1] !== MONTH_LONG[m - 1] ? '.' : ''); return `Final result For ${mo} ${y} Incentive`; }
 /** a person's earned SR on the form: 0 when not eligible, empty when the tool has none */
-const finalEarned = x => (x.el && !x.el.ok ? 0 : x.earned == null ? null : Math.round(x.earned));
+const finalExact = x => (x.el && !x.el.ok ? 0 : x.earned == null ? null : +x.earned);   // earned keeps its decimals (R15)
+const finalEarned = x => (finalExact(x) == null ? null : Math.round(finalExact(x)));   // and is shown as whole SR
 const finalId = id => (/^[1-9]\d{0,14}$/.test(String(id || '')) ? Number(id) : String(id || ''));
 function finalFormHtml(title, L, tot, signers) {
   const W = [91.2, 242.65, 134.65, 71.0, 27.3], B = 'solid windowtext 1.0pt', RED = '#C00000', NB = '&nbsp;', px = pt => Math.round(pt * 4 / 3);
@@ -426,7 +427,7 @@ async function finalFormXlsx(title, L, tot, signers) {
   const st = (font, o = {}) => S.get({ font, bstyle: 'medium', border: box, align: { h: 'center' }, ...o });
   const cal = (sz, b, color = K) => ({ name: 'Calibri', sz, b, color }), ver = (sz, b, color = K) => ({ name: 'Verdana', sz, b, color });
   const sTitle = S.get({ font: cal(14, true), fill: WH, align: { h: 'center' } }), sHead = st(cal(12, true, WH), { fill: RED }), sId = st(ver(10, false));
-  const sName = st(cal(11, false), { fill: WH, align: {} }), sPct = st(cal(11, false), { numFmt: '0%' }), sCell = st(cal(11, false));
+  const sName = st(cal(11, false), { fill: WH, align: {} }), sPct = st(cal(11, false), { numFmt: '0%' }), sCell = st(cal(11, false)), sSR = st(cal(11, false), { numFmt: '0' });   // sSR: the exact amount shown as whole SR (R15)
   const sTot = st(cal(12, true, WH), { fill: RED, numFmt: '#,##0' }), sSigHead = st(ver(8, true, WH), { fill: RED }), sSigHeadL = st(ver(8, true, WH), { fill: RED, align: {} });
   const sSig = st(ver(8, true)), sSigBox = st(ver(8, false));
   [12.42578125, 36.42578125, 23, 12.42578125, 5.28515625].forEach((w, i) => W.width(i + 1, w));
@@ -434,7 +435,7 @@ async function finalFormXlsx(title, L, tot, signers) {
   W.set(1, 1, title, sTitle); for (let c = 2; c <= 5; c++) W.set(1, c, null, sTitle); W.merge(1, 1, 1, 5);
   ['ID', 'Name', 'Final %', 'Earned SR', null].forEach((h, i) => W.set(2, i + 1, h, sHead)); W.heights[2] = 16.5;
   let r = 3;
-  for (const x of L) { W.set(r, 1, finalId(x.id), sId); W.set(r, 2, x.name, sName); W.set(r, 3, x.fin, sPct); W.set(r, 4, finalEarned(x), sCell); W.set(r, 5, null, sCell); W.heights[r] = 16.5; r++; }
+  for (const x of L) { W.set(r, 1, finalId(x.id), sId); W.set(r, 2, x.name, sName); W.set(r, 3, x.fin, sPct); W.set(r, 4, finalExact(x), sSR); W.set(r, 5, null, sCell); W.heights[r] = 16.5; r++; }
   for (let c = 1; c <= 3; c++) W.set(r, c, null, sHead); W.merge(r, 1, r, 3); W.set(r, 4, Math.round(tot), sTot); W.set(r, 5, null, sCell); W.heights[r] = 16.5; r++;
   for (let c = 1; c <= 5; c++) W.set(r, c, null, sCell); W.heights[r] = 16.5; r++;
   W.set(r, 1, null, sSigHead); W.set(r, 2, null, sSigHead); W.merge(r, 1, r, 2); W.set(r, 3, 'Designation', sSigHeadL); W.set(r, 4, 'Signature', sSigHead); W.set(r, 5, 'Date', sSigHead); W.heights[r] = 16.5; r++;

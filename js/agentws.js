@@ -234,7 +234,7 @@ async function meKpiPdf() {
   const M = state.me, k = state.meMonth, rec = M && M.months[k], r = rec && rec.row, P = (M && M.prof) || {}; if (!r || !r.kpi) return;
   const card = { agent: { name: P.name || r.n, id: P.nid || r.id || '', team: P.team || '', teamName: P.teamName || '', brand: P.brand || '' }, scorecard: r.kc || '',
     rows: r.kpi.map(([name, w, target, result, rank]) => ({ name, weight: `${w}%`, target, result, rank })),
-    sum: { finalRank: r.fr != null ? (+r.fr).toFixed(2) : '–', finalPct: pct1(r.fin), sched: r.ks ?? '–', actual: r.ka ?? '–', daysPct: r.ks ? pct1(r.ka / r.ks) : '–', target: rec.status === 'final' ? r.kt ?? '–' : '–', earned: rec.status === 'final' ? r.earned ?? '–' : 'when final', missing: '', comment: '' } };
+    sum: { finalRank: r.fr != null ? (+r.fr).toFixed(2) : '–', finalPct: pct1(r.fin), sched: r.ks ?? '–', actual: r.ka ?? '–', daysPct: r.ks ? pct1(r.ka / r.ks) : '–', target: rec.status === 'final' ? srWhole(r.kt) ?? '–' : '–', earned: rec.status === 'final' ? srWhole(r.earned) ?? '–' : 'when final', missing: '', comment: '' } };
   try { const bytes = await Forms.kpiCards([card], { period: ymLabel(k), logo: await logoPixels() }); await save(`KPI card - ${normSpace(card.agent.name).replace(/[\\/:*?"<>|]/g, '')} - ${ymLabel(k)}.pdf`, new Blob([bytes], { type: 'application/pdf' })); }
   catch (e) { toast('Could not make the PDF: ' + (e && e.message ? e.message : e)); }
 }

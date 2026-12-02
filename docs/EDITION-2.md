@@ -13,7 +13,7 @@ changes, apart from the decisions of 2 December 2026, which are listed where the
 |---|---|---|
 | 1 · My work and hand-offs | My work on every first page; the bell opening the same list; every hand-off of Part 3.4 | Delivered |
 | 2 · The Daily run and the Weekly run | One drop, one check, Download all drafts, Mark all sent; both decks in one run | Delivered |
-| 3 · Import with Resolve, and Build all | One decision queue; Build all; Apply and rebuild; R10, R11, R15; the 15-sheet workbook for higher management | Waits for the final October 2026 workbook (the model, 6.3) |
+| 3 · Import with Resolve, and Build all | One decision queue; Build all; Apply and rebuild; R10, R11, R15; the 15-sheet workbook for higher management | Delivered, but for the workbook for higher management, which waits for the final October 2026 workbook (its model, 6.3) |
 | 4 · The Month page and the five stages | Every role's lane; the senior manager's stages A to E; the deduction email's three stages | |
 | 5 · Supervisors and agents | The month strip; attendance in plain words; Send to WFM; forms that start written; Question this | |
 | 6 · Quality and getting in | The three quality stages; requests routed by "I am …"; Give all | |
@@ -97,6 +97,78 @@ markup from the data anywhere. Nothing new is stored.
 `js/weekly.js` and `js/perfrev.js` (the drafts' options), `js/extras.js` (`emlOf`), `js/find.js`, `js/dash.js`, `js/dailyx.js`,
 `js/recog.js`, `js/cover.js` (the new names), `js/ui6/76_ux.css`.
 
+## Phase 3 · Import with Resolve, and Build all
+
+**Delivered**, but for the workbook for higher management (below).
+
+**The tabs** (Master Document 4.0). This month is **1 Import** (with Resolve), **2 Build** and **3 Deduction email**; the roster
+and the past months are kept under **Keep › People** and **Keep › History**, beside Data. Review is no longer a step of the month:
+its decisions are in Resolve, its People and History under Keep (that page keeps its Checks, Issues, KPI results and Preview tabs).
+Import's Continue goes to Build. The Import tab counts the decisions waiting, after the four exports.
+
+**Resolve**, under Import's drop: one line with the sure fixes ready and **Apply sure fixes** (one click, one change in the history,
+as Fix the roster's), then one card per decision, the most blocking first (a name nobody matches, one person under two spellings,
+a missing or odd National ID, a status the exports contradict, the IDs file's questions, a KPI with no value (its card opens KPI
+results, where the month's figures and a person's values are typed), then any other check that waits for a decision): the question, its evidence, its choices as buttons, Not now. A filter row narrows the cards by kind. **J** and **K**
+move, **1** to **4** choose, **Enter** takes a card's first choice, **S** is Not now. Each answer runs the code Fix the roster and
+the checks already run, so it is kept in the same records (the roster, `config/nameLinks`, `config/ids`) and is in Undo; the queue
+counts the month again after it. My work says how many decisions wait and how many sure fixes are ready, and opens Import.
+
+**Build all**, on Build: one dialog (Cancel focused) says what it makes, then the deduction workbook, the incentive data workbook,
+the month in the history (in Undo) and Smart-Link's attendance file when Smart-Link has people that month, saved in one zip, each
+kept in Saved workbooks as before. Each workbook in the zip is byte for byte the one its own button makes; each build can still be
+run on its own below.
+
+**Apply and rebuild**, in 3 Deduction email's corrections: for a WFM analyst with the month's exports read, one dialog, then the
+corrections become the month's (every sheet, both workbooks and the final email follow, as Apply did) and the incentive file is
+built again. Apply alone stays, and is the only button for whoever has not read the month's exports.
+
+**The rules decided on 2 December 2026** (R10, R11, R15, Part 6):
+
+- **R15, earned keeps its decimals.** Target and earned keep their decimals (the money setting "exact" is the default; rules
+  saved before keep their decimals too, unless a floor or a ceiling was picked by hand). They are shown as whole SR everywhere they
+  are shown; a total adds the exact amounts (1,000 × 18/22 × 87% = 711.82, shown as 712). In the Final result form and the review
+  workbook the cell holds the exact amount, shown as whole SR, and the total adds the exact amounts, so it can differ by 1 SR from
+  the sum of the amounts as shown, as in Excel. Reconcile reads an old file's whole SR against the exact amount.
+- **R11, the bands are read as numbers (6.4).** The champion's AHT: 150 s and under is 5, 151–159 is 4, 160–169 is 3, 170 and
+  over is 1 (there is no rank 2); SM-AHT: 179 and under, 180–239, 240–359, 360–479, 480 and over; Quality of Work has the same
+  bands on every card (98% and up, 95–97%, 90–94%, under 90%). A value past a band's written edge falls to the next band.
+- **R10, half up.** Percent KPIs are rounded half up to a whole % and seconds to whole seconds before they are ranked (as before).
+
+**The incentive file older than a later EVAL** (decided 2 December 2026) is in My work since phase 1; it is worked out from the
+time the quality record already keeps (`quality/<month>`), so no time of the link needs to be added to the record.
+
+**Not yet: the workbook for higher management** ("Member Care Monthly incentive - <Mon> <YYYY>", 6.3), typing the month's figures
+that feed it on Resolve's own cards (6.5; today the Values card opens KPI results, where they are typed), and the October 2026 test
+(9.2). The final October 2026 workbook is their model and their test.
+
+**Nothing new is stored.** Resolve and Build all only read and run the existing actions; Not now lasts for the session, as in Fix
+the roster. `test/resolve.cjs` checks that nothing is added to the browser's storage.
+
+**Proof.** `test/resolve.cjs` (30 checks): the tabs; Keep › People and History; every planted question a card, names first; a
+name with markup stays text; the Values card opens KPI results; the Import tab and My work count the decisions; the filter; Apply sure fixes (one change, Ctrl Z,
+Ctrl Y); J, K, S, Show again; 1 takes a card's first choice, kept in the roster and in Undo; Build all (the dialog, Escape, one zip,
+the history, each workbook byte for byte its own build); Apply and rebuild (the dialog, the correction kept, the incentive file built
+again). `npm test` passes, with the rule checks for R10, R11 and R15 (`test/unit.cjs`, `test/rules.cjs`, `test/recon_unit.cjs`).
+Of the 51 browser suites (`bash tools/runall.sh`), every one passes but the three that stop on this container's known browser
+crash when a page reopens a remembered folder (folder, trust, datafolder), as before. The suites that read the old tabs or whole-SR
+amounts now read the new ones (`wfmteam`, `rounding`, `tenure`, `incedits`, `showcase`: the Showcase shows the bonus as whole SR).
+`test/xss.cjs` finds no markup from the data anywhere.
+
+**The acceptance tests.** Every browser suite was run again on the phase 3 page with every file it downloads kept
+(`tools/ux/outputs.sh`) and compared with the files of the build before Edition 2.0 (`tools/ux/compare_outputs.cjs`): **46 files
+the same, 2 different**, both from the decisions of 2 December 2026: the Final result form's and the review email's workbooks,
+whose earned cells now hold the exact amount with a whole-SR number format (R15). Their values, the emails' text and their totals
+are the same, the made-up month's amounts being whole. (The walker's and the brand-email tool's own files are not made by the
+suites.) Nothing new is stored. **The effort, walked again** (`tools/ux/walk_jobs.cjs`): W1 Build the month, 6 clicks, 4 keys,
+3 places counting the page it starts from, 3 decisions (before: 15 clicks, 4 keys, 7 places, 3 decisions, 3 look-ups); W3 A
+correction after the review, 6 clicks, 16 keys, 1 decision (before: 7 clicks, 16 keys, 1 decision).
+
+**Code.** `js/resolve.js` (Resolve), `js/wfmx.js` (the tabs), `js/ui3.js` and `js/ui3_body.html` (Build all, Import's Continue,
+the dialogs), `js/attupd.js` (Apply and rebuild), `js/today.js` (My work's lines), `js/kpi.js` (R11, R15, the rules' version 3),
+`js/senior.js` (the Final result's exact amounts), `js/recon.js`, `js/rules.js`, `js/portal.js`, `js/agentws.js` (whole SR),
+`js/ui6/76_ux.css`.
+
 ## Open points and inputs
 
 - **The final October 2026 incentive workbook** ("Member Care Monthly incentive - Oct 2026", the version sent to higher
@@ -105,3 +177,7 @@ markup from the data anywhere. Nothing new is stored.
   goes into the code; names, IDs and figures stay out of the repository.
 - The bands' edge readings (an AHT of exactly 170 s, an SM-AHT of 180 s, a resolution time of 35:00 or 45:00) are Cadence's, to
   confirm with the senior manager (6.4).
+- **Quality of Work's bands** follow 6.4 on every card (98% and up is 5). The September 2026 file ranked the WF card's 95% as 5,
+  so this reading is to confirm against the October 2026 workbook when it comes.
+- **A total of earned amounts** now adds the exact amounts (R15), so the Final result's total can differ by 1 SR from the sum of
+  the amounts as shown, as in Excel. If payroll needs the total of the shown amounts, it is a one-line change.

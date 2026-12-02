@@ -318,7 +318,7 @@ function attNewer(meta, k) {
 }
 /** when the month's last correction was made (its newest day), or '' */
 function attLastAt(k) { const E = attEditsOf(k); let t = ''; if (E) for (const v of E.values()) for (const d of Object.values((v && v.days) || {})) if (d && d.at && String(d.at) > t) t = String(d.at); return t; }
-/** the newest incentive file kept for a month (Export › Saved workbooks), and whether it is older than the month's last correction */
+/** the newest incentive file kept for a month (Build › Saved workbooks), and whether it is older than the month's last correction */
 function incKept(k) {
   const kept = REP.loaded ? REP.list.filter(x => x && x.k === k && x.kind === 'incentive').sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0] || null : null;
   return { kept, old: kept ? attNewer(kept, k) === 'changed' : false, last: kept ? attLastAt(k) : '' };

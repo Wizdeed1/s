@@ -115,7 +115,7 @@ function calCanGo(go, any) {
 // events: Mark done on a step's line in the bell (the close month), and the due days
 document.addEventListener('click', e => {
   const m = e.target.closest && e.target.closest('[data-calmark]'); if (!m) return;
-  const k = m.closest('#today, #notesTodo') ? closeMonthNow() : wsMonthNow(), id = m.dataset.calmark, on = !!m.dataset.on, s = CAL_STEPS.find(x => x.id === id);
+  const k = m.closest('#today, #notesTodo, #myWork') ? closeMonthNow() : wsMonthNow(), id = m.dataset.calmark, on = !!m.dataset.on, s = CAL_STEPS.find(x => x.id === id);
   calMark(k, id, on);
   if (on && s && state.db) undoable(`Marked done: ${s.label}`, { undo: () => calMark(k, id, false), redo: () => calMark(k, id, true), keys: ['steps/' + k], finalOk: true });   // the line leaves the bell: a tick by mistake is undone here
 });

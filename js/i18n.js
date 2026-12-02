@@ -60,6 +60,7 @@ const AR = {
   'Ask the senior manager to look': 'اطلب مراجعة المدير الأول', 'None for this month.': 'لا يوجد لهذا الشهر.', 'Adherence': 'الالتزام بالجدول', 'Incentive': 'الحافز', 'Other': 'أخرى', 'Click again to send': 'اضغط مرة أخرى للإرسال', 'Corrected to {v}': 'صُحّح إلى {v}', 'Sent to the senior manager': 'رُفع إلى المدير الأول',
   // today
   'Today': 'اليوم', 'Hide for today': 'إخفاء لليوم', 'Show': 'عرض', '{n} things': '{n} مهام', '1 thing': 'مهمة واحدة', 'Nothing for you today.': 'لا شيء مطلوب منك اليوم.',
+  'My work': 'عملي', 'Late': 'متأخر', 'Tomorrow': 'غداً', 'In {n} days': 'خلال {n} أيام', 'Soon': 'قريباً', 'To do': 'مطلوب', 'For you': 'لك', 'Done': 'تم', 'New': 'جديد', 'Show all {n}': 'عرض الكل ({n})', 'Show fewer': 'عرض أقل', 'Nothing waiting for you.': 'لا شيء بانتظارك.', '{n} late': '{n} متأخر', '{n} due soon': '{n} قريب',
   'Sign your one-to-one': 'وقّع نموذج الاجتماع الفردي', 'Your supervisor wrote it; read it and sign it on screen.': 'كتبه مشرفك؛ اقرأه ووقّعه على الشاشة.', 'Your objection was answered': 'تم الرد على اعتراضك', 'Objections for {m} close {when}': 'يُغلق باب الاعتراض على {m} {when}',
   'today': 'اليوم', 'tomorrow': 'غدًا', 'in {n} days': 'بعد {n} أيام', 'Check your numbers and object if something is not right.': 'راجع أرقامك واعترض إذا كان هناك ما ليس صحيحًا.', 'This month so far: final {f}': 'هذا الشهر حتى الآن: النسبة النهائية {f}',
   'weakest: {k}': 'أضعف مؤشر: {k}', 'Open my objections': 'عرض اعتراضاتي', 'Read and sign': 'اقرأ ووقّع',

@@ -166,3 +166,31 @@ li.uxmoreoff { display: none !important; }
   .rfacts { justify-content: flex-start; max-width: none; }
 }
 
+
+/* My work (Edition 2.0): the first thing on every first page, the same list as the bell. Each line: a chip for when (Late red,
+   Today and the next two days amber, a later day blue, Done green, a hand-off New), the title, its context, one action */
+.mywork { margin: 0 0 var(--s5); }
+.mywork .cardhead { padding-bottom: 6px; }
+.mwlist { list-style: none; margin: 0; padding: 0 20px 6px; display: grid; }
+.mwlist > li { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); }
+.mwlist > li:first-child { border-top: 0; }
+.mwlist .tli { display: grid; gap: 2px; min-width: 0; }
+.mwlist .tli b { font-weight: 600; overflow-wrap: anywhere; }
+.mwlist .tli small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.mwlist .tacts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.mwlist > li.mw-done .tli b { font-weight: 500; color: var(--ink-2); }
+.mwchip { display: inline-flex; align-items: center; justify-self: start; max-width: 100%; padding: 2px 9px; border-radius: var(--r-chip); font: 600 11.5px/1.5 var(--text); letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1px solid transparent; }
+.mwchip.late { color: var(--bad); background: var(--bad-bg); border-color: var(--bad-line); }
+.mwchip.soon { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-line); }
+.mwchip.due, .mwchip.todo, .mwchip.new { color: var(--info); background: var(--info-bg); border-color: var(--info-line); }
+.mwchip.info { color: var(--ink-2); background: var(--fill); border-color: var(--line); }
+.mwchip.done { color: var(--good); background: var(--good-bg); border-color: var(--good-line); }
+.tlist .tli b .mwchip { vertical-align: 1px; margin-inline-end: 4px; }
+.mywork .mwmore { margin: 0 20px 14px; }
+@media (max-width: 767.98px) {
+  .mwlist { padding: 0 16px 6px; }
+  .mwlist > li { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .mwlist .tacts { justify-content: flex-start; }
+  .mywork .mwmore { margin: 0 16px 12px; }
+}
+@media (forced-colors: active) { .mwchip { border-color: CanvasText; } }

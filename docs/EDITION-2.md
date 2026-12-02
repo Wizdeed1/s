@@ -1,0 +1,67 @@
+# Cadence Edition 2.0: delivery log
+
+The Master Document, Edition 2.0 (December 2026), redesigns the workflow of every interface and adds the decisions of
+2 December 2026 (the incentive workbook for higher management, earned with its decimals, the bands read as numbers, DRC-CSAT for
+every agent, the incentive file flagged when the EVAL comes after it, teams with no Genesys data entering their attendance in
+Cadence). Its Part 9 delivers it in six phases, each a new `Cadence.html`, each passing the same acceptance tests before it
+replaces the one before. This log records what each phase delivered, how it was proved, and the open points it settled.
+
+The same-result guarantee (Part 1.3) holds for every phase: no calculation, output, record kind, permission or security rule
+changes, apart from the decisions of 2 December 2026, which are listed where they are delivered.
+
+| Phase | What it delivers | State |
+|---|---|---|
+| 1 · My work and hand-offs | My work on every first page; the bell opening the same list; every hand-off of Part 3.4 | Delivered (below) |
+| 2 · The Daily run and the Weekly run | One drop, one check, Download all drafts, Mark all sent; both decks in one run | Next |
+| 3 · Import with Resolve, and Build all | One decision queue; Build all; Apply and rebuild; R10, R11, R15; the 15-sheet workbook for higher management | Waits for the final October 2026 workbook (the model, 6.3) |
+| 4 · The Month page and the five stages | Every role's lane; the senior manager's stages A to E; the deduction email's three stages | |
+| 5 · Supervisors and agents | The month strip; attendance in plain words; Send to WFM; forms that start written; Question this | |
+| 6 · Quality and getting in | The three quality stages; requests routed by "I am …"; Give all | |
+
+## Phase 1 · My work and hand-offs
+
+**Delivered.** Every role's first page now opens on **My work**: the Dashboard for the admin, the WFM roles and the senior
+manager (before the headline panel), Team for a supervisor and Quality for the quality team (right under the page title), My
+page for an agent (in English or Arabic). It is the same list the bell opens. Each line has a chip for when (Late in red; Today,
+Tomorrow and In 2 days in amber; a later day in blue; New for a hand-off; Done in green for a step of yours done today), its
+title, a line of context (who did the step before, and when), and one action that opens its place with the action ready. Late
+lines come first. A line leaves the list when the tool sees its work done. Six lines show; Show all opens the rest.
+
+**The hand-offs** (Part 3.4), each worked out from records the tool already keeps:
+
+| From → to | What appears | Made from |
+|---|---|---|
+| WFM analyst → senior manager | "Send the incentive data for review" when the incentive file is built; "Incentive file rebuilt after the review email" when it is built again after it | The saved workbooks (`repmeta`), `cycle/<month>` (`sent.incReview`) |
+| WFM analyst → WFM manager | "Deduction email for review ready" when the month is built (it opens the email on its review stage) | `history/<month>`, the close step `deduction` |
+| Quality team → WFM analyst | "The incentive file is older than the quality scores" when the EVAL is linked or changed after the file was built | `quality/<month>` (its time), the saved incentive file |
+| Senior manager → supervisors | The one-to-ones line says when they were opened and by whom | `cycle/<month>` (`sent.ready`) |
+| Agent → supervisor | Objections to answer, an agent's part sent, accepted objections to correct, agents waiting for approval | as before, now counted in the bell |
+| Supervisor → senior manager, WFM team, quality team | Objections sent to them; accepted ones to fix | as before, now counted in the bell |
+| New person → admin | Accounts waiting for a role (in the bell's number, R19) | `accounts`, `dir` |
+| (the first day) → admin | "Set up the shared data" while no settings were ever saved; records that could not be opened, with Refresh data | `config/settings`; the store's problems |
+| (the month changes) → quality team | "The EVAL template for <month>" in the first five days, while no EVAL is in | `quality/<month>` |
+| (before the build) → WFM analyst | The template teams whose attendance is not in yet; the sure fixes ready for the roster; the decisions waiting in Review › Checks | the merged attendance, the roster scan, the checks |
+| Colleague away → WFM manager or analyst | "<name> away: you have their pages" | `cover/now` |
+
+**The bell** counts what is late or due soon and every hand-off (so the admin's count of accounts waiting for a role, R19, is
+one of them), plus the checks waiting for a builder. Its list is My work's list, with the same chips.
+
+**Nothing new is stored**: My work only reads. `test/mywork.cjs` checks that rendering it and opening the bell write nothing.
+
+**Proof.** `test/mywork.cjs` (33 checks): each first page opens on My work in its place; chips; late first; the bell has the same
+lines; every hand-off above, its button and where it lands; a name with markup stays text; nothing written; Show all. Of the 49 browser
+suites (`bash tools/runall.sh`), 46 pass; folder, trust and datafolder stop on this container's known browser crash when a page
+reopens a remembered folder, as before. `npm test` (14 suites) passes and `test/xss.cjs` finds no markup from the data anywhere.
+Phase 1 changes no output.
+
+**Code.** `js/today.js` (the list, the hand-offs, My work, the bell), `js/ui6/76_ux.css` (the card and its chips), `js/i18n.js`
+(Arabic for the agent), `js/calendar.js` (Mark done from My work), `js/ui3.js` (whether settings were ever saved).
+
+## Open points and inputs
+
+- **The final October 2026 incentive workbook** ("Member Care Monthly incentive - Oct 2026", the version sent to higher
+  management) is the model of phase 3's workbook: the same 15 sheets, columns, blocks and formulas (6.3), and the phase 3
+  acceptance test compares October 2026 built again with it. It is needed before phase 3's workbook is built. Only its layout
+  goes into the code; names, IDs and figures stay out of the repository.
+- The bands' edge readings (an AHT of exactly 170 s, an SM-AHT of 180 s, a resolution time of 35:00 or 45:00) are Cadence's, to
+  confirm with the senior manager (6.4).

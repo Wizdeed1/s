@@ -18,6 +18,20 @@ address (see the security review below).
 **The built file:** [`final/Cadence.html`](final/Cadence.html). Open it in
 Microsoft Edge or Google Chrome; it goes in the common folder next to the **MC Data** folder, as before.
 
+## Edition 2.0: the redesigned workflows, phase by phase (December 2026)
+
+The Master Document, Edition 2.0, redesigns every interface's workflow and is delivered in six phases, each proved by the same
+acceptance tests (the outputs, every suite, text that cannot run, nothing new stored, the permissions, the effort walked again).
+What each phase delivered is in [`docs/EDITION-2.md`](docs/EDITION-2.md).
+
+**Phase 1, My work and hand-offs (delivered).** Every role's first page opens on **My work**: what is due for this person, late
+first, each line with a chip for when (Late, Today, Tomorrow, a day, New, Done) and one action that opens its place. It is the
+same list as the bell. Every hand-off reaches the next owner by itself, worked out from what the tool already keeps: the
+incentive file built (the senior manager's review email) and built again after it, the month built (the WFM manager's deduction
+email for review), the quality scores after the incentive file (the analyst's rebuild), someone waiting for a role or for
+approval, the EVAL template when the month changes, the first day's setup, records that could not be opened. Hand-offs count in
+the bell's number. Nothing new is stored. `test/mywork.cjs` checks it.
+
 ## No real names or addresses in the code (November 2026)
 
 The code no longer carries a colleague's name or work address as a default value. Those values live only in the shared data,

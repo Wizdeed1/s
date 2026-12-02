@@ -257,7 +257,7 @@ async function loadData(db) {
   state.db = db;
   const poke = busyWatch(db, () => state.rosterReady);   // the "still reading" pill until the first reads are in
   try {
-    const snap = await db.doc('config/settings').get();
+    const snap = await db.doc('config/settings').get(); state.settingsKept = !!snap.exists;   // My work's setup line on the first day (Edition 2.0)
     if (snap.exists) { applySettings(snap.data()); refresh(); }
   } catch (e) { /* defaults stay */ }
   try {
@@ -317,7 +317,7 @@ function persistSettings() {
   setTimer = setTimeout(() => {
     setTimer = null;   // nothing waiting (View as waits for this before it starts)
     const body = clone(state.settings);
-    queueWrite('config/settings', () => state.db.doc('config/settings').set(body))
+    state.settingsKept = true; queueWrite('config/settings', () => state.db.doc('config/settings').set(body))
       .then(() => { $('setSaved').textContent = savedWhere(); }, e => { $('setSaved').textContent = 'Not saved (' + ((e && e.code) || 'error') + ')'; });
   }, 600);
 }

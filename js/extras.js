@@ -402,9 +402,13 @@ function addrOf(pid) { const p = state.roster.find(x => x._id === pid); if (!p |
  *  because Outlook adds the company signature to every new email.
  *  hint: what is missing (an address not filled in yet) and where it is filled in, said with the "Saved" message; fix: a button
  *  for the toast ({ label, fn }) that goes there. With nobody in To and no hint, the message still says the To line is empty. */
-async function saveEml(name, { to, cc, subject, html, text, files, hint, fix }) {
+/** an Outlook draft's bytes and its file name, exactly as saveEml saves it (a draft set puts several in one download) */
+function emlOf(name, { to, cc, subject, html, text, files }) {
   const logo = null, fn = name.replace(/[\\/:*?"<>|]/g, '') + '.eml';
-  const bytes = enc8.encode(emlFile({ to: to || [], cc: cc || [], subject, text: text || htmlText(html), html: wrapMail(html, !!logo), attach: files || [], logo }));
+  return { name: fn, data: enc8.encode(emlFile({ to: to || [], cc: cc || [], subject, text: text || htmlText(html), html: wrapMail(html, !!logo), attach: files || [], logo })) };
+}
+async function saveEml(name, { to, cc, subject, html, text, files, hint, fix }) {
+  const { name: fn, data: bytes } = emlOf(name, { to, cc, subject, html, text, files });
   const note = hint || ((to || []).length ? '' : 'Its To line is empty: add the address in Outlook before sending.');
   const say = m => (note ? toast(`${m} ${note}`, fix || null, 12000) : toast(m));   // long enough to read
   let c = await saveRaw(fn, new Blob([bytes], { type: 'message/rfc822' }));

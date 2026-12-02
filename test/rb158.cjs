@@ -107,7 +107,7 @@ const files = {
   ok(await p.evaluate(() => window.__mc.rb().date) === '2026-10-07', 'the report day follows the exports: 7 Oct 2026');
   await p.setInputFiles('#recogPicker', paths[1]); await p.waitForSelector('#dRecog:not([hidden]) .rcard', { timeout: 20000 }); await p.waitForTimeout(300);
   const rk = await p.evaluate(() => { const c = document.querySelector('#dRecog .rcard'); return { lead: c.querySelector('.rlead').textContent.replace(/\s+/g, ' '), all: c.textContent, use: (c.querySelector('[data-ruse]') || {}).textContent || '' }; });
-  ok(/daily IVR export/.test(rk.lead) && /Flow Outcome Detail/.test(rk.all) && /Report builder/i.test(rk.use), `Recognise files: an IVR export is a daily IVR export, for the Report builder ("${rk.lead.slice(0, 90)}" · ${rk.use.trim()})`);
+  ok(/daily IVR export/.test(rk.lead) && /Flow Outcome Detail/.test(rk.all) && /Daily run/i.test(rk.use), `Recognise files: an IVR export is a daily IVR export, for the Daily run ("${rk.lead.slice(0, 90)}" · ${rk.use.trim()})`);
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   await p.setInputFiles('#recogPicker', paths[4]); await p.waitForSelector('#dRecog:not([hidden]) .rcard', { timeout: 20000 }); await p.waitForTimeout(300);
   const rk2 = await p.evaluate(() => { const c = document.querySelector('#dRecog .rcard'); return { lead: c.querySelector('.rlead').textContent.replace(/\s+/g, ' '), all: c.textContent.replace(/\s+/g, ' ') }; });

@@ -301,7 +301,7 @@ const csv = rows => rows.map(r => r.map(v => (/[",]/.test(String(v)) ? `"${Strin
     const t = await toastNow(p);
     ok(t.a === 'Open the day\'s emails', `P12 the day's exports read: the toast offers "${t.a}"`);
     if (t.a) { await p.click('#toastAct'); await settle(p, 400); }
-    ok(await p.evaluate(() => window.__mc.state.ws === 'wfm' && window.__mc.state.wfmTab === 'emails' && window.__mc.state.mailSub === 'daily'), 'P12 it lands on Emails › Daily brand emails');
+    ok(await p.evaluate(() => window.__mc.state.ws === 'wfm' && window.__mc.state.wfmTab === 'run' && !document.getElementById('wfmDm').hidden), 'P12 it lands on the Daily run\'s Check and send (Edition 2.0: Emails › Daily brand emails moved there)');
     await p.evaluate(() => { const S = window.__mc.state; S.wfmTab = 'builder'; window.__mc.setWs('wfm'); window.__mc.renderWs(); }); await settle(p, 300);
     const other = path.join(out, 'Not a daily export - Roster.csv'); fs.writeFileSync(other, csv([['Name', 'National ID', 'Brand', 'Team'], ['Sara M.', '1000000001', 'Virgin', 'CC'], ['Omar H.', '1000000002', 'Virgin', 'CC']]));
     await p.setInputFiles('#wfmRb [data-rbpick]', other); await p.waitForSelector('#dRecog:not([hidden]) .rcard', { timeout: 15000 }).catch(() => {});

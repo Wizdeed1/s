@@ -2720,6 +2720,59 @@ li.uxmoreoff { display: none !important; }
 }
 @media (forced-colors: active) { .mwchip { border-color: CanvasText; } }
 
+/* The Daily run (Edition 2.0): Check and send. The day's emails as a list, each with where it stands, its SLA insight typed in
+   place and Mark sent; Download all drafts and Mark all sent above; the board stays as a view */
+.dmhead .dmtitle { flex: 1 1 100%; }
+.dmhead .dmtitle h2 { margin: 0; font-size: 18px; }
+.dmhead .dmtitle .cap { margin: 2px 0 0; }
+.dmhead .dmacts { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.dmhead .dmacts .dmview { margin-inline-end: auto; }
+.mboard.as-list { display: block; }
+.dmlist { list-style: none; margin: 0; padding: 0; display: grid; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
+.dmrow { display: grid; grid-template-columns: minmax(160px, 220px) minmax(0, 1fr) auto auto; gap: 10px 16px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); }
+.dmrow:first-child { border-top: 0; }
+.dmrow .dmopen { display: grid; gap: 2px; justify-items: start; text-align: start; padding: 6px 8px; margin: -6px -8px; border: 0; border-radius: var(--r-ctl); background: none; color: inherit; font: inherit; cursor: pointer; }
+.dmrow span.dmopen { cursor: default; }
+.dmrow .dmopen b { font-weight: 600; }
+.dmrow .dmopen i { font-style: normal; font-size: 12.5px; color: var(--muted); }
+.dmrow button.dmopen[aria-pressed="true"] { background: var(--accent-soft); }
+.dmrow.is-warn .dmopen i { color: var(--warn); }
+.dmrow.is-sent .dmopen i { color: var(--good); }
+.dmrow .dmins { min-width: 0; }
+.dmrow .dmins input { width: 100%; }
+.dmrow .mck { display: flex; gap: 12px; font-variant-numeric: tabular-nums; }
+.dmrow .mck span { display: grid; font-size: 13px; font-weight: 600; }
+.dmrow .mck small { font-size: 11px; font-weight: 500; color: var(--muted); }
+.dmrow .dmrowact { display: flex; justify-content: flex-end; }
+@media (max-width: 860px) {
+  .dmrow { grid-template-columns: minmax(0, 1fr) auto; }
+  .dmrow .dmins { grid-column: 1 / -1; grid-row: 2; }
+  .dmrow .mck { display: none; }
+}
+
+/* The Weekly run (Edition 2.0): one drop for the week's files, what each deck still needs, Make both decks; each deck below */
+.wkhost { margin-bottom: var(--s4); }
+.wkrun { display: grid; gap: 14px; padding-bottom: 6px; }
+.wkrun .cardhead { padding-bottom: 0; }
+.wkrun .wkdrop { margin: 0 20px; }
+.wkdecks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 28px; padding: 4px 20px; }
+.wkdecks h3 { margin: 0 0 8px; font-size: 14px; }
+.wkneed { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.wkneed li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; align-items: start; }
+.wkneed li svg { margin-top: 2px; color: var(--good-mark); }
+.wkneed li.miss svg { color: var(--warn-mark); }
+.wkneed li span { display: grid; gap: 1px; min-width: 0; }
+.wkneed li b { font-weight: 600; font-size: 13.5px; }
+.wkneed li small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.wkacts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 4px 20px 16px; }
+.wkacts .hint { margin: 0; flex: 1 1 280px; }
+.wkseg { margin: 16px 0; }
+@media (max-width: 767.98px) {
+  .wkrun .wkdrop { margin: 0 16px; }
+  .wkdecks { grid-template-columns: minmax(0, 1fr); padding: 4px 16px; }
+  .wkacts { padding: 4px 16px 14px; }
+}
+
 /* ------------------------------------------------------------------------------------------------------------- WFM › Report builder (the analysts) and WFM › Daily emails (the WFM manager) */
 .rb { display: grid; gap: 18px; min-width: 0; }
 .rbgrid { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }
@@ -4538,6 +4591,7 @@ body.presenting .shtry-out { position: static; }
     <div id="resultsBody"></div>
   </section>
   <section class="view ws" id="v-wfm" aria-labelledby="h-wfm" hidden>
+    <div id="wfmWk" class="wkhost" hidden></div>
     <div id="wfmBody"></div>
     <div id="wfmRb" class="rb" hidden></div>
     <div id="wfmDm" class="rb dm" hidden></div>
@@ -30859,9 +30913,13 @@ function addrOf(pid) { const p = state.roster.find(x => x._id === pid); if (!p |
  *  because Outlook adds the company signature to every new email.
  *  hint: what is missing (an address not filled in yet) and where it is filled in, said with the "Saved" message; fix: a button
  *  for the toast ({ label, fn }) that goes there. With nobody in To and no hint, the message still says the To line is empty. */
-async function saveEml(name, { to, cc, subject, html, text, files, hint, fix }) {
+/** an Outlook draft's bytes and its file name, exactly as saveEml saves it (a draft set puts several in one download) */
+function emlOf(name, { to, cc, subject, html, text, files }) {
   const logo = null, fn = name.replace(/[\\/:*?"<>|]/g, '') + '.eml';
-  const bytes = enc8.encode(emlFile({ to: to || [], cc: cc || [], subject, text: text || htmlText(html), html: wrapMail(html, !!logo), attach: files || [], logo }));
+  return { name: fn, data: enc8.encode(emlFile({ to: to || [], cc: cc || [], subject, text: text || htmlText(html), html: wrapMail(html, !!logo), attach: files || [], logo })) };
+}
+async function saveEml(name, { to, cc, subject, html, text, files, hint, fix }) {
+  const { name: fn, data: bytes } = emlOf(name, { to, cc, subject, html, text, files });
   const note = hint || ((to || []).length ? '' : 'Its To line is empty: add the address in Outlook before sending.');
   const say = m => (note ? toast(`${m} ${note}`, fix || null, 12000) : toast(m));   // long enough to read
   let c = await saveRaw(fn, new Blob([bytes], { type: 'message/rfc822' }));
@@ -33199,9 +33257,9 @@ function renderDailyWs() {
   const ks = [...new Set([...dM, ...hk])].sort(), k = state.dailyKPicked && ks.includes(state.dailyK) ? state.dailyK : ks[ks.length - 1] || '';   // the newest month, unless one was picked
   state.dailyK = k;
   $('wfmBar').innerHTML = `${ks.length ? `<label class="wsfield"><span>Month</span><select class="cell" data-dailyk aria-label="Month">${ks.slice().reverse().map(x => `<option value="${x}"${x === k ? ' selected' : ''}>${esc(ymLabel(x))}</option>`).join('')}</select></label>` : ''}
-    <div class="wsacts">${tool ? '<button class="btn sm" data-wtgo="builder"><svg width="14" height="14" aria-hidden="true"><use href="#i-up"/></svg>Report builder</button>' : ''}${canDailyMail() ? '<button class="btn sm" data-wtgo="dmail"><svg width="14" height="14" aria-hidden="true"><use href="#i-mail"/></svg>Daily emails</button>' : ''}${k && canDailyMail() && (state.daily[k] && (Object.keys(state.daily[k].days || {}).length || (state.daily[k].idx && state.daily[k].idx.days.length))) ? `<button class="btn sm" data-dmonth title="Show this month on every page from the stored days">Save ${esc(ymLabel(k))} to the history</button>` : ''}</div>`;
+    <div class="wsacts">${tool || canDailyMail() ? '<button class="btn sm" data-wtgo="run"><svg width="14" height="14" aria-hidden="true"><use href="#i-mail"/></svg>Daily run</button>' : ''}${k && canDailyMail() && (state.daily[k] && (Object.keys(state.daily[k].days || {}).length || (state.daily[k].idx && state.daily[k].idx.days.length))) ? `<button class="btn sm" data-dmonth title="Show this month on every page from the stored days">Save ${esc(ymLabel(k))} to the history</button>` : ''}</div>`;
   const body = $('wfmBody');
-  if (!k) { body.innerHTML = emptyCard('No daily data yet', tool ? 'Drop the day\'s exports in Report builder: every day you build is kept here for everyone.' : 'The WFM analysts have not saved any day yet: it shows here as soon as they build the daily emails.'); return; }
+  if (!k) { body.innerHTML = emptyCard('No daily data yet', tool ? 'Drop the day\'s exports in the Daily run: every day you build is kept here for everyone.' : 'The WFM analysts have not saved any day yet: it shows here as soon as they build the daily emails.'); return; }
   // brands, day by day
   const days = new Set(); for (const [b] of DH_BRANDS) for (const r of (((H[b] || {}).voice || {}).daily || [])) if (r.date.startsWith(k)) days.add(r.date);
   const D = [...days].sort(), rowOf2 = (b, d) => ((((H[b] || {}).voice || {}).daily || []).find(r => r.date === d)) || null;
@@ -33221,7 +33279,7 @@ function renderDailyWs() {
     agents = `<div class="card"><div class="cardhead"><div><h2>Agents day by day · ${plural(ad.length, 'day')} stored</h2><p class="cap">From the WFM Daily Review built in Report builder. ${state.history[k] && !state.history[k].daily ? `${esc(ymLabel(k))} in the history comes from the monthly exports, which take over.` : state.history[k] && state.history[k].daily ? `${esc(ymLabel(k))} in the history comes from these days.` : `Save ${esc(ymLabel(k))} to the history to show it on every page.`}</p></div></div>
       <div class="tablewrap heat"><table><thead><tr><th>Day</th><th class="r">Scheduled</th><th class="r">Worked</th><th class="r">Absent</th><th class="r">On leave</th><th class="r">Late</th><th class="r">Adherence</th><th class="r">Answered</th><th>Saved by</th></tr></thead><tbody>${dayRows}</tbody></table></div>
       ${top.length ? `<h3 class="sub">Lowest adherence, month to date</h3><ol class="toplist">${top.map(r => `<li><span dir="auto">${esc(r.n)}</span><span class="chip">${esc(r.brand || '')}</span><b>${pct(r.adh, 1)}</b></li>`).join('')}</ol>` : ''}</div>`;
-  } else agents = `<div class="card empty"><b>No agents' days yet for ${esc(ymLabel(k))}</b>${canDailyTool() ? 'Build the WFM Daily Review in Report builder: each agent\'s day is then saved here.' : 'The WFM analysts save them when they build the WFM Daily Review.'}</div>`;
+  } else agents = `<div class="card empty"><b>No agents' days yet for ${esc(ymLabel(k))}</b>${canDailyTool() ? 'Build the WFM Daily Review in the Daily run: each agent\'s day is then saved here.' : 'The WFM analysts save them when they build the WFM Daily Review.'}</div>`;
   body.innerHTML = `<div class="bkpis">${brandTiles}</div>${chart}${agents}${brandTab}`;
   reveal(body);
 }
@@ -33326,7 +33384,7 @@ function rbPrefsChanged() {
   if (RB.ready && rbVisible('builder')) { const t = document.activeElement; if (!(t && t.closest && t.closest('#wfmRb'))) { const f = $('wfmRb').querySelector('[data-rbfpay]'); if (f) f.value = state.rbIn.fpayTickets || ''; } rbRebuildSoon(); }
   if (rbVisible('dmail')) dmRender(false);
 }
-const rbVisible = t => state.ws === 'wfm' && (t === 'dmail' ? state.wfmTab === 'emails' && state.mailSub === 'daily' : state.wfmTab === t);   // the daily emails are Emails › Daily brand emails
+const rbVisible = t => state.ws === 'wfm' && (t === 'dmail' || t === 'builder' ? state.wfmTab === 'run' : state.wfmTab === t);   // Edition 2.0: the Report builder and the daily brand emails are one Daily run   // the daily emails are Emails › Daily brand emails
 const rbName = key => (rbB() && rbB().REPORTS[key] ? rbB().REPORTS[key].name : { postpaid: 'Virgin Postpaid', virgin: 'Virgin Mobile', friendi: 'FRiENDi Mobile', fpay: 'FRiENDi Pay', leaders: 'MC Leaders', wfm: 'WFM Daily Review' }[key] || key);
 
 // ---------------------------------------------------------------- the dropped files, kept per brand and per day (as the stand-alone builder kept them)
@@ -33435,7 +33493,7 @@ async function rbAddFiles(list) {
   if (!RB.dateLocked) { const latest = rbLatestDay(); if (latest) rbSetDate(latest, false); }
   rbAutoSave(); rbRebuild();
   const bad = notes.filter(n => n.bad).length;
-  const dm = RB.data && rbHasBrandData() && canDailyMail() ? { label: 'Open the day\'s emails', fn: () => { state.wfmTab = 'dmail'; setWs('wfm'); renderWs(); } } : null;   // Emails › Daily brand emails
+  const dm = RB.data && rbHasBrandData() && canDailyMail() ? { label: 'Open the day\'s emails', fn: () => { state.wfmTab = 'run'; if (state.ws !== 'wfm') setWs('wfm'); else renderWs(); scrollTo_('#wfmDm .dmhead'); } } : null;   // the Daily run's Check and send, below the drop
   toast(`${plural(notes.length - bad, 'file')} read${bad ? `, ${bad} not recognised` : ''}.${RB.data && rbHasBrandData() && canDailyTool() ? ' The four brand emails are on their way to the WFM manager.' : ''}`, dm);
   // not a daily export: Recognise files says what it is and where it goes (a table that may be a WFM export only when Recognise knows it)
   const other = notes.filter(n => n.other).map(n => n.other), maybe = notes.filter(n => n.maybe).map(n => n.maybe); notes.forEach(n => { delete n.other; delete n.maybe; });
@@ -34021,6 +34079,7 @@ function rbHistRender() {
 /** the four brand emails this day: on their way to the WFM manager, their checks, sent or not */
 function rbSendRender() {
   const el = $('wfmRb') && $('wfmRb').querySelector('[data-rbsend]'); if (!el || !RB.ready || !RB.date) return;
+  el.hidden = !$('wfmDm').hidden && !!state.dmail[rbDayKeyOf(rbPeriod())]; if (el.hidden) return;   // the Daily run: once the day's emails are made, Check and send below has every one
   const p = rbPeriod(), dk = rbDayKeyOf(p), pub = state.dmail[dk], has = rbHasBrandData();
   const chip = key => {
     const d = RB.data[key], sent = rbSentOf(key, dk), w = d ? d.warnings.length : 0;
@@ -34070,7 +34129,7 @@ function rbExportHistory() { rbSave('member-care-history-' + todayIso() + '.json
 /** a history file or a Report Builder page dropped anywhere: read and shown first in the Brands' history box (the Report builder's
     History card, or Emails › Daily brand emails), never written before "Import into the tool" */
 async function rbImportHistory(file) {
-  if (!dmHistHost()) { state.wfmTab = 'builder'; if (state.ws !== 'wfm') setWs('wfm'); else renderWs(); await new Promise(r => setTimeout(r, 0)); }
+  if (!dmHistHost()) { state.wfmTab = 'run'; if (state.ws !== 'wfm') setWs('wfm'); else renderWs(); await new Promise(r => setTimeout(r, 0)); }
   await dmHistOpen(file);
   const h = dmHistHost(); if (h) h.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
@@ -34167,7 +34226,7 @@ function dmShow() {
   if (!host.dataset.built) {
     host.dataset.built = '1';
     host.innerHTML = `<div class="rbload big" role="status"><span class="spin"></span><span>Opening the daily emails…</span></div>`;
-    rbLoad().then(() => { host.innerHTML = `<div class="card dmhead" data-dmhead></div><div class="card dmhist" data-dmhist></div><div class="mboard" data-dmboard role="group" aria-label="The day's emails"></div><div class="rbpanel" data-dmpanel></div>`; dmRender(true); }).catch(e => { host.dataset.built = ''; host.innerHTML = emptyCard('The daily emails could not open', (e && e.message) || String(e)); });
+    rbLoad().then(() => { host.innerHTML = `<div class="card dmhead" data-dmhead></div><div class="mboard" data-dmboard role="group" aria-label="The day's emails"></div><div class="rbpanel" data-dmpanel></div><div class="card dmhist" data-dmhist></div>`; dmRender(true); }).catch(e => { host.dataset.built = ''; host.innerHTML = emptyCard('The daily emails could not open', (e && e.message) || String(e)); });
     return;
   }
   if (host.querySelector('[data-dmhead]')) dmRender(false);
@@ -34184,10 +34243,16 @@ function dmRender(full) {
   const x = state.dmail[state.dmSel], dk = x.k, docs = dmBrandsOf(dk);
   if (!RB_BRANDS.includes(state.dmActive)) state.dmActive = 'postpaid';
   const sentN = RB_BRANDS.filter(k => rbSentOf(k, dk)).length;
-  head.innerHTML = `<div class="dmday"><label class="wsfield"><span>Report day</span><select class="cell" data-dmday aria-label="Report day">${L.map(y => { const left = RB_BRANDS.filter(k => !rbSentOf(k, y.k)).length; return `<option value="${esc(y.k)}"${y.k === dk ? ' selected' : ''}>${esc(rbDayLabel(y))}${left ? ` · ${left} to send` : ' · all sent'}</option>`; }).join('')}</select></label>
+  const view = state.dmView === 'board' ? 'board' : 'list', allSent = sentN === RB_BRANDS.length;
+  head.innerHTML = `<div class="dmtitle"><h2>Check and send</h2><p class="cap">Write each brand's SLA insight, then download every draft at once: one trip to Outlook. Mark them sent once they went out.</p></div>
+    <div class="dmday"><label class="wsfield"><span>Report day</span><select class="cell" data-dmday aria-label="Report day">${L.map(y => { const left = RB_BRANDS.filter(k => !rbSentOf(k, y.k)).length; return `<option value="${esc(y.k)}"${y.k === dk ? ' selected' : ''}>${esc(rbDayLabel(y))}${left ? ` · ${left} to send` : ' · all sent'}</option>`; }).join('')}</select></label>
     <p class="cap keep">Made by ${esc(x.by || 'the WFM analyst')} from ${plural(x.files || 0, 'file')} · ${esc(fmtWhen(x.at))}</p></div>
-    <div class="dmprog" aria-label="${sentN} of 4 sent"><span class="pbar"><i style="width:${Math.round(sentN / 4 * 100)}%"></i></span><b>${sentN} / 4</b><small>sent</small></div>`;
-  const board = host.querySelector('[data-dmboard]'); board.innerHTML = dmBoardHtml(x, dk, docs); dmBoardSettle(board);
+    <div class="dmprog" aria-label="${sentN} of 4 sent"><span class="pbar"><i style="width:${Math.round(sentN / 4 * 100)}%"></i></span><b>${sentN} / 4</b><small>sent</small></div>
+    <div class="dmacts"><div class="seg dmview" role="group" aria-label="Show the emails as"><button type="button" data-dmview="list" aria-pressed="${view === 'list'}">List</button><button type="button" data-dmview="board" aria-pressed="${view === 'board'}">Board</button></div>
+      <button type="button" class="btn" data-dmall${docs ? '' : ' disabled'} title="Every draft of the day in one download: the four brand emails and the IVR email, each exactly as its own Download"><svg width="15" height="15" aria-hidden="true"><use href="#i-down"/></svg>Download all drafts</button>
+      <button type="button" class="btn primary" data-dmallsent${allSent || !docs ? ' disabled' : ''}><svg width="15" height="15" aria-hidden="true"><use href="#i-check"/></svg>${allSent ? 'All sent' : 'Mark all sent'}</button></div>`;
+  const board = host.querySelector('[data-dmboard]'); board.classList.toggle('as-list', view === 'list');
+  if (view === 'list') board.innerHTML = dmListHtml(x, dk, docs); else { board.innerHTML = dmBoardHtml(x, dk, docs); dmBoardSettle(board); }
   const panel = host.querySelector('[data-dmpanel]');
   if (!docs) { panel.innerHTML = `<div class="card rbskel" aria-busy="true"><span class="sk w40"></span><span class="sk w90"></span><span class="sk w70"></span><span class="sk tall"></span></div>`; panel.dataset.dk = ''; return; }
   const doc = docs[state.dmActive];
@@ -34222,6 +34287,56 @@ function dmHistAsa(key, doc, dk) {
   }
   if (changed) rbHistPush(H);
 }
+// ---- Edition 2.0, Check and send: the day's emails as one list (the board stays as a view). Each row: the email, where it stands,
+// its SLA insight typed in place, Mark sent; the IVR email with them. Download all drafts puts every draft of the day in one zip,
+// each exactly as its own Download makes it; Mark all sent marks the four brand emails sent at once, one change in the history.
+Object.assign(state, { dmView: 'list' });
+/** the brand email of the day that carries the IVR scorecard (from the IVR's Interactions export), or null */
+function dmIvrOf(dk, docs) {
+  for (const k of RB_BRANDS) { const doc = docs && docs[k]; if (!doc) continue; let b = null; try { b = rbBrandBuild(k, doc, dk); } catch (e) { b = null; } const x = b && b.data && b.data.ivr; if (x && x.ix) return { k, doc, x }; }
+  return null;
+}
+function dmListHtml(x, dk, docs) {
+  const p = x.multi ? 'the three days' : 'the day', ivr = docs ? dmIvrOf(dk, docs) : null;
+  const row = k => {
+    const b = (x.brands || {})[k] || {}, s = rbSentOf(k, dk), none = docs && !docs[k], kp = (b.kpis || []).slice(0, 2), ins = rbGet(k, 'insight', dk) || '';
+    const st = s ? `Sent ${fmtWhen(s.at)}${s.by ? ' · ' + s.by : ''}` : none ? 'No exports yet' : b.warn ? `${plural(b.warn, 'check')} to look at` : 'Ready';
+    return `<li class="dmrow ${s ? 'is-sent' : none ? 'is-none' : b.warn ? 'is-warn' : 'is-ready'}">
+      <button type="button" class="dmopen" data-dmtab="${k}" aria-pressed="${state.dmActive === k}" aria-label="${esc(rbName(k))}: ${esc(st)}. Opens the email below"><b>${esc(rbName(k))}</b><i>${esc(st)}</i></button>
+      ${none ? '<span class="dmins"></span>' : `<label class="dmins"><span class="sr">SLA insight · ${esc(rbName(k))}</span><input class="cell" data-dmins="${k}" value="${esc(ins)}" placeholder="SLA insight for ${esc(p)}" autocomplete="off"></label>`}
+      <span class="mck">${kp.map(([l, v]) => `<span><small>${esc(String(l))}</small>${esc(String(v))}</span>`).join('')}</span>
+      <span class="dmrowact">${none ? '' : s ? `<button type="button" class="btn sm ghost" data-dmsent="${k}" data-on="">Not sent yet</button>` : `<button type="button" class="btn sm" data-dmsent="${k}" data-on="1">Mark sent</button>`}</span></li>`;
+  };
+  const iv = ivr ? `<li class="dmrow is-ivr"><span class="dmopen"><b>IVR Summary Daily Report</b><i>In the drafts · from ${esc(rbName(ivr.k))}'s IVR export</i></span><span class="dmins"></span><span class="mck"></span>
+      <span class="dmrowact"><button type="button" class="btn sm ghost" data-dmivr="${ivr.k}" title="The IVR numbers as a picture to paste into Teams, and its workbook">Picture for Teams</button></span></li>` : '';
+  return `<ul class="dmlist" aria-label="The day's emails">${RB_BRANDS.map(row).join('')}${iv}</ul>`;
+}
+/** a mail's HTML as its own Download makes it when its preview is not open (the same markup the preview would hand on) */
+const rbHtmlOut = html => { const d = new DOMParser().parseFromString(html, 'text/html'); return '<!DOCTYPE html>' + d.documentElement.outerHTML.replace(/<\/?tbody>/g, ''); };
+/** every draft of the day in one zip: the four brand emails (an email edited in its open preview goes as edited) and the IVR email */
+async function dmAllDrafts(dk) {
+  const docs = dmBrandsOf(dk); if (!docs) { toast('The day\'s emails are still being made: try again in a moment.'); return; }
+  const host = $('wfmDm'), panel = host.querySelector('[data-dmpanel]'), files = [], enc = new TextEncoder();
+  if (panel) await rbFlush(panel);
+  for (const k of RB_BRANDS) {
+    const doc = docs[k]; if (!doc) continue;
+    const b = rbBrandBuild(k, doc, dk), open = state.dmActive === k && panel && panel.dataset.dk && panel.dataset.dk.startsWith(dk + '|' + k + '|');
+    const fr = open ? panel.querySelector('iframe.rbprev') : null, sub = open ? (panel.querySelector('[data-rbf="subject"]') || {}).value : '';
+    const html = fr ? rbCurrentHtml(fr).html : rbHtmlOut(rbHtml(b.model, k)), subject = sub || b.model.subject || 'Member Care Summary Report';
+    files.push({ name: rbFileStem(k, doc.period) + '.eml', data: enc.encode(rbEml(html, subject)) });
+  }
+  const iv = dmIvrOf(dk, docs);
+  if (iv) { try { const sc = rbIvrCard(iv.k, iv.doc.period, iv.x); files.push({ name: `IVR-Summary-Daily-Report-${sc.slug || 'report'}.eml`, data: enc.encode(rbEml(rbIvrMailHtml({ s: sc }), 'IVR Summary Daily Report')) }); } catch (e) { /* the IVR email stays on its own button */ } }
+  if (!files.length) { toast('No email for this day yet.'); return; }
+  const x = state.dmail[dk], name = `Daily emails - ${rbDayLabel(x)}.zip`.replace(/[\\/:*?"<>|]/g, '-');
+  await rbSave(name, new Blob([await Core.writeZip(files)], { type: 'application/zip' }), `Saved ${name}: ${plural(files.length, 'draft')}. Open each one and Outlook makes it a new mail, ready to send.`);
+}
+/** every brand email of the day not marked yet, marked sent at once: one change in the history */
+function dmAllSent(dk) {
+  const docs = dmBrandsOf(dk) || {}, L = RB_BRANDS.filter(k => docs[k] && !rbSentOf(k, dk)); if (!L.length) return;
+  L.forEach(k => dmSetSent(k, dk, true, { quiet: true, stay: true }));
+  undoable(`${plural(L.length, 'email')} marked as sent.`, { undo: () => { L.forEach(k => dmSetSent(k, dk, false, { quiet: true, stay: true })); }, redo: () => { L.forEach(k => dmSetSent(k, dk, true, { quiet: true, stay: true })); }, keys: L.map(k => 'dailytool/p_' + k) });
+}
 // ---- the day's emails as a board: To check (the checks found something), Ready to send, Sent. A card is one email: click it to
 // open it below; drag it to Sent once it went out (back out of Sent takes that back); between To check and Ready nothing moves,
 // the checks decide. A moved card settles into its lane; the toast offers Undo.
@@ -34250,7 +34365,7 @@ function dmSetSent(key, dk, on, o = {}) {
   dmArrive = key; dmRender(false); renderToday();
   if (!o.quiet) undoable(on ? `${rbName(key)} marked as sent.` : `${rbName(key)} is back to not sent.`, { undo: () => { if (on) dmSetSent(key, dk, false, { quiet: true }); else if (!rbSentOf(key, dk)) { rbSet(key, 'sent', was, dk); dmArrive = key; dmRender(false); renderToday(); } },
     redo: () => dmSetSent(key, dk, on, { quiet: true }), keys: ['dailytool/p_' + key] });
-  if (on) { const next = RB_BRANDS.find(k => !rbSentOf(k, dk)); if (next) setTimeout(() => { if (state.dmSel === dk && state.dmActive === key && rbSentOf(key, dk)) { state.dmActive = next; dmRender(true); } }, 900); }
+  if (on && !o.stay) { const next = RB_BRANDS.find(k => !rbSentOf(k, dk)); if (next) setTimeout(() => { if (state.dmSel === dk && state.dmActive === key && rbSentOf(key, dk)) { state.dmActive = next; dmRender(true); } }, 900); }
 }
 // the drag: the card lifts under the pointer and tilts a little, the lane it may go to lights up; let go there and it is marked
 // sent (or not sent); anywhere else it springs back. A touch holds a moment first (a swipe scrolls as before). With reduced motion
@@ -34297,6 +34412,12 @@ let dmDrag = null, dmPeekMute = 0;   // a drag in progress; no hover preview for
 })();
 $('wfmDm').addEventListener('click', e => {
   const t = e.target;
+  // Check and send (Edition 2.0): the view, every draft at once, every email sent at once, one email sent, the IVR picture
+  const vw = t.closest('[data-dmview]'); if (vw) { state.dmView = vw.dataset.dmview; dmRender(false); const b = $('wfmDm').querySelector(`[data-dmview="${state.dmView}"]`); if (b) b.focus(); return; }
+  if (t.closest('[data-dmall]')) { dmAllDrafts(state.dmSel); return; }
+  if (t.closest('[data-dmallsent]')) { dmAllSent(state.dmSel); return; }
+  const sn = t.closest('[data-dmsent]'); if (sn) { dmSetSent(sn.dataset.dmsent, state.dmSel, !!sn.dataset.on, { stay: true }); return; }
+  const iv = t.closest('[data-dmivr]'); if (iv) { const dk = state.dmSel, I = dmIvrOf(dk, dmBrandsOf(dk)); if (I) rbIvrOpen({ key: I.k, period: I.doc.period, data: { ivr: I.x } }); return; }
   const tb = t.closest('[data-dmtab]'); if (tb) { state.dmActive = tb.dataset.dmtab; dmRender(true); const c = $('wfmDm').querySelector(`.mcard[data-dmtab="${tb.dataset.dmtab}"]`); if (c) c.focus({ preventScroll: true }); return; }
   const a = t.closest('[data-rba]'); if (!a || a.tagName !== 'BUTTON') return;
   const act = a.dataset.rba, dk = state.dmSel, key = state.dmActive;
@@ -34309,7 +34430,16 @@ $('wfmDm').addEventListener('change', e => {
   if (t.matches('[data-rba="edit"]')) { rbEditMode(t.closest('.rbpanel'), t.checked); return; }
   if (t.matches('select[data-rbf]')) dmFieldIn(t);
 });
-$('wfmDm').addEventListener('input', e => { const t = e.target; if (t.matches('input[data-rbf], textarea[data-rbf]')) dmFieldIn(t); });
+$('wfmDm').addEventListener('input', e => {
+  const t = e.target;
+  if (t.matches('input[data-dmins]')) {   // an SLA insight typed in the list: the same field the email's own panel has
+    const k = t.dataset.dmins, dk = state.dmSel; rbSet(k, 'insight', t.value, dk);
+    const panel = $('wfmDm').querySelector('[data-dmpanel]'), f = panel && state.dmActive === k ? panel.querySelector('[data-rbf="insight"]') : null;
+    if (f) { f.value = t.value; rbLater(panel, async () => { const doc = (state.dmBrands[dk] || {})[k]; if (!doc || state.dmSel !== dk || state.dmActive !== k) return; dmRefresh(panel, doc, dk); }, 350); }
+    return;
+  }
+  if (t.matches('input[data-rbf], textarea[data-rbf]')) { dmFieldIn(t); if (t.dataset.rbf === 'insight') { const li = $('wfmDm').querySelector(`[data-dmins="${CSS.escape(state.dmActive)}"]`); if (li) li.value = t.value; } }
+});
 function dmFieldIn(t) {
   const c = dmCtx(); if (!c) return;
   const f = t.dataset.rbf, key = c.key, dk = c.dk, panel = t.closest('.rbpanel');
@@ -34748,13 +34878,13 @@ function wcPasteRows(text, ref) {
 
 // ---------------------------------------------------------------- the page
 function renderWeeklyWs() {
-  const body = $('wfmBody'); if (!body || state.ws !== 'wfm' || state.wfmTab !== 'weekly') return;
+  const body = $('wfmBody'); if (!body || !wkOn('weekly')) return;   // the Weekly run, showing the Weekly Commercial
   const dp = body.querySelector('details.wcpaste'), ds = body.querySelector('details.wcset'); if (dp) WC.open.paste = dp.open; if (ds) WC.open.set = ds.open;   // as they are on the page now (a box opened just before is kept open)
   if (!canWeekly()) { $('wfmBar').innerHTML = '<div class="wsacts"></div>'; body.innerHTML = emptyCard('Only the WFM team', 'The WFM manager and the WFM analysts make the weekly presentation.'); return; }
   if (!WC.ready) {
     $('wfmBar').innerHTML = '<div class="wsacts"></div>';
     if (!body.querySelector('.wcload')) body.innerHTML = '<div class="rbload big wcload" role="status"><span class="spin"></span><span>Opening the brands\' history…</span></div>';
-    wcBoot().then(() => { WC.ready = true; if (state.ws === 'wfm' && state.wfmTab === 'weekly') renderWeeklyWs(); }).catch(e => { if (state.ws === 'wfm' && state.wfmTab === 'weekly') body.innerHTML = emptyCard('The weekly presentation could not open', (e && e.message) || String(e)); });
+    wcBoot().then(() => { WC.ready = true; if (wkOn('weekly')) renderWeeklyWs(); }).catch(e => { if (wkOn('weekly')) body.innerHTML = emptyCard('The weekly presentation could not open', (e && e.message) || String(e)); });
     return;
   }
   const c = wcCfg(), date = wcDateNow(), m = wcModel(), R = rbR(), busy = state.wcBusy;
@@ -34825,25 +34955,27 @@ async function wcDeckBytes() {
   const c = wcCfg(), m = wcModel(), D = WcDeck.deck(m, { presenter: c.presenter, title: normSpace(c.title), org: 'Beyond One', logo: await wcLogo(), logos: wcDeckLogos() });
   return { m, bytes: await D.bytes(), name: WcDeck.fileName(m.date) };
 }
+/** the email to the VP with the deck attached (Weekly Commercial Presentation): To and Cc from the settings */
+function wcMailOpts(name, bytes) {
+  const c = wcCfg(), to = splitAddr(c.to), cc = splitAddr(c.cc), first = wcPerson(to[0]).split(' ')[0] || '';
+  const text = `Hi${first ? ' ' + first : ''},\r\nKindly find the Weekly Commercial Presentation as attached.\r\nSincerely.`;
+  const p = t => `<p class="MsoNormal" style="margin:0;font-family:Calibri,sans-serif;font-size:11pt">${t}</p>`;
+  const html = p(`Hi${first ? ' ' + esc(first) : ''},`) + p('Kindly find the Weekly Commercial Presentation as attached.') + p('Sincerely.');
+  return { to, cc, subject: 'Weekly Commercial Presentation', html, text, files: [{ name, bytes, type: PPTX_TYPE }] };
+}
 async function wcMake(kind) {
   if (state.wcBusy || !canWeekly()) return;
   state.wcBusy = kind; renderWeeklyWs();
   try {
     const { m, bytes, name } = await wcDeckBytes();
     if (kind === 'deck') { if (await save(name, new Blob([bytes], { type: PPTX_TYPE }))) state.wcBuilt = m.date; }
-    else {
-      const c = wcCfg(), to = splitAddr(c.to), cc = splitAddr(c.cc), first = wcPerson(to[0]).split(' ')[0] || '';
-      const text = `Hi${first ? ' ' + first : ''},\r\nKindly find the Weekly Commercial Presentation as attached.\r\nSincerely.`;
-      const p = t => `<p class="MsoNormal" style="margin:0;font-family:Calibri,sans-serif;font-size:11pt">${t}</p>`;
-      const html = p(`Hi${first ? ' ' + esc(first) : ''},`) + p('Kindly find the Weekly Commercial Presentation as attached.') + p('Sincerely.');
-      if (await saveEml(`Weekly Commercial Presentation - ${WcDeck.longDate(m.date)}`, { to, cc, subject: 'Weekly Commercial Presentation', html, text, files: [{ name, bytes, type: PPTX_TYPE }] })) state.wcBuilt = m.date;
-    }
+    else if (await saveEml(`Weekly Commercial Presentation - ${WcDeck.longDate(m.date)}`, wcMailOpts(name, bytes))) state.wcBuilt = m.date;
   } catch (e) { toast('The deck could not be made: ' + ((e && e.message) || e)); }
   finally { state.wcBusy = ''; renderWeeklyWs(); }
 }
 
 // ---------------------------------------------------------------- what the page does
-const wcOn = () => state.ws === 'wfm' && state.wfmTab === 'weekly' && canWeekly();
+const wcOn = () => wkOn('weekly') && canWeekly();   // the Weekly run, on the Weekly Commercial
 $('wfmBar').addEventListener('change', e => { if (!wcOn() || !e.target.matches('[data-wcdate]')) return; const v = e.target.value; state.wcDate = wcIsDay(v) ? v : ''; state.wcBuilt = ''; renderWeeklyWs(); });
 document.addEventListener('click', e => {
   if (!wcOn()) return;
@@ -35079,13 +35211,13 @@ function prRuns(days) {
   return (out.length > 6 ? out.slice(0, 3).concat('…', out.slice(-2)) : out).join(', ');
 }
 function renderPerfWs() {
-  const body = $('wfmBody'); if (!body || state.ws !== 'wfm' || state.wfmTab !== 'perf') return;
+  const body = $('wfmBody'); if (!body || !wkOn('perf')) return;   // the Weekly run, showing the Performance Review
   const ds = body.querySelector('details[data-prset]'), dp = body.querySelector('details[data-prpaste]'); if (ds) PR.setOpen = ds.open; if (dp) PR.open = dp.open;   // as they are on the page now
   if (!canPerf()) { $('wfmBar').innerHTML = '<div class="wsacts"></div>'; body.innerHTML = emptyCard('Only the WFM team', 'The WFM manager and the WFM analysts make the performance review.'); return; }
   if (!WC.ready) {
     $('wfmBar').innerHTML = '<div class="wsacts"></div>';
     if (!body.querySelector('.wcload')) body.innerHTML = '<div class="rbload big wcload" role="status"><span class="spin"></span><span>Opening the brands\' history…</span></div>';
-    wcBoot().then(() => { WC.ready = true; if (state.ws === 'wfm' && state.wfmTab === 'perf') renderPerfWs(); }).catch(e => { if (state.ws === 'wfm' && state.wfmTab === 'perf') body.innerHTML = emptyCard('The performance review could not open', (e && e.message) || String(e)); });
+    wcBoot().then(() => { WC.ready = true; if (wkOn('perf')) renderPerfWs(); }).catch(e => { if (wkOn('perf')) body.innerHTML = emptyCard('The performance review could not open', (e && e.message) || String(e)); });
     return;
   }
   const date = prDateNow(), c = wcCfg(), busy = state.prBusy, T = PR.tables, m = wcModel(date), R = rbR();
@@ -35160,21 +35292,28 @@ async function prMake(kind) {
   if (state.prBusy || !canPerf() || !PR.tables) return;
   state.prBusy = kind; renderPerfWs();
   try {
-    await wcBoot();
-    const c = wcCfg(), date = prDateNow(), m = wcModel(date), D = PrDeck.deck(m, PR.tables, { presenter: c.presenter, title: normSpace(c.title), org: 'Beyond One', logo: await wcLogo(), logos: wcDeckLogos(), kpi: PR.kpi || undefined, base: prBase(), calls: state.callDays ? state.callDays.days : undefined, callRule: prRule() });
-    const bytes = await D.bytes(), name = PrDeck.fileName(date);
+    const { date, bytes, name } = await prDeckNow();
     if (kind === 'deck') { if (await save(name, new Blob([bytes], { type: PPTX_TYPE }))) state.prBuilt = date; }
-    else {
-      const to = splitAddr(c.to), cc = splitAddr(c.cc), first = wcPerson(to[0]).split(' ')[0] || '';
-      const text = `Hi${first ? ' ' + first : ''},\r\nKindly find the MC Performance Review as attached.\r\nSincerely.`;
-      const p = t => `<p class="MsoNormal" style="margin:0;font-family:Calibri,sans-serif;font-size:11pt">${t}</p>`;
-      const html = p(`Hi${first ? ' ' + esc(first) : ''},`) + p('Kindly find the MC Performance Review as attached.') + p('Sincerely.');
-      if (await saveEml(`MC Performance Review - ${WcDeck.longDate(date)}`, { to, cc, subject: 'MC Performance Review', html, text, files: [{ name, bytes, type: PPTX_TYPE }] })) state.prBuilt = date;
-    }
+    else if (await saveEml(`MC Performance Review - ${WcDeck.longDate(date)}`, prMailOpts(name, bytes))) state.prBuilt = date;
   } catch (e) { toast('The deck could not be made: ' + ((e && e.message) || e)); }
   finally { state.prBusy = ''; renderPerfWs(); }
 }
-const prOn = () => state.ws === 'wfm' && state.wfmTab === 'perf' && canPerf();
+/** the deck of the day chosen, made from the email's tables and the shared week: { date, bytes, name } */
+async function prDeckNow() {
+    await wcBoot();
+    const c = wcCfg(), date = prDateNow(), m = wcModel(date), D = PrDeck.deck(m, PR.tables, { presenter: c.presenter, title: normSpace(c.title), org: 'Beyond One', logo: await wcLogo(), logos: wcDeckLogos(), kpi: PR.kpi || undefined, base: prBase(), calls: state.callDays ? state.callDays.days : undefined, callRule: prRule() });
+    const bytes = await D.bytes(), name = PrDeck.fileName(date);
+    return { date, bytes, name };
+}
+/** the email to the VP with the review deck attached: To and Cc from the Weekly Commercial settings */
+function prMailOpts(name, bytes) {
+  const c = wcCfg(), to = splitAddr(c.to), cc = splitAddr(c.cc), first = wcPerson(to[0]).split(' ')[0] || '';
+  const text = `Hi${first ? ' ' + first : ''},\r\nKindly find the MC Performance Review as attached.\r\nSincerely.`;
+  const p = t => `<p class="MsoNormal" style="margin:0;font-family:Calibri,sans-serif;font-size:11pt">${t}</p>`;
+  const html = p(`Hi${first ? ' ' + esc(first) : ''},`) + p('Kindly find the MC Performance Review as attached.') + p('Sincerely.');
+  return { to, cc, subject: 'MC Performance Review', html, text, files: [{ name, bytes, type: PPTX_TYPE }] };
+}
+const prOn = () => wkOn('perf') && canPerf();   // the Weekly run, on the Performance Review
 $('wfmBar').addEventListener('change', e => { if (!prOn() || !e.target.matches('[data-prdate]')) return; const v = e.target.value; state.prDate = wcIsDay(v) ? v : ''; if (PR.text) prRead(PR.text, PR.from); state.prBuilt = ''; renderPerfWs(); });
 document.addEventListener('click', e => {
   if (!prOn()) return;
@@ -35204,6 +35343,84 @@ $('wfmBody').addEventListener('input', e => { if (e.target.matches && e.target.m
 $('wfmBody').addEventListener('keydown', e => { const z = e.target.closest && e.target.closest('[data-prdrop]'); if (z && prOn() && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); prPick(z); } });
 ['dragenter', 'dragover'].forEach(ev => $('wfmBody').addEventListener(ev, e => { const z = e.target.closest && e.target.closest('[data-prdrop]'); if (z) { e.preventDefault(); z.classList.add('over'); } }));
 ['dragleave', 'drop'].forEach(ev => $('wfmBody').addEventListener(ev, e => { const z = e.target.closest && e.target.closest('[data-prdrop]'); if (z) { e.preventDefault(); if (ev === 'drop') e.stopPropagation(); z.classList.remove('over'); if (ev === 'drop' && prOn() && e.dataTransfer && e.dataTransfer.files.length) prFiles([...e.dataTransfer.files]); } }));   // read once: the page's own drop handler does not see it
+
+// ================================================================ WFM TEAM › WEEKLY RUN (Edition 2.0): the week's two decks in one place
+// One drop for the week's files: each goes to the deck that reads it. The complaints email and the Call history export are read
+// once into the shared week, which both decks read; the "MC performance Review" email, the MC KPIs workbook and one of the team's
+// decks go to the Performance Review; the Tickets exports and FRiENDi Pay's tickets sheet to the Weekly Commercial. What each deck
+// still needs is said side by side; Make both decks puts both decks and both Outlook drafts in one download. Each deck's own page
+// stays below (one deck alone, its date, the outages, the settings), the same as before; the decks and the emails are unchanged.
+Object.assign(state, { wkDeck: 'weekly', wkBusy: '' });
+/** the Weekly run is on screen (and, with d, showing that deck below) */
+function wkOn(d) { return state.ws === 'wfm' && state.wfmTab === 'wrun' && (!d || (state.wkDeck || 'weekly') === d); }
+/** a file of the week to the deck(s) that read it */
+async function wkRoute(list) {
+  const wk = [], pr = [];
+  for (const f of Array.from(list)) {
+    const n = f.name.toLowerCase();
+    try {
+      if (/\.(msg|eml|txt|html?)$/.test(n)) { let cm = null; try { cm = WcDeck.complaintsOf(wcMailText(f.name, new Uint8Array(await f.arrayBuffer()))); } catch (e) { cm = null; } (cm ? wk : pr).push(f); continue; }
+      if (/\.pptx$/.test(n)) { pr.push(f); continue; }
+      if (/\.xls$/.test(n)) { wk.push(f); pr.push(f); continue; }   // the Call history: the call reasons (Weekly) and the OTP and final termination calls (Review)
+      if (/\.(xlsx|xlsm|xlsb)$/.test(n)) { let tk = false; try { await wcBoot(); const E = rbE(), sh = await window.parseXlsx(await f.arrayBuffer()); tk = sh.some(x => E.isTicketSheet(E.sheetPayload(x.rows || []))); } catch (e) { tk = false; } (tk ? wk : pr).push(f); continue; }
+      wk.push(f);   // a CSV: FRiENDi Pay's tickets
+    } catch (e) { wk.push(f); }
+  }
+  if (wk.length && canWeekly()) await wcAddFiles(wk);
+  if (pr.length && canPerf()) await prFiles(pr);
+  if (wkOn()) renderWeeklyRun();
+}
+/** what each deck has, and what it still needs */
+function wkNeeds() {
+  const calls = Object.keys(WC.calls || {}), tk = Object.keys(WC.tickets || {}), o = outagesNow().length;
+  const weekly = [['The service level and the trends', 'from the brands\' history the daily emails keep', true],
+    ['The call reasons', calls.length ? calls.join(', ') : 'the month-to-date Call history export', !!calls.length],
+    ['The complaints', WC.mail ? 'the complaints email' : tk.length ? 'the Tickets export' : 'the Complaint Management team\'s email, or the Tickets export', !!(WC.mail || tk.length)],
+    ['The outages', o ? plural(o, 'outage') + ' kept' : 'none kept yet (optional)', true]];
+  const review = [['The "MC performance Review" email', PR.tables ? `${plural(PR.tables.length, 'table')} read${PR.from ? ' from ' + PR.from : ''}` : 'not dropped yet', !!PR.tables],
+    ['The MC KPIs workbook', PR.kpi ? 'read' + (PR.kpiFrom ? ' from ' + PR.kpiFrom : '') : 'optional: Rebooking by day', true],
+    ['The OTP and final termination calls', PR.calls ? 'from ' + plural(Object.keys(PR.calls.days || {}).length, 'day') : state.callDays ? 'kept from earlier weeks' : 'from the Call history export (optional)', true]];
+  return { weekly, review, both: !!PR.tables };
+}
+function renderWeeklyRun() {
+  const host = $('wfmWk'); if (!host) return;
+  const deck = state.wkDeck === 'perf' && canPerf() ? 'perf' : 'weekly'; state.wkDeck = deck;
+  const N = wkNeeds(), busy = !!(state.wkBusy || state.wcBusy || state.prBusy);
+  const list = L => `<ul class="wkneed">${L.map(([t, s, ok]) => `<li class="${ok ? 'ok' : 'miss'}"><svg width="14" height="14" aria-hidden="true"><use href="#i-${ok ? 'check' : 'alert'}"/></svg><span><b>${esc(t)}</b><small>${esc(s)}</small></span></li>`).join('')}</ul>`;
+  host.innerHTML = `<section class="card wkrun" aria-labelledby="h-wkrun"><div class="cardhead"><div><h2 id="h-wkrun">This week's files</h2><p class="cap">Drop them all at once: each goes to the deck that reads it.</p></div></div>
+    <div class="drop wkdrop" data-wkdrop role="button" tabindex="0" aria-label="Drop the week's files, or choose them"><svg aria-hidden="true"><use href="#i-up"/></svg><strong>Drop the week's files here, or click to choose</strong><span>The Call history export, the complaints email and the "MC performance Review" email (.msg), the MC KPIs workbook, the Tickets exports, one of your decks (once, for its logos)</span></div>
+    <input type="file" multiple hidden data-wkpick accept=".msg,.eml,.txt,.html,.htm,.xls,.xlsx,.xlsm,.xlsb,.csv,.pptx">
+    <div class="wkdecks"><div><h3>Weekly Commercial Presentation</h3>${list(N.weekly)}</div><div><h3>MC Performance Review</h3>${list(N.review)}</div></div>
+    <div class="acts wkacts"><button type="button" class="btn primary" data-wkboth${N.both && !busy ? '' : ' disabled'}>${state.wkBusy === 'both' ? '<span class="spin" aria-hidden="true"></span>Making both decks…' : '<svg width="15" height="15" aria-hidden="true"><use href="#i-down"/></svg>Make both decks'}</button>
+      <span class="hint">${N.both ? 'Both decks and their Outlook drafts, each with its deck attached, in one download. One deck alone: on its page below.' : 'The Performance Review needs the "MC performance Review" email first; the Weekly Commercial can be made alone below.'}</span></div></section>
+    <div class="seg wkseg" role="group" aria-label="Which deck below"><button type="button" data-wkdeck="weekly" aria-pressed="${deck === 'weekly'}">Weekly Commercial</button><button type="button" data-wkdeck="perf" aria-pressed="${deck === 'perf'}">Performance Review</button></div>`;
+  if (deck === 'perf') renderPerfWs(); else renderWeeklyWs();
+  requestAnimationFrame(() => { const s = host.querySelector('.wkseg'); if (s && typeof segThumb === 'function') segThumb(s); });
+}
+/** both decks, and their emails with the deck attached, in one zip; each as its own button makes it */
+async function wkMakeBoth() {
+  if (state.wkBusy || !canWeekly() || !canPerf() || !PR.tables) return;
+  state.wkBusy = 'both'; renderWeeklyRun();
+  try {
+    const W = await wcDeckBytes(), R = await prDeckNow();
+    const files = [{ name: W.name, data: W.bytes }, emlOf(`Weekly Commercial Presentation - ${WcDeck.longDate(W.m.date)}`, wcMailOpts(W.name, W.bytes)),
+      { name: R.name, data: R.bytes }, emlOf(`MC Performance Review - ${WcDeck.longDate(R.date)}`, prMailOpts(R.name, R.bytes))];
+    const zn = `Weekly decks - ${WcDeck.longDate(W.m.date)}.zip`.replace(/[\\/:*?"<>|]/g, '-');
+    if (await save(zn, new Blob([await Core.writeZip(files)], { type: 'application/zip' }))) { state.wcBuilt = W.m.date; state.prBuilt = R.date; }
+  } catch (e) { toast('The decks could not be made: ' + ((e && e.message) || e)); }
+  finally { state.wkBusy = ''; if (wkOn()) renderWeeklyRun(); }
+}
+$('wfmWk').addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('[data-wkdrop], [data-wkboth], [data-wkdeck]'); if (!t) return;
+  if (t.matches('[data-wkdrop]')) { const p = $('wfmWk').querySelector('[data-wkpick]'); if (p) p.click(); return; }
+  if (t.matches('[data-wkboth]')) { wkMakeBoth(); return; }
+  state.wkDeck = t.dataset.wkdeck; renderWeeklyRun(); const b = $('wfmWk').querySelector(`[data-wkdeck="${state.wkDeck}"]`); if (b) b.focus();
+});
+$('wfmWk').addEventListener('keydown', e => { const z = e.target.closest && e.target.closest('[data-wkdrop]'); if (z && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); z.click(); } });
+$('wfmWk').addEventListener('change', e => { const t = e.target; if (t.matches && t.matches('[data-wkpick]') && t.files && t.files.length) { const L = [...t.files]; t.value = ''; wkRoute(L); } });
+['dragenter', 'dragover'].forEach(ev => $('wfmWk').addEventListener(ev, e => { const z = e.target.closest && e.target.closest('[data-wkdrop]'); if (z) { e.preventDefault(); z.classList.add('over'); } }));
+['dragleave', 'drop'].forEach(ev => $('wfmWk').addEventListener(ev, e => { const z = e.target.closest && e.target.closest('[data-wkdrop]'); if (z) z.classList.remove('over'); }));
+$('wfmWk').addEventListener('drop', e => { const z = e.target.closest && e.target.closest('[data-wkdrop]'); if (!z || !e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); e.stopPropagation(); wkRoute([...e.dataTransfer.files]); });
 
 // ================================================================ INTERACTIONS: the Genesys interactions export, day by day
 // The export lists every inbound interaction: who handled it, when, how long, which queue, who hung up and any error.
@@ -35463,14 +35680,14 @@ interPicker.addEventListener('change', async () => { const f = interPicker.files
 // Insight: Analytics (departments and months), Agents (every measure per agent) and Interactions (the interactions export).
 // Keep: Data (export and import of everything). Each role sees its own tabs; the senior manager reads.
 Object.assign(state, { agQ: '', agSort: 'adh', agDir: 'asc', agUnit: '', agSpv: '', agCols: 'core', wfmAt: '' });
-const WFM_TABS = [['import', 'Import'], ['review', 'Review'], ['export', 'Export'], ['emails', 'Emails'], ['daily', 'Daily'], ['builder', 'Report builder'], ['weekly', 'Weekly commercial'], ['perf', 'Performance Review'], ['analytics', 'Analytics'], ['agents', 'Agents'], ['inter', 'Interactions'], ['data', 'Data']];
+const WFM_TABS = [['import', 'Import'], ['review', 'Review'], ['export', 'Export'], ['emails', 'Emails'], ['run', 'Daily run'], ['daily', 'Daily'], ['wrun', 'Weekly run'], ['analytics', 'Analytics'], ['agents', 'Agents'], ['inter', 'Interactions'], ['data', 'Data']];
 const WFM_STEPS = ['import', 'review', 'export'];   // the month's build, shown on the WFM team page
-const WFM_GROUPS = [['This month', ['import', 'review', 'export', 'emails']], ['Every day', ['daily', 'builder']], ['Every week', ['weekly', 'perf']], ['Insight', ['analytics', 'agents', 'inter']], ['Keep', ['data']]];
+const WFM_GROUPS = [['This month', ['import', 'review', 'export', 'emails']], ['Every day', ['run', 'daily']], ['Every week', ['wrun']], ['Insight', ['analytics', 'agents', 'inter']], ['Keep', ['data']]];   // Edition 2.0: the day's work in one Daily run, the week's in one Weekly run
 /** every email the WFM team sends, in one place shared by the WFM manager and the WFM analysts: the four daily brand emails and
     the month's deduction and absences emails. Both can edit them and send them (the tool copies them or opens them in Outlook). */
 const canWfmMail = () => hasRole('admin', 'wfm', 'user');
 Object.assign(state, { mailSub: '' });
-function wfmTabsFor() { return WFM_TABS.filter(([t]) => ((t === 'daily' || t === 'builder') && !dailyShown() ? false : t === 'builder' || WFM_STEPS.includes(t) ? isBuilder() : t === 'emails' ? canWfmMail() : t === 'weekly' || t === 'perf' ? canWeekly() : t === 'data' ? canBackup() : true)); }
+function wfmTabsFor() { return WFM_TABS.filter(([t]) => ((t === 'daily' || t === 'run') && !dailyShown() ? false : t === 'run' ? isBuilder() || canDailyMail() : WFM_STEPS.includes(t) ? isBuilder() : t === 'emails' ? canWfmMail() : t === 'wrun' ? canWeekly() || canPerf() : t === 'data' ? canBackup() : true)); }
 /** the tab now on screen: a step of the month's build, or a WFM tab */
 const wfmTabNow = () => (state.ws === 'build' ? (WFM_STEPS.includes(state.step) ? state.step : 'import') : state.wfmTab);
 /** the WFM team page's header: the title, the tabs of the role (with what each needs), and the actions of the tab */
@@ -35483,7 +35700,7 @@ function renderWfmHead() {
     if (t === 'import') { const n = nSlots(); return `<span class="cnt${n === 4 ? ' good' : ''}" aria-label="${n} of 4 Genesys exports">${n}/4</span>`; }
     if (t === 'review') { let n = 0; try { n = state.ctx ? checkNotes().filter(x => x.sev === 'decide' || x.sev === 'warn').length : 0; } catch (e) { /* the checks are drawn once the month is read */ } return n ? `<span class="cnt warn" aria-label="${plural(n, 'check')} to look at">${n}</span>` : ''; }
     if (t === 'export') return freshBuild() ? '<svg class="tick" width="13" height="13" aria-label="Built"><use href="#i-check"/></svg>' : '';
-    if (t === 'emails') return unsent ? `<span class="cnt warn" aria-label="${plural(unsent, 'daily email')} to send">${unsent}</span>` : '';
+    if (t === 'run') return unsent ? `<span class="cnt warn" aria-label="${plural(unsent, 'daily email')} to send">${unsent}</span>` : '';
     return '';
   };
   // the month's build is numbered in the order it is done (1 Import, 2 Review, 3 Export, 4 Emails); the other groups are not steps
@@ -35509,7 +35726,8 @@ const WFM_LEAD = {
   analytics: 'Every department and month from the shared history: trends, comparisons, distributions and where the data comes from.',
   agents: 'Every measure for every agent in the month, with the best and the worst quarter marked, to see who needs what.',
   daily: 'Every day\'s numbers, kept for everyone: the brands day by day and each agent\'s day.',
-  builder: 'Drop the day\'s exports: MC Leaders and the WFM Daily Review are made here, and the four brand emails go straight to the WFM manager.',
+  run: 'The day\'s work in one place: drop yesterday\'s exports once; MC Leaders, the WFM Daily Review, the four brand emails and the IVR scorecard are made together. Check and send: write the SLA insights, download every draft at once and mark them sent.',
+  wrun: 'The week\'s two decks in one place: drop the week\'s files once and each goes to the deck that reads it; make both decks and their emails in one download, or one deck alone.',
   emails: 'Every email the WFM team sends, in one place for the WFM manager and the analysts: the four daily brand emails and the month\'s deduction and absences emails. Edit them here and send them from Outlook; the tool never sends anything itself. The incentive email is the senior manager\'s (Supervisors › Incentive email), with the incentive file you build on Export.',
   inter: 'The interactions export: when customers call, what happens to their calls, and each agent\'s calls.',
   weekly: 'The Weekly Commercial Presentation for the VP, in four steps: the service level and the trends come from the brands\' history; drop the month\'s Call history export for the call reasons and the complaints email (the answer to Weekly commercial meeting) for the complaints and the top tickets; keep the outages list here. The tool makes the PowerPoint and the email with it attached; it never sends anything itself.',
@@ -35518,22 +35736,23 @@ const WFM_LEAD = {
 };
 const WFM_LEAD_MONTHMAIL = 'The month\'s deduction and absences emails, in one place for the WFM manager and the analysts. Edit them here and send them from Outlook; the tool never sends anything itself. The incentive email is the senior manager\'s (Supervisors › Incentive email), with the incentive file you build on Export.';
 function renderWfmWs() {
-  if (state.wfmTab === 'dmail' || state.wfmTab === 'mail') { state.mailSub = state.wfmTab === 'dmail' ? 'daily' : 'month'; state.wfmTab = 'emails'; }   // older links: the two email pages are one now
+  // older links: the Report builder and the daily brand emails are the Daily run now; the two weekly decks are the Weekly run
+  if (state.wfmTab === 'builder' || state.wfmTab === 'dmail') state.wfmTab = 'run';
+  if (state.wfmTab === 'weekly' || state.wfmTab === 'perf') { state.wkDeck = state.wfmTab; state.wfmTab = 'wrun'; }
+  if (state.wfmTab === 'mail') state.wfmTab = 'emails';
+  if (state.wfmTab === 'emails' && state.mailSub === 'daily') state.wfmTab = 'run';
   const r = roleNow(), tabs = wfmTabsFor().filter(x => !WFM_STEPS.includes(x[0])), t = tabs.some(x => x[0] === state.wfmTab) ? state.wfmTab : (tabs[0] || ['analytics'])[0]; state.wfmTab = t;
-  const unsent = canDailyMail() ? (dmUnsent()[0] || { left: [] }).left.length : 0;
-  if (!dailyShown()) state.mailSub = 'month';   // a preview: only the deduction and absences emails
-  else if (!['daily', 'month'].includes(state.mailSub)) state.mailSub = unsent || Object.keys(state.dmail || {}).length ? 'daily' : 'month';   // the daily emails first when there are some
+  state.mailSub = 'month';   // the Emails tab: the month's deduction and absences emails (the daily brand emails are in the Daily run)
   renderWfmHead();
   const ro = r === 'senior' ? 'View only: the WFM team keeps this page current; you see every number.' : !hasRole('admin', 'wfm') && t === 'inter' ? 'View only: the WFM manager adds the interactions export.' : '';
   const vo = $('wfmRo'); if (vo) { vo.hidden = !ro; const sp = vo.querySelector('span'); if (sp) sp.textContent = ro; }
   $('wfmLead').hidden = false;
-  $('wfmLead').textContent = r === 'senior' && t === 'inter' ? 'The interactions export the WFM manager adds: when customers call, what happens to their calls, and each agent\'s calls.' : t === 'emails' && !dailyShown() ? WFM_LEAD_MONTHMAIL : WFM_LEAD[t];
-  const builder = t === 'builder', em = t === 'emails', dm = em && state.mailSub === 'daily', mm = em && !dm;
-  $('wfmRb').hidden = !builder; $('wfmDm').hidden = !dm; $('wfmBody').hidden = builder || dm || mm;
+  $('wfmLead').textContent = r === 'senior' && t === 'inter' ? 'The interactions export the WFM manager adds: when customers call, what happens to their calls, and each agent\'s calls.' : t === 'emails' ? WFM_LEAD_MONTHMAIL : WFM_LEAD[t];
+  const run = t === 'run', mm = t === 'emails', wk = t === 'wrun', rb = run && isBuilder(), dm = run && canDailyMail();
+  $('wfmRb').hidden = !rb; $('wfmDm').hidden = !dm; $('wfmBody').hidden = run || mm; $('wfmWk').hidden = !wk;
   if (!mm) mountMail(false);
-  if (t === 'analytics') renderWfm(); else if (t === 'agents') renderAgentsWs(); else if (t === 'daily') renderDailyWs(); else if (t === 'inter') renderInterWs(); else if (t === 'weekly') renderWeeklyWs(); else if (t === 'perf') renderPerfWs(); else if (t === 'data') renderBackupWs(); else if (mm) renderMailWs();
-  else if (builder) { $('wfmBar').innerHTML = '<div class="wsacts"></div>'; rbShow(); }
-  else if (dm) { $('wfmBar').innerHTML = mailSubHtml(unsent) + '<div class="wsacts"></div>'; dmShow(); }
+  if (t === 'analytics') renderWfm(); else if (t === 'agents') renderAgentsWs(); else if (t === 'daily') renderDailyWs(); else if (t === 'inter') renderInterWs(); else if (wk) renderWeeklyRun(); else if (t === 'data') renderBackupWs(); else if (mm) renderMailWs();
+  else if (run) { $('wfmBar').innerHTML = '<div class="wsacts"></div>'; if (rb) rbShow(); if (dm) dmShow(); }
   renderUpd();   // Emails › Deduction and absences: the corrections that come back after the review
 }
 /** the two kinds of email on the Emails page */
@@ -35679,10 +35898,9 @@ $('wfmBody').addEventListener('click', e => {
 async function wsDrop(files) {
   const L = [...files], rb = [], old = [], what = [], wk = [], up = [], pr = [];
   for (const f of L) {
-    if (state.ws === 'wfm' && state.wfmTab === 'builder' && canDailyTool() && /\.(csv|xls|xlsx)$/i.test(f.name)) { rb.push(f); continue; }   // on its own tab every export goes to Report builder
-    if (state.ws === 'wfm' && state.wfmTab === 'weekly' && canWeekly() && /\.(csv|xls|xlsx)$/i.test(f.name)) { wk.push(f); continue; }   // and on Weekly commercial, to the weekly presentation
+    if (state.ws === 'wfm' && state.wfmTab === 'run' && canDailyTool() && /\.(csv|xls|xlsx)$/i.test(f.name)) { rb.push(f); continue; }   // on the Daily run every export goes to the day's reports
+    if (state.ws === 'wfm' && state.wfmTab === 'wrun' && (canWeekly() || canPerf()) && /\.(msg|eml|txt|html?|csv|xls|xlsx|xlsm|xlsb|pptx)$/i.test(f.name)) { wk.push(f); continue; }   // and on the Weekly run, to the deck that reads it
     if (updShown() && !$('wfmUpd').hidden && /\.(msg|eml)$/i.test(f.name)) { up.push(f); continue; }   // an email on the deduction email page: its corrections
-    if (state.ws === 'wfm' && state.wfmTab === 'perf' && canPerf() && /\.(msg|eml|txt|html?|xls|xlsx|xlsm|xlsb|pptx)$/i.test(f.name)) { pr.push(f); continue; }   // the MC performance Review email, the Call history and the KPIs workbook on Performance Review
     if (/\.msg$/i.test(f.name) && isBuilder()) { importDistributionMsg(f); continue; }
     const v = await recogOne(f), K = Recog.KINDS[v.kind] || Recog.KINDS.unknown;
     if (v.kind === 'inter' && canInter()) { importInteractions(f); continue; }
@@ -35691,8 +35909,8 @@ async function wsDrop(files) {
     if (state.ws === 'quality' && v.kind === 'evalBook' && canQuality()) { const ok = await tryEvalFile({ name: f.name, file: f }, null, qMonthNow()); if (ok) continue; }
     what.push({ file: f, v });
   }
-  if (rb.length) { if (state.wfmTab !== 'builder') { state.wfmTab = 'builder'; renderWs(); } rbAddFiles(rb); }
-  if (wk.length) wcAddFiles(wk);
+  if (rb.length) { if (state.wfmTab !== 'run') { state.wfmTab = 'run'; renderWs(); } rbAddFiles(rb); }
+  if (wk.length) wkRoute(wk);
   if (up.length) updFiles(up);
   if (pr.length) prFiles(pr);
   if (old.length) cmpFiles(old);   // the old Excel files of a month together, on Results › Reconcile
@@ -36316,7 +36534,7 @@ function coverPeople() {
   const r = roleNow(), want = r === 'admin' ? ['user', 'wfm'] : COVER_OF[r] ? [COVER_OF[r]] : [], me = meId();
   return (state.people || []).filter(a => a && a.id && a.id !== me && want.includes(a.role) && !a.disabled).sort((a, b) => String(a.name || a.username || '').localeCompare(String(b.name || b.username || '')));
 }
-const COVER_GETS = { user: 'Import, Review, Export and Report builder, with the analysts\' permissions', wfm: 'Results and adding the interactions, with the manager\'s permissions' };
+const COVER_GETS = { user: 'Import, Review, Export and the Daily run\'s drop, with the analysts\' permissions', wfm: 'Results and adding the interactions, with the manager\'s permissions' };
 function renderCoverNote() {
   const el = $('coverNote'); if (!el) return;
   const A = state.cover.away || {}, mine = A[meId()], L = coverPeople(), r = roleNow(), cov = coverRoleFor(r);
@@ -37048,9 +37266,9 @@ function findPages(role) {
   if (W.length) add('recog', 'Recognise a file: what it is and where it goes', 'recognise|recognize|identify|what is this file|which file|what file|ai|smart|detect|smart drop|upload|old excel|drop', 'Tools', () => recogPick());
   if (W.includes('results')) add('compare', 'Reconcile with the old Excel: why an earned SR differs', 'compare|old excel|parallel run|reconcile|reconciliation|differences|check against excel|final result|earned different|why different|email table|paste', 'Results', () => { setWs('results'); scrollTo_('#reconCard'); });
   if (W.includes('wfm')) {
-    for (const [t, l] of wfmTabsFor().filter(x => !WFM_STEPS.includes(x[0]))) add('wfm-' + t, `WFM team › ${l}`, t === 'emails' ? 'emails tab|emails|daily emails|deduction email|absences email|send email' : t === 'inter' ? 'interactions|interactions export|calls page' : t === 'agents' ? 'agents table|all agents|agent analytics' : t === 'daily' ? 'daily|daily dashboard|daily data' : t === 'builder' ? 'report builder|member care report builder|daily files|drop daily|daily exports' : t === 'dmail' ? 'daily emails|brand emails|send daily' : 'analytics|charts|dashboard', 'WFM', wfm(t));
-    if (hasRole('admin', 'user') && dailyShown()) add('rbuild', 'Report builder: drop the day\'s exports (MC Leaders, WFM Daily Review; the brand emails go to the WFM manager)', 'report builder|daily report|daily files|leaders email|mc leaders|wfm daily review|daily review|upload daily|drop daily|ivr|ivr exports|flow outcome|flow milestone|data actions|tickets to exclude|exclude tickets', 'WFM team › Report builder', wfm('builder'));
-    if (hasRole('admin', 'wfm', 'user') && dailyShown()) add('dailymail', 'Daily emails to send (Virgin Postpaid, Virgin Mobile, FRiENDi Mobile, FRiENDi Pay)', 'daily emails|daily email|daily report|postpaid email|virgin email|friendi email|friendi pay email|brand emails|send daily|ivr scorecard|scorecard|teams picture', 'WFM team › Daily emails', wfm('dmail'));
+    for (const [t, l] of wfmTabsFor().filter(x => !WFM_STEPS.includes(x[0]))) add('wfm-' + t, `WFM team › ${l}`, t === 'emails' ? 'emails tab|emails|daily emails|deduction email|absences email|send email' : t === 'inter' ? 'interactions|interactions export|calls page' : t === 'agents' ? 'agents table|all agents|agent analytics' : t === 'daily' ? 'daily|daily dashboard|daily data' : t === 'run' ? 'daily run|report builder|member care report builder|daily files|drop daily|daily exports|daily emails|brand emails|send daily|check and send|download all drafts|mark all sent' : t === 'wrun' ? 'weekly run|weekly commercial|weekly presentation|performance review|mc performance review|weekly decks|make both decks' : 'analytics|charts|dashboard', 'WFM', wfm(t));
+    if (hasRole('admin', 'user') && dailyShown()) add('rbuild', 'Daily run: drop the day\'s exports (MC Leaders, WFM Daily Review, the brand emails and the IVR scorecard)', 'report builder|daily report|daily files|leaders email|mc leaders|wfm daily review|daily review|upload daily|drop daily|ivr|ivr exports|flow outcome|flow milestone|data actions|tickets to exclude|exclude tickets', 'WFM team › Daily run', wfm('run'));
+    if (hasRole('admin', 'wfm', 'user') && dailyShown()) add('dailymail', 'Daily emails to send (Virgin Postpaid, Virgin Mobile, FRiENDi Mobile, FRiENDi Pay)', 'daily emails|daily email|daily report|postpaid email|virgin email|friendi email|friendi pay email|brand emails|send daily|ivr scorecard|scorecard|teams picture', 'WFM team › Daily run › Check and send', wfm('run'));
     if (hasRole('admin', 'wfm', 'user')) add('dedmail', 'Deduction email (conformance deduction and absences)', 'deduction email|absences email|conformance email|for review email|deduction for review', 'WFM team › Emails', wfm('mail'));
   }
   if (W.includes('quality')) {
@@ -37433,7 +37651,7 @@ function fAnsDay(P, X) {
 function fAnsBrand(P, X) {
   const mt = P.metric, H = state.dhist || {}, ks = new Set(); for (const [b] of DH_BRANDS) for (const r of (((H[b] || {}).voice || {}).daily || [])) ks.add(r.date.slice(0, 7));
   const K = [...ks].sort(), k = P.month && K.includes(P.month) ? P.month : K[K.length - 1];
-  if (!k) return { icon: 'day', title: mt.label, note: 'No daily data yet: the WFM analysts save it when they drop the day\'s exports in Report builder.' };
+  if (!k) return { icon: 'day', title: mt.label, note: 'No daily data yet: the WFM analysts save it when they drop the day\'s exports in the Daily run.' };
   const B = DH_BRANDS.filter(([b]) => !P.brand || F_DBRAND[P.brand] === b);
   const rowsB = B.map(([b, l]) => {
     const L = ((((H[b] || {}).voice || {}).daily) || []).filter(r => (P.day ? r.date === P.day : r.date.startsWith(k)));
@@ -38303,7 +38521,7 @@ function todayItems() {
     const fx = objList({ st: ['accepted'], fix: 'wfm' }).filter(objCanFix);
     if (fx.length) add('todo', `${plural(fx.length, 'objection')} to fix`, fx.slice(0, 4).map(o => `${o.name} · ${objLabel(o)}`).join(' | '), fx.length === 1 ? 'obj:' + fx[0].id : 'wfm:analytics@' + fx[0].k, 'Fix', '', { hand: true });
     const D = state.fresh.dayagents, age = D ? (Date.now() - new Date(D.at).getTime()) / 86400000 : null;
-    if (canDailyTool() && D && age > 1.5) add('todo', 'Build yesterday\'s WFM Daily Review', `The last agents' day kept: ${D.what || ''} (${ago(D.at)}). Building the WFM Daily Review in Report builder keeps it, and the agents' "this month so far".`, 'wfm:builder', 'Report builder');
+    if (canDailyTool() && D && age > 1.5) add('todo', 'Build yesterday\'s WFM Daily Review', `The last agents' day kept: ${D.what || ''} (${ago(D.at)}). Building the WFM Daily Review in the Daily run keeps it, and the agents' "this month so far".`, 'wfm:run', 'Daily run');
     if (canDailyMail()) for (const o of dmUnsent().slice(0, 2)) add(dayDiff(todayIso(), o.x.end) <= 1 ? 'todo' : 'info', `${plural(o.left.length, 'daily email')} to send · ${rbDayLabel(o.x)}`, `${o.left.map(rbName).join(', ')} · made by ${o.x.by || 'the WFM analyst'} ${ago(o.x.at)}`, 'dmail:' + o.x.k, 'Daily emails', '', { hand: true });
     const I = state.fresh.inter, ia = I ? (Date.now() - new Date(I.at).getTime()) / 86400000 : null;
     if (canInter() && (!I || ia > 8)) add('info', 'Interactions export', I ? `Last one ${ago(I.at)}: drop this week's on WFM team › Interactions.` : 'None yet: drop the interactions export on WFM team › Interactions.', 'wfm:inter', 'Interactions');
@@ -40854,8 +41072,8 @@ function dashData() {
 }
 // ---- the greeting and the role's quick actions
 const DASH_ACTS = {
-  wfm: [['Emails', 'Daily brand emails, deduction and absences: edit and send', 'wfm:emails', 'i-mail'], ['Interactions', 'Add this week\'s export', 'wfm:inter', 'i-chart'], ['Every team', 'Agents ranked, one-to-ones', 'ws:team', 'i-team']],
-  user: [['Import this month\'s files', 'Exports, attendance, IDs', 'step:import', 'i-up'], ['Review the checks', 'Names, attendance, decisions', 'step:checks', 'i-check'], ['Report builder', 'MC Leaders and the WFM Daily Review', 'wfm:builder', 'i-file'], ['Emails', 'Daily brand emails, deduction and absences: edit and send', 'wfm:emails', 'i-mail'], ['Daily data', 'Every stored day', 'wfm:daily', 'i-day']],
+  wfm: [['Daily run', 'Check and send the day\'s emails', 'wfm:run', 'i-mail'], ['Emails', 'Deduction and absences: edit and send', 'wfm:emails', 'i-mail'], ['Interactions', 'Add this week\'s export', 'wfm:inter', 'i-chart'], ['Every team', 'Agents ranked, one-to-ones', 'ws:team', 'i-team']],
+  user: [['Import this month\'s files', 'Exports, attendance, IDs', 'step:import', 'i-up'], ['Review the checks', 'Names, attendance, decisions', 'step:checks', 'i-check'], ['Daily run', 'The day\'s reports and emails, in one drop', 'wfm:run', 'i-file'], ['Emails', 'Deduction and absences: edit and send', 'wfm:emails', 'i-mail'], ['Daily data', 'Every stored day', 'wfm:daily', 'i-day']],
   senior: [['Supervisors and month close', 'The month close, step by step', 'ws:cycle', 'i-clock'], ['Every team', 'Where each one-to-one stands', 'ws:team', 'i-team'], ['Results', 'Eligibility, finalize the month', 'ws:results', 'i-check'], ['Analytics', 'Every department and month', 'wfm:analytics', 'i-chart']],
   admin: [['Build the month', 'Import, review, export, email', 'step:import', 'i-up'], ['Supervisors', 'The senior manager\'s page', 'ws:cycle', 'i-clock'], ['Results', 'Every agent for the month', 'ws:results', 'i-check'], ['Manage accounts', 'Roles, access, resets', 'accounts', 'i-user']],
 };
@@ -40936,7 +41154,7 @@ function renderDash() {
   const el = $('dashBody'); if (!el) return;
   const u = Auth.user() || {}, r = roleNow(), months = wsMonths(), k = wsMonthNow(), first = firstName(u.name || u.username || '');
   const d = new Date(), date = `${{ Sun: 'Sunday', Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday' }[Core.weekday(d.getFullYear(), d.getMonth() + 1, d.getDate())]} ${d.getDate()} ${MONTH_LONG[d.getMonth()]} ${d.getFullYear()}`;
-  const acts = [...new Map(rolesNow().flatMap(x => DASH_ACTS[x] || []).map(x => [x[2], x])).values()].slice(0, 5).filter(([, , go]) => { const kind = go.split(':')[0], x = go.split(':')[1]; const W = wsOfNow(); return kind === 'accounts' ? Auth.isAdmin() || r === 'admin' : kind === 'step' ? W.includes('build') : kind === 'wfm' ? W.includes('wfm') && (x !== 'dmail' || canDailyMail()) && (x !== 'builder' || canDailyTool()) && (x !== 'daily' || dailyShown()) && (x !== 'mail' || canDailyMail()) : W.includes(x); })
+  const acts = [...new Map(rolesNow().flatMap(x => DASH_ACTS[x] || []).map(x => [x[2], x])).values()].slice(0, 5).filter(([, , go]) => { const kind = go.split(':')[0], x = go.split(':')[1]; const W = wsOfNow(); return kind === 'accounts' ? Auth.isAdmin() || r === 'admin' : kind === 'step' ? W.includes('build') : kind === 'wfm' ? W.includes('wfm') && (x !== 'dmail' || canDailyMail()) && (x !== 'builder' || canDailyTool()) && (x !== 'run' || canDailyTool() || canDailyMail()) && (x !== 'daily' || dailyShown()) && (x !== 'mail' || canDailyMail()) : W.includes(x); })
     .map(a => (a[2] === 'wfm:emails' && !dailyShown() ? [a[0], 'Deduction and absences: edit and send', a[2], a[3]] : a));   // a preview: nothing of the daily report
   const head = `<div class="dhead"><div class="dhwrap">${dashHeroHtml(state.rosterReady && months.length ? k : '', months, `${esc(greetWord())}${first ? ', <b>' + esc(first) + '</b>' : ''}`, date)}</div>
     ${acts.length ? `<nav class="qacts" aria-label="Quick actions">${acts.map(([t, s, go, ico]) => `<button class="qa" data-tgo="${esc(go)}"><svg aria-hidden="true"><use href="#${ico}"/></svg><span><b>${esc(t)}</b><small>${esc(s)}</small></span></button>`).join('')}</nav>` : ''}</div>`;
@@ -41610,7 +41828,7 @@ const RC_ROUTE = {
   joining: { l: () => 'the joining dates on the roster (you see every change first)', can: () => isBuilder() },
   distribution: { l: () => 'the Teams Distribution (you see who moves first)', can: () => isBuilder() },
   inter: { l: () => 'WFM team › Interactions', can: () => canInter() },
-  rb: { l: () => 'WFM team › Report builder', can: () => canDailyTool() },
+  rb: { l: () => 'WFM team › Daily run', can: () => canDailyTool() },
   scorecards: { l: () => 'Settings › Scorecards (typed there: this file is not read)', can: () => isBuilder() },
   logo: { l: () => 'the logo on the forms and Excel files', can: () => isBuilder() },
   rbHistory: { l: () => 'the brands\' history (read and shown first, then added)', can: () => canDailySave() },
@@ -41761,7 +41979,7 @@ async function recogUse(i, route) {
     if (route === 'joining') { await importRosterFile(f, { recog: x.kind, join: true }); return; }
     if (route === 'distribution') { if (/\.msg$/i.test(f.name)) await importDistributionMsg(f); else { const sheets = await parseRaw(f.name, await f.arrayBuffer()), rows = (sheets[0] && sheets[0].rows) || []; showDistribution(distributionPairs(rows), f.name); } return; }
     if (route === 'inter') { await importInteractions(f); return; }
-    if (route === 'rb') { state.wfmTab = 'builder'; if (state.ws !== 'wfm') setWs('wfm'); else renderWs(); await rbAddFiles([f]); return; }
+    if (route === 'rb') { state.wfmTab = 'run'; if (state.ws !== 'wfm') setWs('wfm'); else renderWs(); await rbAddFiles([f]); return; }
     if (route === 'scorecards') { renderScore(); openDrawer('dScore'); return; }
     if (route === 'logo') { await setLogoFile(f); return; }
     if (route === 'rbHistory') { await rbImportHistory(f); }

@@ -23,7 +23,7 @@ const RC_ROUTE = {
   joining: { l: () => 'the joining dates on the roster (you see every change first)', can: () => isBuilder() },
   distribution: { l: () => 'the Teams Distribution (you see who moves first)', can: () => isBuilder() },
   inter: { l: () => 'WFM team › Interactions', can: () => canInter() },
-  rb: { l: () => 'WFM team › Report builder', can: () => canDailyTool() },
+  rb: { l: () => 'WFM team › Daily run', can: () => canDailyTool() },
   scorecards: { l: () => 'Settings › Scorecards (typed there: this file is not read)', can: () => isBuilder() },
   logo: { l: () => 'the logo on the forms and Excel files', can: () => isBuilder() },
   rbHistory: { l: () => 'the brands\' history (read and shown first, then added)', can: () => canDailySave() },
@@ -174,7 +174,7 @@ async function recogUse(i, route) {
     if (route === 'joining') { await importRosterFile(f, { recog: x.kind, join: true }); return; }
     if (route === 'distribution') { if (/\.msg$/i.test(f.name)) await importDistributionMsg(f); else { const sheets = await parseRaw(f.name, await f.arrayBuffer()), rows = (sheets[0] && sheets[0].rows) || []; showDistribution(distributionPairs(rows), f.name); } return; }
     if (route === 'inter') { await importInteractions(f); return; }
-    if (route === 'rb') { state.wfmTab = 'builder'; if (state.ws !== 'wfm') setWs('wfm'); else renderWs(); await rbAddFiles([f]); return; }
+    if (route === 'rb') { state.wfmTab = 'run'; if (state.ws !== 'wfm') setWs('wfm'); else renderWs(); await rbAddFiles([f]); return; }
     if (route === 'scorecards') { renderScore(); openDrawer('dScore'); return; }
     if (route === 'logo') { await setLogoFile(f); return; }
     if (route === 'rbHistory') { await rbImportHistory(f); }

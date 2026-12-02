@@ -32,6 +32,12 @@ email for review), the quality scores after the incentive file (the analyst's re
 approval, the EVAL template when the month changes, the first day's setup, records that could not be opened. Hand-offs count in
 the bell's number. Nothing new is stored. `test/mywork.cjs` checks it.
 
+**Phase 2, the Daily run and the Weekly run (delivered).** The WFM team page is grouped by rhythm: **Daily run** (the analysts'
+drop and builds, then **Check and send** for the manager and the analysts: the day's emails as a list with their SLA insights,
+**Download all drafts** in one zip, each draft byte for byte its own Download, and **Mark all sent** as one change; the board stays
+as a view), **Weekly run** (one drop routes each file to the deck that reads it; **Make both decks** gives both decks and both
+drafts in one download). `test/dailyrun.cjs` checks it.
+
 ## No real names or addresses in the code (November 2026)
 
 The code no longer carries a colleague's name or work address as a default value. Those values live only in the shared data,

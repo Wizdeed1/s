@@ -182,13 +182,13 @@ function wcPasteRows(text, ref) {
 
 // ---------------------------------------------------------------- the page
 function renderWeeklyWs() {
-  const body = $('wfmBody'); if (!body || state.ws !== 'wfm' || state.wfmTab !== 'weekly') return;
+  const body = $('wfmBody'); if (!body || !wkOn('weekly')) return;   // the Weekly run, showing the Weekly Commercial
   const dp = body.querySelector('details.wcpaste'), ds = body.querySelector('details.wcset'); if (dp) WC.open.paste = dp.open; if (ds) WC.open.set = ds.open;   // as they are on the page now (a box opened just before is kept open)
   if (!canWeekly()) { $('wfmBar').innerHTML = '<div class="wsacts"></div>'; body.innerHTML = emptyCard('Only the WFM team', 'The WFM manager and the WFM analysts make the weekly presentation.'); return; }
   if (!WC.ready) {
     $('wfmBar').innerHTML = '<div class="wsacts"></div>';
     if (!body.querySelector('.wcload')) body.innerHTML = '<div class="rbload big wcload" role="status"><span class="spin"></span><span>Opening the brands\' history…</span></div>';
-    wcBoot().then(() => { WC.ready = true; if (state.ws === 'wfm' && state.wfmTab === 'weekly') renderWeeklyWs(); }).catch(e => { if (state.ws === 'wfm' && state.wfmTab === 'weekly') body.innerHTML = emptyCard('The weekly presentation could not open', (e && e.message) || String(e)); });
+    wcBoot().then(() => { WC.ready = true; if (wkOn('weekly')) renderWeeklyWs(); }).catch(e => { if (wkOn('weekly')) body.innerHTML = emptyCard('The weekly presentation could not open', (e && e.message) || String(e)); });
     return;
   }
   const c = wcCfg(), date = wcDateNow(), m = wcModel(), R = rbR(), busy = state.wcBusy;
@@ -259,25 +259,27 @@ async function wcDeckBytes() {
   const c = wcCfg(), m = wcModel(), D = WcDeck.deck(m, { presenter: c.presenter, title: normSpace(c.title), org: 'Beyond One', logo: await wcLogo(), logos: wcDeckLogos() });
   return { m, bytes: await D.bytes(), name: WcDeck.fileName(m.date) };
 }
+/** the email to the VP with the deck attached (Weekly Commercial Presentation): To and Cc from the settings */
+function wcMailOpts(name, bytes) {
+  const c = wcCfg(), to = splitAddr(c.to), cc = splitAddr(c.cc), first = wcPerson(to[0]).split(' ')[0] || '';
+  const text = `Hi${first ? ' ' + first : ''},\r\nKindly find the Weekly Commercial Presentation as attached.\r\nSincerely.`;
+  const p = t => `<p class="MsoNormal" style="margin:0;font-family:Calibri,sans-serif;font-size:11pt">${t}</p>`;
+  const html = p(`Hi${first ? ' ' + esc(first) : ''},`) + p('Kindly find the Weekly Commercial Presentation as attached.') + p('Sincerely.');
+  return { to, cc, subject: 'Weekly Commercial Presentation', html, text, files: [{ name, bytes, type: PPTX_TYPE }] };
+}
 async function wcMake(kind) {
   if (state.wcBusy || !canWeekly()) return;
   state.wcBusy = kind; renderWeeklyWs();
   try {
     const { m, bytes, name } = await wcDeckBytes();
     if (kind === 'deck') { if (await save(name, new Blob([bytes], { type: PPTX_TYPE }))) state.wcBuilt = m.date; }
-    else {
-      const c = wcCfg(), to = splitAddr(c.to), cc = splitAddr(c.cc), first = wcPerson(to[0]).split(' ')[0] || '';
-      const text = `Hi${first ? ' ' + first : ''},\r\nKindly find the Weekly Commercial Presentation as attached.\r\nSincerely.`;
-      const p = t => `<p class="MsoNormal" style="margin:0;font-family:Calibri,sans-serif;font-size:11pt">${t}</p>`;
-      const html = p(`Hi${first ? ' ' + esc(first) : ''},`) + p('Kindly find the Weekly Commercial Presentation as attached.') + p('Sincerely.');
-      if (await saveEml(`Weekly Commercial Presentation - ${WcDeck.longDate(m.date)}`, { to, cc, subject: 'Weekly Commercial Presentation', html, text, files: [{ name, bytes, type: PPTX_TYPE }] })) state.wcBuilt = m.date;
-    }
+    else if (await saveEml(`Weekly Commercial Presentation - ${WcDeck.longDate(m.date)}`, wcMailOpts(name, bytes))) state.wcBuilt = m.date;
   } catch (e) { toast('The deck could not be made: ' + ((e && e.message) || e)); }
   finally { state.wcBusy = ''; renderWeeklyWs(); }
 }
 
 // ---------------------------------------------------------------- what the page does
-const wcOn = () => state.ws === 'wfm' && state.wfmTab === 'weekly' && canWeekly();
+const wcOn = () => wkOn('weekly') && canWeekly();   // the Weekly run, on the Weekly Commercial
 $('wfmBar').addEventListener('change', e => { if (!wcOn() || !e.target.matches('[data-wcdate]')) return; const v = e.target.value; state.wcDate = wcIsDay(v) ? v : ''; state.wcBuilt = ''; renderWeeklyWs(); });
 document.addEventListener('click', e => {
   if (!wcOn()) return;

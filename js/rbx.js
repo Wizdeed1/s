@@ -98,7 +98,7 @@ function rbPrefsChanged() {
   if (RB.ready && rbVisible('builder')) { const t = document.activeElement; if (!(t && t.closest && t.closest('#wfmRb'))) { const f = $('wfmRb').querySelector('[data-rbfpay]'); if (f) f.value = state.rbIn.fpayTickets || ''; } rbRebuildSoon(); }
   if (rbVisible('dmail')) dmRender(false);
 }
-const rbVisible = t => state.ws === 'wfm' && (t === 'dmail' ? state.wfmTab === 'emails' && state.mailSub === 'daily' : state.wfmTab === t);   // the daily emails are Emails › Daily brand emails
+const rbVisible = t => state.ws === 'wfm' && (t === 'dmail' || t === 'builder' ? state.wfmTab === 'run' : state.wfmTab === t);   // Edition 2.0: the Report builder and the daily brand emails are one Daily run   // the daily emails are Emails › Daily brand emails
 const rbName = key => (rbB() && rbB().REPORTS[key] ? rbB().REPORTS[key].name : { postpaid: 'Virgin Postpaid', virgin: 'Virgin Mobile', friendi: 'FRiENDi Mobile', fpay: 'FRiENDi Pay', leaders: 'MC Leaders', wfm: 'WFM Daily Review' }[key] || key);
 
 // ---------------------------------------------------------------- the dropped files, kept per brand and per day (as the stand-alone builder kept them)
@@ -207,7 +207,7 @@ async function rbAddFiles(list) {
   if (!RB.dateLocked) { const latest = rbLatestDay(); if (latest) rbSetDate(latest, false); }
   rbAutoSave(); rbRebuild();
   const bad = notes.filter(n => n.bad).length;
-  const dm = RB.data && rbHasBrandData() && canDailyMail() ? { label: 'Open the day\'s emails', fn: () => { state.wfmTab = 'dmail'; setWs('wfm'); renderWs(); } } : null;   // Emails › Daily brand emails
+  const dm = RB.data && rbHasBrandData() && canDailyMail() ? { label: 'Open the day\'s emails', fn: () => { state.wfmTab = 'run'; if (state.ws !== 'wfm') setWs('wfm'); else renderWs(); scrollTo_('#wfmDm .dmhead'); } } : null;   // the Daily run's Check and send, below the drop
   toast(`${plural(notes.length - bad, 'file')} read${bad ? `, ${bad} not recognised` : ''}.${RB.data && rbHasBrandData() && canDailyTool() ? ' The four brand emails are on their way to the WFM manager.' : ''}`, dm);
   // not a daily export: Recognise files says what it is and where it goes (a table that may be a WFM export only when Recognise knows it)
   const other = notes.filter(n => n.other).map(n => n.other), maybe = notes.filter(n => n.maybe).map(n => n.maybe); notes.forEach(n => { delete n.other; delete n.maybe; });
@@ -793,6 +793,7 @@ function rbHistRender() {
 /** the four brand emails this day: on their way to the WFM manager, their checks, sent or not */
 function rbSendRender() {
   const el = $('wfmRb') && $('wfmRb').querySelector('[data-rbsend]'); if (!el || !RB.ready || !RB.date) return;
+  el.hidden = !$('wfmDm').hidden && !!state.dmail[rbDayKeyOf(rbPeriod())]; if (el.hidden) return;   // the Daily run: once the day's emails are made, Check and send below has every one
   const p = rbPeriod(), dk = rbDayKeyOf(p), pub = state.dmail[dk], has = rbHasBrandData();
   const chip = key => {
     const d = RB.data[key], sent = rbSentOf(key, dk), w = d ? d.warnings.length : 0;
@@ -842,7 +843,7 @@ function rbExportHistory() { rbSave('member-care-history-' + todayIso() + '.json
 /** a history file or a Report Builder page dropped anywhere: read and shown first in the Brands' history box (the Report builder's
     History card, or Emails › Daily brand emails), never written before "Import into the tool" */
 async function rbImportHistory(file) {
-  if (!dmHistHost()) { state.wfmTab = 'builder'; if (state.ws !== 'wfm') setWs('wfm'); else renderWs(); await new Promise(r => setTimeout(r, 0)); }
+  if (!dmHistHost()) { state.wfmTab = 'run'; if (state.ws !== 'wfm') setWs('wfm'); else renderWs(); await new Promise(r => setTimeout(r, 0)); }
   await dmHistOpen(file);
   const h = dmHistHost(); if (h) h.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
@@ -939,7 +940,7 @@ function dmShow() {
   if (!host.dataset.built) {
     host.dataset.built = '1';
     host.innerHTML = `<div class="rbload big" role="status"><span class="spin"></span><span>Opening the daily emails…</span></div>`;
-    rbLoad().then(() => { host.innerHTML = `<div class="card dmhead" data-dmhead></div><div class="card dmhist" data-dmhist></div><div class="mboard" data-dmboard role="group" aria-label="The day's emails"></div><div class="rbpanel" data-dmpanel></div>`; dmRender(true); }).catch(e => { host.dataset.built = ''; host.innerHTML = emptyCard('The daily emails could not open', (e && e.message) || String(e)); });
+    rbLoad().then(() => { host.innerHTML = `<div class="card dmhead" data-dmhead></div><div class="mboard" data-dmboard role="group" aria-label="The day's emails"></div><div class="rbpanel" data-dmpanel></div><div class="card dmhist" data-dmhist></div>`; dmRender(true); }).catch(e => { host.dataset.built = ''; host.innerHTML = emptyCard('The daily emails could not open', (e && e.message) || String(e)); });
     return;
   }
   if (host.querySelector('[data-dmhead]')) dmRender(false);
@@ -956,10 +957,16 @@ function dmRender(full) {
   const x = state.dmail[state.dmSel], dk = x.k, docs = dmBrandsOf(dk);
   if (!RB_BRANDS.includes(state.dmActive)) state.dmActive = 'postpaid';
   const sentN = RB_BRANDS.filter(k => rbSentOf(k, dk)).length;
-  head.innerHTML = `<div class="dmday"><label class="wsfield"><span>Report day</span><select class="cell" data-dmday aria-label="Report day">${L.map(y => { const left = RB_BRANDS.filter(k => !rbSentOf(k, y.k)).length; return `<option value="${esc(y.k)}"${y.k === dk ? ' selected' : ''}>${esc(rbDayLabel(y))}${left ? ` · ${left} to send` : ' · all sent'}</option>`; }).join('')}</select></label>
+  const view = state.dmView === 'board' ? 'board' : 'list', allSent = sentN === RB_BRANDS.length;
+  head.innerHTML = `<div class="dmtitle"><h2>Check and send</h2><p class="cap">Write each brand's SLA insight, then download every draft at once: one trip to Outlook. Mark them sent once they went out.</p></div>
+    <div class="dmday"><label class="wsfield"><span>Report day</span><select class="cell" data-dmday aria-label="Report day">${L.map(y => { const left = RB_BRANDS.filter(k => !rbSentOf(k, y.k)).length; return `<option value="${esc(y.k)}"${y.k === dk ? ' selected' : ''}>${esc(rbDayLabel(y))}${left ? ` · ${left} to send` : ' · all sent'}</option>`; }).join('')}</select></label>
     <p class="cap keep">Made by ${esc(x.by || 'the WFM analyst')} from ${plural(x.files || 0, 'file')} · ${esc(fmtWhen(x.at))}</p></div>
-    <div class="dmprog" aria-label="${sentN} of 4 sent"><span class="pbar"><i style="width:${Math.round(sentN / 4 * 100)}%"></i></span><b>${sentN} / 4</b><small>sent</small></div>`;
-  const board = host.querySelector('[data-dmboard]'); board.innerHTML = dmBoardHtml(x, dk, docs); dmBoardSettle(board);
+    <div class="dmprog" aria-label="${sentN} of 4 sent"><span class="pbar"><i style="width:${Math.round(sentN / 4 * 100)}%"></i></span><b>${sentN} / 4</b><small>sent</small></div>
+    <div class="dmacts"><div class="seg dmview" role="group" aria-label="Show the emails as"><button type="button" data-dmview="list" aria-pressed="${view === 'list'}">List</button><button type="button" data-dmview="board" aria-pressed="${view === 'board'}">Board</button></div>
+      <button type="button" class="btn" data-dmall${docs ? '' : ' disabled'} title="Every draft of the day in one download: the four brand emails and the IVR email, each exactly as its own Download"><svg width="15" height="15" aria-hidden="true"><use href="#i-down"/></svg>Download all drafts</button>
+      <button type="button" class="btn primary" data-dmallsent${allSent || !docs ? ' disabled' : ''}><svg width="15" height="15" aria-hidden="true"><use href="#i-check"/></svg>${allSent ? 'All sent' : 'Mark all sent'}</button></div>`;
+  const board = host.querySelector('[data-dmboard]'); board.classList.toggle('as-list', view === 'list');
+  if (view === 'list') board.innerHTML = dmListHtml(x, dk, docs); else { board.innerHTML = dmBoardHtml(x, dk, docs); dmBoardSettle(board); }
   const panel = host.querySelector('[data-dmpanel]');
   if (!docs) { panel.innerHTML = `<div class="card rbskel" aria-busy="true"><span class="sk w40"></span><span class="sk w90"></span><span class="sk w70"></span><span class="sk tall"></span></div>`; panel.dataset.dk = ''; return; }
   const doc = docs[state.dmActive];
@@ -994,6 +1001,56 @@ function dmHistAsa(key, doc, dk) {
   }
   if (changed) rbHistPush(H);
 }
+// ---- Edition 2.0, Check and send: the day's emails as one list (the board stays as a view). Each row: the email, where it stands,
+// its SLA insight typed in place, Mark sent; the IVR email with them. Download all drafts puts every draft of the day in one zip,
+// each exactly as its own Download makes it; Mark all sent marks the four brand emails sent at once, one change in the history.
+Object.assign(state, { dmView: 'list' });
+/** the brand email of the day that carries the IVR scorecard (from the IVR's Interactions export), or null */
+function dmIvrOf(dk, docs) {
+  for (const k of RB_BRANDS) { const doc = docs && docs[k]; if (!doc) continue; let b = null; try { b = rbBrandBuild(k, doc, dk); } catch (e) { b = null; } const x = b && b.data && b.data.ivr; if (x && x.ix) return { k, doc, x }; }
+  return null;
+}
+function dmListHtml(x, dk, docs) {
+  const p = x.multi ? 'the three days' : 'the day', ivr = docs ? dmIvrOf(dk, docs) : null;
+  const row = k => {
+    const b = (x.brands || {})[k] || {}, s = rbSentOf(k, dk), none = docs && !docs[k], kp = (b.kpis || []).slice(0, 2), ins = rbGet(k, 'insight', dk) || '';
+    const st = s ? `Sent ${fmtWhen(s.at)}${s.by ? ' · ' + s.by : ''}` : none ? 'No exports yet' : b.warn ? `${plural(b.warn, 'check')} to look at` : 'Ready';
+    return `<li class="dmrow ${s ? 'is-sent' : none ? 'is-none' : b.warn ? 'is-warn' : 'is-ready'}">
+      <button type="button" class="dmopen" data-dmtab="${k}" aria-pressed="${state.dmActive === k}" aria-label="${esc(rbName(k))}: ${esc(st)}. Opens the email below"><b>${esc(rbName(k))}</b><i>${esc(st)}</i></button>
+      ${none ? '<span class="dmins"></span>' : `<label class="dmins"><span class="sr">SLA insight · ${esc(rbName(k))}</span><input class="cell" data-dmins="${k}" value="${esc(ins)}" placeholder="SLA insight for ${esc(p)}" autocomplete="off"></label>`}
+      <span class="mck">${kp.map(([l, v]) => `<span><small>${esc(String(l))}</small>${esc(String(v))}</span>`).join('')}</span>
+      <span class="dmrowact">${none ? '' : s ? `<button type="button" class="btn sm ghost" data-dmsent="${k}" data-on="">Not sent yet</button>` : `<button type="button" class="btn sm" data-dmsent="${k}" data-on="1">Mark sent</button>`}</span></li>`;
+  };
+  const iv = ivr ? `<li class="dmrow is-ivr"><span class="dmopen"><b>IVR Summary Daily Report</b><i>In the drafts · from ${esc(rbName(ivr.k))}'s IVR export</i></span><span class="dmins"></span><span class="mck"></span>
+      <span class="dmrowact"><button type="button" class="btn sm ghost" data-dmivr="${ivr.k}" title="The IVR numbers as a picture to paste into Teams, and its workbook">Picture for Teams</button></span></li>` : '';
+  return `<ul class="dmlist" aria-label="The day's emails">${RB_BRANDS.map(row).join('')}${iv}</ul>`;
+}
+/** a mail's HTML as its own Download makes it when its preview is not open (the same markup the preview would hand on) */
+const rbHtmlOut = html => { const d = new DOMParser().parseFromString(html, 'text/html'); return '<!DOCTYPE html>' + d.documentElement.outerHTML.replace(/<\/?tbody>/g, ''); };
+/** every draft of the day in one zip: the four brand emails (an email edited in its open preview goes as edited) and the IVR email */
+async function dmAllDrafts(dk) {
+  const docs = dmBrandsOf(dk); if (!docs) { toast('The day\'s emails are still being made: try again in a moment.'); return; }
+  const host = $('wfmDm'), panel = host.querySelector('[data-dmpanel]'), files = [], enc = new TextEncoder();
+  if (panel) await rbFlush(panel);
+  for (const k of RB_BRANDS) {
+    const doc = docs[k]; if (!doc) continue;
+    const b = rbBrandBuild(k, doc, dk), open = state.dmActive === k && panel && panel.dataset.dk && panel.dataset.dk.startsWith(dk + '|' + k + '|');
+    const fr = open ? panel.querySelector('iframe.rbprev') : null, sub = open ? (panel.querySelector('[data-rbf="subject"]') || {}).value : '';
+    const html = fr ? rbCurrentHtml(fr).html : rbHtmlOut(rbHtml(b.model, k)), subject = sub || b.model.subject || 'Member Care Summary Report';
+    files.push({ name: rbFileStem(k, doc.period) + '.eml', data: enc.encode(rbEml(html, subject)) });
+  }
+  const iv = dmIvrOf(dk, docs);
+  if (iv) { try { const sc = rbIvrCard(iv.k, iv.doc.period, iv.x); files.push({ name: `IVR-Summary-Daily-Report-${sc.slug || 'report'}.eml`, data: enc.encode(rbEml(rbIvrMailHtml({ s: sc }), 'IVR Summary Daily Report')) }); } catch (e) { /* the IVR email stays on its own button */ } }
+  if (!files.length) { toast('No email for this day yet.'); return; }
+  const x = state.dmail[dk], name = `Daily emails - ${rbDayLabel(x)}.zip`.replace(/[\\/:*?"<>|]/g, '-');
+  await rbSave(name, new Blob([await Core.writeZip(files)], { type: 'application/zip' }), `Saved ${name}: ${plural(files.length, 'draft')}. Open each one and Outlook makes it a new mail, ready to send.`);
+}
+/** every brand email of the day not marked yet, marked sent at once: one change in the history */
+function dmAllSent(dk) {
+  const docs = dmBrandsOf(dk) || {}, L = RB_BRANDS.filter(k => docs[k] && !rbSentOf(k, dk)); if (!L.length) return;
+  L.forEach(k => dmSetSent(k, dk, true, { quiet: true, stay: true }));
+  undoable(`${plural(L.length, 'email')} marked as sent.`, { undo: () => { L.forEach(k => dmSetSent(k, dk, false, { quiet: true, stay: true })); }, redo: () => { L.forEach(k => dmSetSent(k, dk, true, { quiet: true, stay: true })); }, keys: L.map(k => 'dailytool/p_' + k) });
+}
 // ---- the day's emails as a board: To check (the checks found something), Ready to send, Sent. A card is one email: click it to
 // open it below; drag it to Sent once it went out (back out of Sent takes that back); between To check and Ready nothing moves,
 // the checks decide. A moved card settles into its lane; the toast offers Undo.
@@ -1022,7 +1079,7 @@ function dmSetSent(key, dk, on, o = {}) {
   dmArrive = key; dmRender(false); renderToday();
   if (!o.quiet) undoable(on ? `${rbName(key)} marked as sent.` : `${rbName(key)} is back to not sent.`, { undo: () => { if (on) dmSetSent(key, dk, false, { quiet: true }); else if (!rbSentOf(key, dk)) { rbSet(key, 'sent', was, dk); dmArrive = key; dmRender(false); renderToday(); } },
     redo: () => dmSetSent(key, dk, on, { quiet: true }), keys: ['dailytool/p_' + key] });
-  if (on) { const next = RB_BRANDS.find(k => !rbSentOf(k, dk)); if (next) setTimeout(() => { if (state.dmSel === dk && state.dmActive === key && rbSentOf(key, dk)) { state.dmActive = next; dmRender(true); } }, 900); }
+  if (on && !o.stay) { const next = RB_BRANDS.find(k => !rbSentOf(k, dk)); if (next) setTimeout(() => { if (state.dmSel === dk && state.dmActive === key && rbSentOf(key, dk)) { state.dmActive = next; dmRender(true); } }, 900); }
 }
 // the drag: the card lifts under the pointer and tilts a little, the lane it may go to lights up; let go there and it is marked
 // sent (or not sent); anywhere else it springs back. A touch holds a moment first (a swipe scrolls as before). With reduced motion
@@ -1069,6 +1126,12 @@ let dmDrag = null, dmPeekMute = 0;   // a drag in progress; no hover preview for
 })();
 $('wfmDm').addEventListener('click', e => {
   const t = e.target;
+  // Check and send (Edition 2.0): the view, every draft at once, every email sent at once, one email sent, the IVR picture
+  const vw = t.closest('[data-dmview]'); if (vw) { state.dmView = vw.dataset.dmview; dmRender(false); const b = $('wfmDm').querySelector(`[data-dmview="${state.dmView}"]`); if (b) b.focus(); return; }
+  if (t.closest('[data-dmall]')) { dmAllDrafts(state.dmSel); return; }
+  if (t.closest('[data-dmallsent]')) { dmAllSent(state.dmSel); return; }
+  const sn = t.closest('[data-dmsent]'); if (sn) { dmSetSent(sn.dataset.dmsent, state.dmSel, !!sn.dataset.on, { stay: true }); return; }
+  const iv = t.closest('[data-dmivr]'); if (iv) { const dk = state.dmSel, I = dmIvrOf(dk, dmBrandsOf(dk)); if (I) rbIvrOpen({ key: I.k, period: I.doc.period, data: { ivr: I.x } }); return; }
   const tb = t.closest('[data-dmtab]'); if (tb) { state.dmActive = tb.dataset.dmtab; dmRender(true); const c = $('wfmDm').querySelector(`.mcard[data-dmtab="${tb.dataset.dmtab}"]`); if (c) c.focus({ preventScroll: true }); return; }
   const a = t.closest('[data-rba]'); if (!a || a.tagName !== 'BUTTON') return;
   const act = a.dataset.rba, dk = state.dmSel, key = state.dmActive;
@@ -1081,7 +1144,16 @@ $('wfmDm').addEventListener('change', e => {
   if (t.matches('[data-rba="edit"]')) { rbEditMode(t.closest('.rbpanel'), t.checked); return; }
   if (t.matches('select[data-rbf]')) dmFieldIn(t);
 });
-$('wfmDm').addEventListener('input', e => { const t = e.target; if (t.matches('input[data-rbf], textarea[data-rbf]')) dmFieldIn(t); });
+$('wfmDm').addEventListener('input', e => {
+  const t = e.target;
+  if (t.matches('input[data-dmins]')) {   // an SLA insight typed in the list: the same field the email's own panel has
+    const k = t.dataset.dmins, dk = state.dmSel; rbSet(k, 'insight', t.value, dk);
+    const panel = $('wfmDm').querySelector('[data-dmpanel]'), f = panel && state.dmActive === k ? panel.querySelector('[data-rbf="insight"]') : null;
+    if (f) { f.value = t.value; rbLater(panel, async () => { const doc = (state.dmBrands[dk] || {})[k]; if (!doc || state.dmSel !== dk || state.dmActive !== k) return; dmRefresh(panel, doc, dk); }, 350); }
+    return;
+  }
+  if (t.matches('input[data-rbf], textarea[data-rbf]')) { dmFieldIn(t); if (t.dataset.rbf === 'insight') { const li = $('wfmDm').querySelector(`[data-dmins="${CSS.escape(state.dmActive)}"]`); if (li) li.value = t.value; } }
+});
 function dmFieldIn(t) {
   const c = dmCtx(); if (!c) return;
   const f = t.dataset.rbf, key = c.key, dk = c.dk, panel = t.closest('.rbpanel');

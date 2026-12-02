@@ -6,14 +6,14 @@
 // Insight: Analytics (departments and months), Agents (every measure per agent) and Interactions (the interactions export).
 // Keep: Data (export and import of everything). Each role sees its own tabs; the senior manager reads.
 Object.assign(state, { agQ: '', agSort: 'adh', agDir: 'asc', agUnit: '', agSpv: '', agCols: 'core', wfmAt: '' });
-const WFM_TABS = [['import', 'Import'], ['review', 'Review'], ['export', 'Export'], ['emails', 'Emails'], ['daily', 'Daily'], ['builder', 'Report builder'], ['weekly', 'Weekly commercial'], ['perf', 'Performance Review'], ['analytics', 'Analytics'], ['agents', 'Agents'], ['inter', 'Interactions'], ['data', 'Data']];
+const WFM_TABS = [['import', 'Import'], ['review', 'Review'], ['export', 'Export'], ['emails', 'Emails'], ['run', 'Daily run'], ['daily', 'Daily'], ['wrun', 'Weekly run'], ['analytics', 'Analytics'], ['agents', 'Agents'], ['inter', 'Interactions'], ['data', 'Data']];
 const WFM_STEPS = ['import', 'review', 'export'];   // the month's build, shown on the WFM team page
-const WFM_GROUPS = [['This month', ['import', 'review', 'export', 'emails']], ['Every day', ['daily', 'builder']], ['Every week', ['weekly', 'perf']], ['Insight', ['analytics', 'agents', 'inter']], ['Keep', ['data']]];
+const WFM_GROUPS = [['This month', ['import', 'review', 'export', 'emails']], ['Every day', ['run', 'daily']], ['Every week', ['wrun']], ['Insight', ['analytics', 'agents', 'inter']], ['Keep', ['data']]];   // Edition 2.0: the day's work in one Daily run, the week's in one Weekly run
 /** every email the WFM team sends, in one place shared by the WFM manager and the WFM analysts: the four daily brand emails and
     the month's deduction and absences emails. Both can edit them and send them (the tool copies them or opens them in Outlook). */
 const canWfmMail = () => hasRole('admin', 'wfm', 'user');
 Object.assign(state, { mailSub: '' });
-function wfmTabsFor() { return WFM_TABS.filter(([t]) => ((t === 'daily' || t === 'builder') && !dailyShown() ? false : t === 'builder' || WFM_STEPS.includes(t) ? isBuilder() : t === 'emails' ? canWfmMail() : t === 'weekly' || t === 'perf' ? canWeekly() : t === 'data' ? canBackup() : true)); }
+function wfmTabsFor() { return WFM_TABS.filter(([t]) => ((t === 'daily' || t === 'run') && !dailyShown() ? false : t === 'run' ? isBuilder() || canDailyMail() : WFM_STEPS.includes(t) ? isBuilder() : t === 'emails' ? canWfmMail() : t === 'wrun' ? canWeekly() || canPerf() : t === 'data' ? canBackup() : true)); }
 /** the tab now on screen: a step of the month's build, or a WFM tab */
 const wfmTabNow = () => (state.ws === 'build' ? (WFM_STEPS.includes(state.step) ? state.step : 'import') : state.wfmTab);
 /** the WFM team page's header: the title, the tabs of the role (with what each needs), and the actions of the tab */
@@ -26,7 +26,7 @@ function renderWfmHead() {
     if (t === 'import') { const n = nSlots(); return `<span class="cnt${n === 4 ? ' good' : ''}" aria-label="${n} of 4 Genesys exports">${n}/4</span>`; }
     if (t === 'review') { let n = 0; try { n = state.ctx ? checkNotes().filter(x => x.sev === 'decide' || x.sev === 'warn').length : 0; } catch (e) { /* the checks are drawn once the month is read */ } return n ? `<span class="cnt warn" aria-label="${plural(n, 'check')} to look at">${n}</span>` : ''; }
     if (t === 'export') return freshBuild() ? '<svg class="tick" width="13" height="13" aria-label="Built"><use href="#i-check"/></svg>' : '';
-    if (t === 'emails') return unsent ? `<span class="cnt warn" aria-label="${plural(unsent, 'daily email')} to send">${unsent}</span>` : '';
+    if (t === 'run') return unsent ? `<span class="cnt warn" aria-label="${plural(unsent, 'daily email')} to send">${unsent}</span>` : '';
     return '';
   };
   // the month's build is numbered in the order it is done (1 Import, 2 Review, 3 Export, 4 Emails); the other groups are not steps
@@ -52,7 +52,8 @@ const WFM_LEAD = {
   analytics: 'Every department and month from the shared history: trends, comparisons, distributions and where the data comes from.',
   agents: 'Every measure for every agent in the month, with the best and the worst quarter marked, to see who needs what.',
   daily: 'Every day\'s numbers, kept for everyone: the brands day by day and each agent\'s day.',
-  builder: 'Drop the day\'s exports: MC Leaders and the WFM Daily Review are made here, and the four brand emails go straight to the WFM manager.',
+  run: 'The day\'s work in one place: drop yesterday\'s exports once; MC Leaders, the WFM Daily Review, the four brand emails and the IVR scorecard are made together. Check and send: write the SLA insights, download every draft at once and mark them sent.',
+  wrun: 'The week\'s two decks in one place: drop the week\'s files once and each goes to the deck that reads it; make both decks and their emails in one download, or one deck alone.',
   emails: 'Every email the WFM team sends, in one place for the WFM manager and the analysts: the four daily brand emails and the month\'s deduction and absences emails. Edit them here and send them from Outlook; the tool never sends anything itself. The incentive email is the senior manager\'s (Supervisors › Incentive email), with the incentive file you build on Export.',
   inter: 'The interactions export: when customers call, what happens to their calls, and each agent\'s calls.',
   weekly: 'The Weekly Commercial Presentation for the VP, in four steps: the service level and the trends come from the brands\' history; drop the month\'s Call history export for the call reasons and the complaints email (the answer to Weekly commercial meeting) for the complaints and the top tickets; keep the outages list here. The tool makes the PowerPoint and the email with it attached; it never sends anything itself.',
@@ -61,22 +62,23 @@ const WFM_LEAD = {
 };
 const WFM_LEAD_MONTHMAIL = 'The month\'s deduction and absences emails, in one place for the WFM manager and the analysts. Edit them here and send them from Outlook; the tool never sends anything itself. The incentive email is the senior manager\'s (Supervisors › Incentive email), with the incentive file you build on Export.';
 function renderWfmWs() {
-  if (state.wfmTab === 'dmail' || state.wfmTab === 'mail') { state.mailSub = state.wfmTab === 'dmail' ? 'daily' : 'month'; state.wfmTab = 'emails'; }   // older links: the two email pages are one now
+  // older links: the Report builder and the daily brand emails are the Daily run now; the two weekly decks are the Weekly run
+  if (state.wfmTab === 'builder' || state.wfmTab === 'dmail') state.wfmTab = 'run';
+  if (state.wfmTab === 'weekly' || state.wfmTab === 'perf') { state.wkDeck = state.wfmTab; state.wfmTab = 'wrun'; }
+  if (state.wfmTab === 'mail') state.wfmTab = 'emails';
+  if (state.wfmTab === 'emails' && state.mailSub === 'daily') state.wfmTab = 'run';
   const r = roleNow(), tabs = wfmTabsFor().filter(x => !WFM_STEPS.includes(x[0])), t = tabs.some(x => x[0] === state.wfmTab) ? state.wfmTab : (tabs[0] || ['analytics'])[0]; state.wfmTab = t;
-  const unsent = canDailyMail() ? (dmUnsent()[0] || { left: [] }).left.length : 0;
-  if (!dailyShown()) state.mailSub = 'month';   // a preview: only the deduction and absences emails
-  else if (!['daily', 'month'].includes(state.mailSub)) state.mailSub = unsent || Object.keys(state.dmail || {}).length ? 'daily' : 'month';   // the daily emails first when there are some
+  state.mailSub = 'month';   // the Emails tab: the month's deduction and absences emails (the daily brand emails are in the Daily run)
   renderWfmHead();
   const ro = r === 'senior' ? 'View only: the WFM team keeps this page current; you see every number.' : !hasRole('admin', 'wfm') && t === 'inter' ? 'View only: the WFM manager adds the interactions export.' : '';
   const vo = $('wfmRo'); if (vo) { vo.hidden = !ro; const sp = vo.querySelector('span'); if (sp) sp.textContent = ro; }
   $('wfmLead').hidden = false;
-  $('wfmLead').textContent = r === 'senior' && t === 'inter' ? 'The interactions export the WFM manager adds: when customers call, what happens to their calls, and each agent\'s calls.' : t === 'emails' && !dailyShown() ? WFM_LEAD_MONTHMAIL : WFM_LEAD[t];
-  const builder = t === 'builder', em = t === 'emails', dm = em && state.mailSub === 'daily', mm = em && !dm;
-  $('wfmRb').hidden = !builder; $('wfmDm').hidden = !dm; $('wfmBody').hidden = builder || dm || mm;
+  $('wfmLead').textContent = r === 'senior' && t === 'inter' ? 'The interactions export the WFM manager adds: when customers call, what happens to their calls, and each agent\'s calls.' : t === 'emails' ? WFM_LEAD_MONTHMAIL : WFM_LEAD[t];
+  const run = t === 'run', mm = t === 'emails', wk = t === 'wrun', rb = run && isBuilder(), dm = run && canDailyMail();
+  $('wfmRb').hidden = !rb; $('wfmDm').hidden = !dm; $('wfmBody').hidden = run || mm; $('wfmWk').hidden = !wk;
   if (!mm) mountMail(false);
-  if (t === 'analytics') renderWfm(); else if (t === 'agents') renderAgentsWs(); else if (t === 'daily') renderDailyWs(); else if (t === 'inter') renderInterWs(); else if (t === 'weekly') renderWeeklyWs(); else if (t === 'perf') renderPerfWs(); else if (t === 'data') renderBackupWs(); else if (mm) renderMailWs();
-  else if (builder) { $('wfmBar').innerHTML = '<div class="wsacts"></div>'; rbShow(); }
-  else if (dm) { $('wfmBar').innerHTML = mailSubHtml(unsent) + '<div class="wsacts"></div>'; dmShow(); }
+  if (t === 'analytics') renderWfm(); else if (t === 'agents') renderAgentsWs(); else if (t === 'daily') renderDailyWs(); else if (t === 'inter') renderInterWs(); else if (wk) renderWeeklyRun(); else if (t === 'data') renderBackupWs(); else if (mm) renderMailWs();
+  else if (run) { $('wfmBar').innerHTML = '<div class="wsacts"></div>'; if (rb) rbShow(); if (dm) dmShow(); }
   renderUpd();   // Emails › Deduction and absences: the corrections that come back after the review
 }
 /** the two kinds of email on the Emails page */
@@ -222,10 +224,9 @@ $('wfmBody').addEventListener('click', e => {
 async function wsDrop(files) {
   const L = [...files], rb = [], old = [], what = [], wk = [], up = [], pr = [];
   for (const f of L) {
-    if (state.ws === 'wfm' && state.wfmTab === 'builder' && canDailyTool() && /\.(csv|xls|xlsx)$/i.test(f.name)) { rb.push(f); continue; }   // on its own tab every export goes to Report builder
-    if (state.ws === 'wfm' && state.wfmTab === 'weekly' && canWeekly() && /\.(csv|xls|xlsx)$/i.test(f.name)) { wk.push(f); continue; }   // and on Weekly commercial, to the weekly presentation
+    if (state.ws === 'wfm' && state.wfmTab === 'run' && canDailyTool() && /\.(csv|xls|xlsx)$/i.test(f.name)) { rb.push(f); continue; }   // on the Daily run every export goes to the day's reports
+    if (state.ws === 'wfm' && state.wfmTab === 'wrun' && (canWeekly() || canPerf()) && /\.(msg|eml|txt|html?|csv|xls|xlsx|xlsm|xlsb|pptx)$/i.test(f.name)) { wk.push(f); continue; }   // and on the Weekly run, to the deck that reads it
     if (updShown() && !$('wfmUpd').hidden && /\.(msg|eml)$/i.test(f.name)) { up.push(f); continue; }   // an email on the deduction email page: its corrections
-    if (state.ws === 'wfm' && state.wfmTab === 'perf' && canPerf() && /\.(msg|eml|txt|html?|xls|xlsx|xlsm|xlsb|pptx)$/i.test(f.name)) { pr.push(f); continue; }   // the MC performance Review email, the Call history and the KPIs workbook on Performance Review
     if (/\.msg$/i.test(f.name) && isBuilder()) { importDistributionMsg(f); continue; }
     const v = await recogOne(f), K = Recog.KINDS[v.kind] || Recog.KINDS.unknown;
     if (v.kind === 'inter' && canInter()) { importInteractions(f); continue; }
@@ -234,8 +235,8 @@ async function wsDrop(files) {
     if (state.ws === 'quality' && v.kind === 'evalBook' && canQuality()) { const ok = await tryEvalFile({ name: f.name, file: f }, null, qMonthNow()); if (ok) continue; }
     what.push({ file: f, v });
   }
-  if (rb.length) { if (state.wfmTab !== 'builder') { state.wfmTab = 'builder'; renderWs(); } rbAddFiles(rb); }
-  if (wk.length) wcAddFiles(wk);
+  if (rb.length) { if (state.wfmTab !== 'run') { state.wfmTab = 'run'; renderWs(); } rbAddFiles(rb); }
+  if (wk.length) wkRoute(wk);
   if (up.length) updFiles(up);
   if (pr.length) prFiles(pr);
   if (old.length) cmpFiles(old);   // the old Excel files of a month together, on Results › Reconcile

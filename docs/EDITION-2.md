@@ -11,8 +11,8 @@ changes, apart from the decisions of 2 December 2026, which are listed where the
 
 | Phase | What it delivers | State |
 |---|---|---|
-| 1 · My work and hand-offs | My work on every first page; the bell opening the same list; every hand-off of Part 3.4 | Delivered (below) |
-| 2 · The Daily run and the Weekly run | One drop, one check, Download all drafts, Mark all sent; both decks in one run | Next |
+| 1 · My work and hand-offs | My work on every first page; the bell opening the same list; every hand-off of Part 3.4 | Delivered |
+| 2 · The Daily run and the Weekly run | One drop, one check, Download all drafts, Mark all sent; both decks in one run | Delivered |
 | 3 · Import with Resolve, and Build all | One decision queue; Build all; Apply and rebuild; R10, R11, R15; the 15-sheet workbook for higher management | Waits for the final October 2026 workbook (the model, 6.3) |
 | 4 · The Month page and the five stages | Every role's lane; the senior manager's stages A to E; the deduction email's three stages | |
 | 5 · Supervisors and agents | The month strip; attendance in plain words; Send to WFM; forms that start written; Question this | |
@@ -56,6 +56,46 @@ Phase 1 changes no output.
 
 **Code.** `js/today.js` (the list, the hand-offs, My work, the bell), `js/ui6/76_ux.css` (the card and its chips), `js/i18n.js`
 (Arabic for the agent), `js/calendar.js` (Mark done from My work), `js/ui3.js` (whether settings were ever saved).
+
+## Phase 2 · The Daily run and the Weekly run
+
+**Delivered.** The WFM team page's tabs are grouped by rhythm (Master Document 4.0): **Every day** is **Daily run** and Daily;
+**Every week** is **Weekly run**; This month's Emails holds the month's deduction and absences emails only. Old links (the Report
+builder, Emails › Daily brand emails, Weekly commercial, Performance Review) land on the new tabs.
+
+**The Daily run.** For the analysts (and the manager under vacation cover): the drop and the builds first (the report day, the
+exports, FRiENDi Pay's tickets, the history; MC Leaders and the WFM Daily Review), then **Check and send**, which the WFM manager
+and the analysts share: the day's four brand emails as a list (where each stands, its SLA insight typed in place, Mark sent; the
+IVR email with them), with the board (To check, Ready to send, Sent) as a second view. **Download all drafts** puts every draft of
+the day in one zip: each `.eml` is byte for byte the one its own Download makes (an email edited in its open preview goes as
+edited). **Mark all sent** marks the four at once, one change in the history. The Brands' history is under the emails.
+
+**The Weekly run.** One drop for the week's files, each to the deck that reads it: the complaints email and the Call history
+export into the shared week both decks read; the "MC performance Review" email, the MC KPIs workbook and a deck to the Performance
+Review; the Tickets exports and FRiENDi Pay's tickets sheet to the Weekly Commercial. What each deck has and still needs, side by
+side. **Make both decks** puts both decks and their Outlook drafts (each with its deck attached) in one download, each the same as
+its own buttons make; one deck alone, its date, the outages and the settings stay on its page below.
+
+**Same results.** The emails, the decks and their drafts are made by the same code as before (the drafts' options were moved out
+of the two make functions, unchanged); the zip only gathers them. Nothing new is stored: the sent marks, the insights and the
+week's files are kept where they were. The IVR email has no sent mark of its own, as before.
+
+**Proof.** `test/dailyrun.cjs`: the tabs by rhythm; the WFM manager's Check and send; the list; an insight typed in the list is the
+email's own field; the board as a view; Download all drafts (four drafts, each byte for byte its own Download); Mark all sent
+(one change, Ctrl Z, Ctrl Y); old links; the analyst's Daily run (the drop, then Check and send); the Weekly run (the email routed
+to the Performance Review; Make both decks: both decks byte for byte, both emails the same but for their random MIME boundaries,
+which each draft has always had). The suites that walked the old tabs (`wfmteam`, `weekly`, `perfrev`, `mailboard`, `viewas`,
+`ux2`, `rb158`) now reach the same pages through the new ones.
+
+**The acceptance tests.** Every browser suite (now 50) was run on the phase 2 page with every file it downloads kept
+(`tools/ux/outputs.sh`) and compared with the files of the build before Edition 2.0 (`tools/ux/compare_outputs.cjs`): **48 files
+the same, 0 different** (the walker's and the brand-email tool's own files are not made by the suites). Every suite passes but the
+three that stop on this container's browser crash (folder, trust, datafolder), as before. `npm test` passes; `test/xss.cjs` finds no
+markup from the data anywhere. Nothing new is stored.
+
+**Code.** `js/wfmx.js` (the tabs), `js/rbx.js` (Check and send, the draft set, Mark all sent), `js/perfrev.js` (the Weekly run),
+`js/weekly.js` and `js/perfrev.js` (the drafts' options), `js/extras.js` (`emlOf`), `js/find.js`, `js/dash.js`, `js/dailyx.js`,
+`js/recog.js`, `js/cover.js` (the new names), `js/ui6/76_ux.css`.
 
 ## Open points and inputs
 

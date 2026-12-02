@@ -184,13 +184,13 @@ function prRuns(days) {
   return (out.length > 6 ? out.slice(0, 3).concat('…', out.slice(-2)) : out).join(', ');
 }
 function renderPerfWs() {
-  const body = $('wfmBody'); if (!body || state.ws !== 'wfm' || state.wfmTab !== 'perf') return;
+  const body = $('wfmBody'); if (!body || !wkOn('perf')) return;   // the Weekly run, showing the Performance Review
   const ds = body.querySelector('details[data-prset]'), dp = body.querySelector('details[data-prpaste]'); if (ds) PR.setOpen = ds.open; if (dp) PR.open = dp.open;   // as they are on the page now
   if (!canPerf()) { $('wfmBar').innerHTML = '<div class="wsacts"></div>'; body.innerHTML = emptyCard('Only the WFM team', 'The WFM manager and the WFM analysts make the performance review.'); return; }
   if (!WC.ready) {
     $('wfmBar').innerHTML = '<div class="wsacts"></div>';
     if (!body.querySelector('.wcload')) body.innerHTML = '<div class="rbload big wcload" role="status"><span class="spin"></span><span>Opening the brands\' history…</span></div>';
-    wcBoot().then(() => { WC.ready = true; if (state.ws === 'wfm' && state.wfmTab === 'perf') renderPerfWs(); }).catch(e => { if (state.ws === 'wfm' && state.wfmTab === 'perf') body.innerHTML = emptyCard('The performance review could not open', (e && e.message) || String(e)); });
+    wcBoot().then(() => { WC.ready = true; if (wkOn('perf')) renderPerfWs(); }).catch(e => { if (wkOn('perf')) body.innerHTML = emptyCard('The performance review could not open', (e && e.message) || String(e)); });
     return;
   }
   const date = prDateNow(), c = wcCfg(), busy = state.prBusy, T = PR.tables, m = wcModel(date), R = rbR();
@@ -265,21 +265,28 @@ async function prMake(kind) {
   if (state.prBusy || !canPerf() || !PR.tables) return;
   state.prBusy = kind; renderPerfWs();
   try {
-    await wcBoot();
-    const c = wcCfg(), date = prDateNow(), m = wcModel(date), D = PrDeck.deck(m, PR.tables, { presenter: c.presenter, title: normSpace(c.title), org: 'Beyond One', logo: await wcLogo(), logos: wcDeckLogos(), kpi: PR.kpi || undefined, base: prBase(), calls: state.callDays ? state.callDays.days : undefined, callRule: prRule() });
-    const bytes = await D.bytes(), name = PrDeck.fileName(date);
+    const { date, bytes, name } = await prDeckNow();
     if (kind === 'deck') { if (await save(name, new Blob([bytes], { type: PPTX_TYPE }))) state.prBuilt = date; }
-    else {
-      const to = splitAddr(c.to), cc = splitAddr(c.cc), first = wcPerson(to[0]).split(' ')[0] || '';
-      const text = `Hi${first ? ' ' + first : ''},\r\nKindly find the MC Performance Review as attached.\r\nSincerely.`;
-      const p = t => `<p class="MsoNormal" style="margin:0;font-family:Calibri,sans-serif;font-size:11pt">${t}</p>`;
-      const html = p(`Hi${first ? ' ' + esc(first) : ''},`) + p('Kindly find the MC Performance Review as attached.') + p('Sincerely.');
-      if (await saveEml(`MC Performance Review - ${WcDeck.longDate(date)}`, { to, cc, subject: 'MC Performance Review', html, text, files: [{ name, bytes, type: PPTX_TYPE }] })) state.prBuilt = date;
-    }
+    else if (await saveEml(`MC Performance Review - ${WcDeck.longDate(date)}`, prMailOpts(name, bytes))) state.prBuilt = date;
   } catch (e) { toast('The deck could not be made: ' + ((e && e.message) || e)); }
   finally { state.prBusy = ''; renderPerfWs(); }
 }
-const prOn = () => state.ws === 'wfm' && state.wfmTab === 'perf' && canPerf();
+/** the deck of the day chosen, made from the email's tables and the shared week: { date, bytes, name } */
+async function prDeckNow() {
+    await wcBoot();
+    const c = wcCfg(), date = prDateNow(), m = wcModel(date), D = PrDeck.deck(m, PR.tables, { presenter: c.presenter, title: normSpace(c.title), org: 'Beyond One', logo: await wcLogo(), logos: wcDeckLogos(), kpi: PR.kpi || undefined, base: prBase(), calls: state.callDays ? state.callDays.days : undefined, callRule: prRule() });
+    const bytes = await D.bytes(), name = PrDeck.fileName(date);
+    return { date, bytes, name };
+}
+/** the email to the VP with the review deck attached: To and Cc from the Weekly Commercial settings */
+function prMailOpts(name, bytes) {
+  const c = wcCfg(), to = splitAddr(c.to), cc = splitAddr(c.cc), first = wcPerson(to[0]).split(' ')[0] || '';
+  const text = `Hi${first ? ' ' + first : ''},\r\nKindly find the MC Performance Review as attached.\r\nSincerely.`;
+  const p = t => `<p class="MsoNormal" style="margin:0;font-family:Calibri,sans-serif;font-size:11pt">${t}</p>`;
+  const html = p(`Hi${first ? ' ' + esc(first) : ''},`) + p('Kindly find the MC Performance Review as attached.') + p('Sincerely.');
+  return { to, cc, subject: 'MC Performance Review', html, text, files: [{ name, bytes, type: PPTX_TYPE }] };
+}
+const prOn = () => wkOn('perf') && canPerf();   // the Weekly run, on the Performance Review
 $('wfmBar').addEventListener('change', e => { if (!prOn() || !e.target.matches('[data-prdate]')) return; const v = e.target.value; state.prDate = wcIsDay(v) ? v : ''; if (PR.text) prRead(PR.text, PR.from); state.prBuilt = ''; renderPerfWs(); });
 document.addEventListener('click', e => {
   if (!prOn()) return;
@@ -309,3 +316,81 @@ $('wfmBody').addEventListener('input', e => { if (e.target.matches && e.target.m
 $('wfmBody').addEventListener('keydown', e => { const z = e.target.closest && e.target.closest('[data-prdrop]'); if (z && prOn() && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); prPick(z); } });
 ['dragenter', 'dragover'].forEach(ev => $('wfmBody').addEventListener(ev, e => { const z = e.target.closest && e.target.closest('[data-prdrop]'); if (z) { e.preventDefault(); z.classList.add('over'); } }));
 ['dragleave', 'drop'].forEach(ev => $('wfmBody').addEventListener(ev, e => { const z = e.target.closest && e.target.closest('[data-prdrop]'); if (z) { e.preventDefault(); if (ev === 'drop') e.stopPropagation(); z.classList.remove('over'); if (ev === 'drop' && prOn() && e.dataTransfer && e.dataTransfer.files.length) prFiles([...e.dataTransfer.files]); } }));   // read once: the page's own drop handler does not see it
+
+// ================================================================ WFM TEAM › WEEKLY RUN (Edition 2.0): the week's two decks in one place
+// One drop for the week's files: each goes to the deck that reads it. The complaints email and the Call history export are read
+// once into the shared week, which both decks read; the "MC performance Review" email, the MC KPIs workbook and one of the team's
+// decks go to the Performance Review; the Tickets exports and FRiENDi Pay's tickets sheet to the Weekly Commercial. What each deck
+// still needs is said side by side; Make both decks puts both decks and both Outlook drafts in one download. Each deck's own page
+// stays below (one deck alone, its date, the outages, the settings), the same as before; the decks and the emails are unchanged.
+Object.assign(state, { wkDeck: 'weekly', wkBusy: '' });
+/** the Weekly run is on screen (and, with d, showing that deck below) */
+function wkOn(d) { return state.ws === 'wfm' && state.wfmTab === 'wrun' && (!d || (state.wkDeck || 'weekly') === d); }
+/** a file of the week to the deck(s) that read it */
+async function wkRoute(list) {
+  const wk = [], pr = [];
+  for (const f of Array.from(list)) {
+    const n = f.name.toLowerCase();
+    try {
+      if (/\.(msg|eml|txt|html?)$/.test(n)) { let cm = null; try { cm = WcDeck.complaintsOf(wcMailText(f.name, new Uint8Array(await f.arrayBuffer()))); } catch (e) { cm = null; } (cm ? wk : pr).push(f); continue; }
+      if (/\.pptx$/.test(n)) { pr.push(f); continue; }
+      if (/\.xls$/.test(n)) { wk.push(f); pr.push(f); continue; }   // the Call history: the call reasons (Weekly) and the OTP and final termination calls (Review)
+      if (/\.(xlsx|xlsm|xlsb)$/.test(n)) { let tk = false; try { await wcBoot(); const E = rbE(), sh = await window.parseXlsx(await f.arrayBuffer()); tk = sh.some(x => E.isTicketSheet(E.sheetPayload(x.rows || []))); } catch (e) { tk = false; } (tk ? wk : pr).push(f); continue; }
+      wk.push(f);   // a CSV: FRiENDi Pay's tickets
+    } catch (e) { wk.push(f); }
+  }
+  if (wk.length && canWeekly()) await wcAddFiles(wk);
+  if (pr.length && canPerf()) await prFiles(pr);
+  if (wkOn()) renderWeeklyRun();
+}
+/** what each deck has, and what it still needs */
+function wkNeeds() {
+  const calls = Object.keys(WC.calls || {}), tk = Object.keys(WC.tickets || {}), o = outagesNow().length;
+  const weekly = [['The service level and the trends', 'from the brands\' history the daily emails keep', true],
+    ['The call reasons', calls.length ? calls.join(', ') : 'the month-to-date Call history export', !!calls.length],
+    ['The complaints', WC.mail ? 'the complaints email' : tk.length ? 'the Tickets export' : 'the Complaint Management team\'s email, or the Tickets export', !!(WC.mail || tk.length)],
+    ['The outages', o ? plural(o, 'outage') + ' kept' : 'none kept yet (optional)', true]];
+  const review = [['The "MC performance Review" email', PR.tables ? `${plural(PR.tables.length, 'table')} read${PR.from ? ' from ' + PR.from : ''}` : 'not dropped yet', !!PR.tables],
+    ['The MC KPIs workbook', PR.kpi ? 'read' + (PR.kpiFrom ? ' from ' + PR.kpiFrom : '') : 'optional: Rebooking by day', true],
+    ['The OTP and final termination calls', PR.calls ? 'from ' + plural(Object.keys(PR.calls.days || {}).length, 'day') : state.callDays ? 'kept from earlier weeks' : 'from the Call history export (optional)', true]];
+  return { weekly, review, both: !!PR.tables };
+}
+function renderWeeklyRun() {
+  const host = $('wfmWk'); if (!host) return;
+  const deck = state.wkDeck === 'perf' && canPerf() ? 'perf' : 'weekly'; state.wkDeck = deck;
+  const N = wkNeeds(), busy = !!(state.wkBusy || state.wcBusy || state.prBusy);
+  const list = L => `<ul class="wkneed">${L.map(([t, s, ok]) => `<li class="${ok ? 'ok' : 'miss'}"><svg width="14" height="14" aria-hidden="true"><use href="#i-${ok ? 'check' : 'alert'}"/></svg><span><b>${esc(t)}</b><small>${esc(s)}</small></span></li>`).join('')}</ul>`;
+  host.innerHTML = `<section class="card wkrun" aria-labelledby="h-wkrun"><div class="cardhead"><div><h2 id="h-wkrun">This week's files</h2><p class="cap">Drop them all at once: each goes to the deck that reads it.</p></div></div>
+    <div class="drop wkdrop" data-wkdrop role="button" tabindex="0" aria-label="Drop the week's files, or choose them"><svg aria-hidden="true"><use href="#i-up"/></svg><strong>Drop the week's files here, or click to choose</strong><span>The Call history export, the complaints email and the "MC performance Review" email (.msg), the MC KPIs workbook, the Tickets exports, one of your decks (once, for its logos)</span></div>
+    <input type="file" multiple hidden data-wkpick accept=".msg,.eml,.txt,.html,.htm,.xls,.xlsx,.xlsm,.xlsb,.csv,.pptx">
+    <div class="wkdecks"><div><h3>Weekly Commercial Presentation</h3>${list(N.weekly)}</div><div><h3>MC Performance Review</h3>${list(N.review)}</div></div>
+    <div class="acts wkacts"><button type="button" class="btn primary" data-wkboth${N.both && !busy ? '' : ' disabled'}>${state.wkBusy === 'both' ? '<span class="spin" aria-hidden="true"></span>Making both decks…' : '<svg width="15" height="15" aria-hidden="true"><use href="#i-down"/></svg>Make both decks'}</button>
+      <span class="hint">${N.both ? 'Both decks and their Outlook drafts, each with its deck attached, in one download. One deck alone: on its page below.' : 'The Performance Review needs the "MC performance Review" email first; the Weekly Commercial can be made alone below.'}</span></div></section>
+    <div class="seg wkseg" role="group" aria-label="Which deck below"><button type="button" data-wkdeck="weekly" aria-pressed="${deck === 'weekly'}">Weekly Commercial</button><button type="button" data-wkdeck="perf" aria-pressed="${deck === 'perf'}">Performance Review</button></div>`;
+  if (deck === 'perf') renderPerfWs(); else renderWeeklyWs();
+  requestAnimationFrame(() => { const s = host.querySelector('.wkseg'); if (s && typeof segThumb === 'function') segThumb(s); });
+}
+/** both decks, and their emails with the deck attached, in one zip; each as its own button makes it */
+async function wkMakeBoth() {
+  if (state.wkBusy || !canWeekly() || !canPerf() || !PR.tables) return;
+  state.wkBusy = 'both'; renderWeeklyRun();
+  try {
+    const W = await wcDeckBytes(), R = await prDeckNow();
+    const files = [{ name: W.name, data: W.bytes }, emlOf(`Weekly Commercial Presentation - ${WcDeck.longDate(W.m.date)}`, wcMailOpts(W.name, W.bytes)),
+      { name: R.name, data: R.bytes }, emlOf(`MC Performance Review - ${WcDeck.longDate(R.date)}`, prMailOpts(R.name, R.bytes))];
+    const zn = `Weekly decks - ${WcDeck.longDate(W.m.date)}.zip`.replace(/[\\/:*?"<>|]/g, '-');
+    if (await save(zn, new Blob([await Core.writeZip(files)], { type: 'application/zip' }))) { state.wcBuilt = W.m.date; state.prBuilt = R.date; }
+  } catch (e) { toast('The decks could not be made: ' + ((e && e.message) || e)); }
+  finally { state.wkBusy = ''; if (wkOn()) renderWeeklyRun(); }
+}
+$('wfmWk').addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('[data-wkdrop], [data-wkboth], [data-wkdeck]'); if (!t) return;
+  if (t.matches('[data-wkdrop]')) { const p = $('wfmWk').querySelector('[data-wkpick]'); if (p) p.click(); return; }
+  if (t.matches('[data-wkboth]')) { wkMakeBoth(); return; }
+  state.wkDeck = t.dataset.wkdeck; renderWeeklyRun(); const b = $('wfmWk').querySelector(`[data-wkdeck="${state.wkDeck}"]`); if (b) b.focus();
+});
+$('wfmWk').addEventListener('keydown', e => { const z = e.target.closest && e.target.closest('[data-wkdrop]'); if (z && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); z.click(); } });
+$('wfmWk').addEventListener('change', e => { const t = e.target; if (t.matches && t.matches('[data-wkpick]') && t.files && t.files.length) { const L = [...t.files]; t.value = ''; wkRoute(L); } });
+['dragenter', 'dragover'].forEach(ev => $('wfmWk').addEventListener(ev, e => { const z = e.target.closest && e.target.closest('[data-wkdrop]'); if (z) { e.preventDefault(); z.classList.add('over'); } }));
+['dragleave', 'drop'].forEach(ev => $('wfmWk').addEventListener(ev, e => { const z = e.target.closest && e.target.closest('[data-wkdrop]'); if (z) z.classList.remove('over'); }));
+$('wfmWk').addEventListener('drop', e => { const z = e.target.closest && e.target.closest('[data-wkdrop]'); if (!z || !e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); e.stopPropagation(); wkRoute([...e.dataTransfer.files]); });

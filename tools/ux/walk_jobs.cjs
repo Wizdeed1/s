@@ -506,7 +506,9 @@ const JOBS = [
       await H.waitFor(`[data-meform="${FID}"]`, 'Omar\'s page');
       await p.click(`[data-meform="${FID}"]`); await H.waitFor('#sigGo', 'the form, to sign');
       H.check(await H.look(() => p.evaluate(() => /Accepted/.test(document.querySelector('#signBody .verdictbox').textContent))), 'he sees the final: Accepted, with the comment');
-      await H.fill('#sigTyped', 'Omar H.'); await p.check('#sigAgree'); H.decide('sign: draw or type the name, and tick that he read it');
+      H.check(await p.inputValue('#sigTyped') === 'Omar H.', `the signature starts typed with the agent's name (Edition 2.0): "${await p.inputValue('#sigTyped')}"`);
+      if (!(await p.inputValue('#sigTyped'))) await H.fill('#sigTyped', 'Omar H.');
+      await p.check('#sigAgree'); H.decide('sign: draw or type the name, and tick that he read it');
       await p.click('#sigGo'); await p.waitForTimeout(600);
       const g = await mem('agent/p12/sign/' + FID);
       H.check(!!(g && g.agree && g.typed === 'Omar H.' && g.hash), 'signed: the signature is kept with the version he signed');

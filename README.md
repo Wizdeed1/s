@@ -55,6 +55,13 @@ objections, Remind the late ones), **D Approve** (VP review, Finalize) and **E C
 deduction email is one card in three stages: For review with its Period coverage line, Corrections, Final after the review
 deadline. The same emails and records as before. `test/monthpage.cjs` checks it.
 
+**Phase 5, supervisors and agents (delivered, but for Send to WFM).** A supervisor's Team page opens on a month strip (the
+one-to-ones deadline, how many are done and signed, the objections to answer, the days corrected), and each agent's row says
+where they are. One-to-ones start written: a suggested action for the weakest KPI, with its owner and due date, and the review
+date. The final starts as Accepted once the agent's part is in, and the last final offers Finish my team. The agent's signature
+starts typed with their name. Send to WFM, for the teams with no Genesys data, waits for a decision on where entries not yet sent
+are kept. `test/spvagent.cjs` checks it.
+
 ## No real names or addresses in the code (November 2026)
 
 The code no longer carries a colleague's name or work address as a default value. Those values live only in the shared data,

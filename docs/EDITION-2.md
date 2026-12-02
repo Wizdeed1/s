@@ -15,7 +15,7 @@ changes, apart from the decisions of 2 December 2026, which are listed where the
 | 2 · The Daily run and the Weekly run | One drop, one check, Download all drafts, Mark all sent; both decks in one run | Delivered |
 | 3 · Import with Resolve, and Build all | One decision queue; Build all; Apply and rebuild; R10, R11, R15; the 15-sheet workbook for higher management | Delivered, but for the workbook for higher management, which waits for the final October 2026 workbook (its model, 6.3) |
 | 4 · The Month page and the five stages | Every role's lane; the senior manager's stages A to E; the deduction email's three stages | Delivered |
-| 5 · Supervisors and agents | The month strip; attendance in plain words; Send to WFM; forms that start written; Question this | |
+| 5 · Supervisors and agents | The month strip; attendance in plain words; Send to WFM; forms that start written; Question this | Delivered, but for Send to WFM and the typed attendance line (below) |
 | 6 · Quality and getting in | The three quality stages; requests routed by "I am …"; Give all | |
 
 ## Phase 1 · My work and hand-offs
@@ -211,7 +211,8 @@ stages of the deduction email (Period coverage, the box ready to type, the final
 My work's review deadline, then the final's own step, late, after it. Of the 52 browser suites (`bash tools/runall.sh`), every one
 passes but the three that stop on this container's known browser crash (folder, trust, datafolder), as before; `steps` and `glass`
 now expect the Month page among the pages (the narrowest top bar keeps the admin's nine pages within 1,024 px; with their names
-from about 1,730 px). `test/xss.cjs` finds no markup from the data anywhere.
+from about 1,730 px). `test/xss.cjs` finds no markup from the data anywhere. Every suite run again with its files kept and compared with the build before
+Edition 2.0: the same 46 files the same and the same 2 different as phase 3 (R15's whole-SR format); nothing else changed.
 
 **The effort, walked again** (`tools/ux/walk_jobs.cjs`): M1 the deduction email, 6 clicks, 10 keys, 1 decision, 2 trips to Outlook
 (before: 8 clicks, 10 keys, 3 places, 2 trips); S1 the month close, 9 clicks, no keys, 2 decisions, 4 trips (before: 17 clicks,
@@ -221,6 +222,51 @@ as steps 3 to 8 made none before; the clicks are those a person makes.
 **Code.** `js/monthpage.js` (the page, the lanes, the stages), `js/dedcycle.js` (the three stages, the Period coverage line),
 `js/portal.js` and `js/shell.js` (the page for the four roles), `js/ui3.js` (the email's Download as one function, so stages A and
 E make the incentive drafts), `js/extras.js` (a draft set says it once), `js/today.js` (the review deadline), `js/ui3_body.html`,
+`js/ui6/76_ux.css`.
+
+## Phase 5 · Supervisors and agents
+
+**Delivered**, but for Send to WFM and the typed attendance line on the supervisor's page (below).
+
+**The supervisor's Team page** (4.5) opens on a **month strip**: the one-to-ones deadline and how far it is (late in red, near
+in amber), how many one-to-ones are done and how many the agents signed, the objections to answer (or until when the agents can
+object, and the accepted ones to correct), and the attendance days corrected this month. **Each agent's row says where they
+are**: the one-to-one stage, as before, and now an objection to answer and the days corrected.
+
+**One-to-ones start written.** A new one-to-one form starts with a suggested action for the agent's weakest KPI ("Bring AHT from
+176 to 150") and, when adherence is below target, "Keep adherence at 95% or above every day", the agent as owner and the review
+date as due; the review date is a month after the meeting. The wording is fixed and the figures are the agent's own results; the
+supervisor edits it before saving, and nothing is kept until the form is saved, as before. Last month's actions and their status
+were already on the form (the follow-up).
+
+**The final starts as Accepted.** Once the agent's part is in, the supervisor's final starts on Accepted with the comment
+"Accepted", which they can change; Rejected is one click. **The last final offers Finish my team**: when it completes the team,
+its message offers Finish my team, which the senior manager sees on the Month page.
+
+**The agent's signature starts typed** with their name (the form's own; a name the PDF font cannot show is left empty), so signing
+is to tick that they read it and Sign. Drawing a signature still wins over the typed name, as before. **Question this** on any
+number of My page (a KPI, a day of adherence or attendance), with what is questioned and its value now filled in, and **Accept
+and correct** for an attendance objection, were already there from the earlier rounds.
+
+**Not yet.** **Send to WFM** (teams with no Genesys data entering their month in Cadence) needs a place for the entries not yet
+sent: the master leaves it to be settled in this phase, and a new kind of record needs your approval first (1.3); then the test of
+9.2 (a month handed over as a template, from Cadence, and both ways at once) decides when the template stops being the only route.
+The **typed attendance line** on Team › 1 Attendance ("Sara SL 27-29 Sep", read by the corrections reader) comes with it, as the
+same screen. Until then, supervisors correct a day by clicking it, as before, and the teams without Genesys data use the template.
+
+**Same results.** The same records: attendance corrections, objections, forms, finals and signatures; the same PDFs for what is
+saved (a saved one-to-one carries the actions the supervisor kept). Nothing new is stored: `test/spvagent.cjs` checks that the Team
+page writes no record.
+
+**Proof.** `test/spvagent.cjs` (6 checks): the month strip; nothing stored; the form starting written (the action, its owner and
+due date, the review date); the final starting as Accepted once the agent's part is in; the last final offering Finish my team;
+no page errors. The agent's walk (`test/flows.cjs`, AG1) checks that the signature starts typed with the agent's name. Of the 53
+browser suites, every one passes but the three that stop on this container's known browser crash (folder, trust, datafolder), as
+before. UX round 2's P08a still holds: an action's owner starts as the one above it when its box is empty, and the review date
+follows the last action's due date while they are the same (a form that started written included). The comparison of every file with the build before Edition 2.0 is recorded under phase 6.
+
+**Code.** `js/team.js` (the month strip, the row chips), `js/followup.js` (the form that starts written), `js/portal.js` and
+`js/ui3.js` (where a one-to-one starts; the final as Accepted; Finish my team offered), `js/agentws.js` (the signature),
 `js/ui6/76_ux.css`.
 
 ## Open points and inputs
@@ -233,5 +279,8 @@ E make the incentive drafts), `js/extras.js` (a draft set says it once), `js/tod
   confirm with the senior manager (6.4).
 - **Quality of Work's bands** follow 6.4 on every card (98% and up is 5). The September 2026 file ranked the WF card's 95% as 5,
   so this reading is to confirm against the October 2026 workbook when it comes.
+- **Send to WFM** (phase 5): where the entries a supervisor has typed but not sent are kept. The master's own suggestion is the
+  team's file in Saved uploads, marked not sent (an existing record kind, with the permission decided on 2 December 2026); if you
+  prefer another place, it is a new kind of record and needs your approval first (1.3).
 - **A total of earned amounts** now adds the exact amounts (R15), so the Final result's total can differ by 1 SR from the sum of
   the amounts as shown, as in Excel. If payroll needs the total of the shown amounts, it is a one-line change.

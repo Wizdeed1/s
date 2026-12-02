@@ -327,7 +327,7 @@ function formDefaultsHist(kind, pid, k) {
     if (one) Object.assign(base, { heldOn: one.date, oneRef: one.ref, supervisor: one.supervisor || base.supervisor, results: one.results, details: one.details, agentComments: one.agentComments || '', reviewDate: one.reviewDate || '' });
     base.findings = base.results.filter(x => x.on !== false && x.metric).map(x => `${x.metric}: ${x.result}${x.target ? ` (target ${x.target})` : ''}`).join('. ') + (base.results.length ? '.' : '');
   }
-  return base;
+  return oneStartWritten(base);   // Edition 2.0: a one-to-one starts written
 }
 /** after the month is final, the senior manager's changes also go to the frozen copy, with a line in the log */
 function saveFinalFormCopy(f) {

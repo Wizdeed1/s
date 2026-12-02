@@ -60,6 +60,7 @@ mywork|$PAGE|$OUT
 dailyrun|$PAGE|$OUT
 resolve|$PAGE|$EX|$OUT
 monthpage|$PAGE|$EX|$OUT
+spvagent|$PAGE|$OUT
 showcase|$PAGE|$SHOW|$OUT
 ux|$PAGE|$OUT|$EX
 glass|$PAGE|$OUT

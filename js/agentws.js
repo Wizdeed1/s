@@ -106,6 +106,8 @@ async function openSign(id) {
   openDrawer('dSign');
   await renderSign();
 }
+/** Edition 2.0 (4.7): the signature starts typed with the agent's name (the form's own), unless the PDF font cannot show it */
+const sigStartName = f => { const n = normSpace((f && f.agent && f.agent.name) || ''); return n && !Forms.hasOdd(n) ? n : ''; };
 async function renderSign() {
   const f = state.signForm; if (!f) return;
   const M = state.me, g = M.sigs[f.id], st = meSigState(f), signed = st === 'signed', fin = !!f.verdict, rp = M.replies[f.id] || null;
@@ -120,7 +122,7 @@ async function renderSign() {
     ${!fin && !signed ? '' : signed ? `<section class="sec signed"><h3>${esc(T('You signed this form'))}</h3><p>${esc(fmtWhen(g.at))}${g.typed ? esc(T(' · typed name: {n}', { n: g.typed })) : ''}</p>${g.img ? `<img class="sigimg" src="${esc(g.img)}" alt="${esc(T('Your signature'))}">` : ''}${g.comment ? `<p class="hint">${esc(T('Your comment: {c}', { c: g.comment }))}</p>` : ''}</section>`
       : `<section class="sec"><h3>${esc(T(st === 'changed' ? 'The form changed after you signed it' : 'Sign the form'))}</h3>${st === 'changed' ? `<p class="hint">${esc(T('Your supervisor changed it after you signed. Read it again and sign the new version.'))}</p>` : ''}
       <div class="field"><span class="lbl">${esc(T('Your comment (optional)'))}</span><textarea id="sigComment" rows="2" dir="auto" placeholder="${esc(T('Anything you want to add to the form'))}"></textarea></div>
-      <div class="field"><span class="lbl">${esc(T('Your signature'))}</span><div class="sigpad" dir="ltr"><canvas id="sigPad" aria-label="Signature pad: draw your signature with the mouse or your finger"></canvas><button type="button" class="btn sm ghost" id="sigClear">${esc(T('Clear'))}</button></div><small>${esc(T('Draw it with the mouse or your finger, or type your full name instead:'))}</small><input id="sigTyped" class="cell" placeholder="${esc(T('Your full name'))}" autocomplete="name" dir="auto"></div>
+      <div class="field"><span class="lbl">${esc(T('Your signature'))}</span><div class="sigpad" dir="ltr"><canvas id="sigPad" aria-label="Signature pad: draw your signature with the mouse or your finger"></canvas><button type="button" class="btn sm ghost" id="sigClear">${esc(T('Clear'))}</button></div><small>${esc(T('Draw it with the mouse or your finger, or type your full name instead:'))}</small><input id="sigTyped" class="cell" placeholder="${esc(T('Your full name'))}" autocomplete="name" dir="auto" value="${esc(sigStartName(f))}"></div>
       <label class="check"><input type="checkbox" id="sigAgree"> ${esc(stmt)}</label></section>`}`;
   $('signFoot').innerHTML = signed ? `<span class="spacer"></span><button class="btn" id="sigPdf"><svg width="16" height="16" aria-hidden="true"><use href="#i-down"/></svg>${esc(T('Download the signed PDF'))}</button><button class="btn primary" id="sigMail"><svg width="16" height="16" aria-hidden="true"><use href="#i-mail"/></svg>${esc(T('Email it to me and my supervisor'))}</button>`
     : fin ? `<span class="spacer"></span><button class="btn primary" id="sigGo">${esc(T('Sign'))}</button>`

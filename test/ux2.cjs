@@ -266,6 +266,7 @@ const csv = rows => rows.map(r => r.map(v => (/[",]/.test(String(v)) ? `"${Strin
     await p.evaluate(pid => window.__mc.openForm('1to1', pid), ids[0]); await p.waitForSelector('#dForm:not([hidden])'); await settle(p, 300);
     const fa = (i, k) => `#formBody [data-fa="${i}"][data-k="${k}"]`;
     await p.fill(fa(0, 'action'), 'Listen to two calls a week'); await p.fill(fa(0, 'owner'), 'Made-up Supervisor');
+    if (await p.inputValue(fa(1, 'owner'))) await p.fill(fa(1, 'owner'), '');   // the form starts written (Edition 2.0): the second row's suggested owner cleared, as a supervisor writing their own action does
     await p.fill(fa(1, 'action'), 'Hold time under 30 s'); await p.press(fa(1, 'action'), 'Tab'); await settle(p);
     ok((await p.inputValue(fa(1, 'owner'))) === 'Made-up Supervisor', 'P08a the second action\'s owner starts as the first one\'s');
     await p.fill(fa(0, 'due'), '2026-10-20'); await p.dispatchEvent(fa(0, 'due'), 'change'); await p.fill(fa(1, 'due'), '2026-10-27'); await p.dispatchEvent(fa(1, 'due'), 'change'); await settle(p);

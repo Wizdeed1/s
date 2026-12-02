@@ -327,3 +327,14 @@ li.uxmoreoff { display: none !important; }
 /* ---- Edition 2.0 · the admin has nine pages with the Month page: in the narrowest bar (icons, the mark without its words) the
    icons sit a little closer, so nothing is cut off at 1,024 px */
 @media (min-width: 641px) { html .sidebar.compact.mini .sbnav button { padding: 0 9px; } }
+
+/* ---- Edition 2.0 · the supervisor's month strip (phase 5) */
+.spvstrip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 var(--s4); }
+.spvstrip .msx { display: grid; gap: 2px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card, transparent); min-width: 0; }
+.spvstrip .msx .tl { font: 600 11px/1.5 var(--text); letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
+.spvstrip .msx b { font-size: 17px; overflow-wrap: anywhere; }
+.spvstrip .msx small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.spvstrip .msx.bad { border-color: var(--bad-line, var(--line)); } .spvstrip .msx.bad b { color: var(--bad); }
+.spvstrip .msx.warn { border-color: var(--warn-line, var(--line)); }
+.spvstrip .msx.good b { color: var(--good, inherit); }
+@media (max-width: 860px) { .spvstrip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

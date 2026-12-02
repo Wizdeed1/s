@@ -2667,7 +2667,7 @@ function formDefaults(kind, pid) {
       actionPlan: (one.actions || []).filter(a => a && a.action).map(a => `${a.action}${a.owner ? ` (${a.owner}` : ''}${a.due ? `${a.owner ? ', ' : ' ('}by ${Forms.fmtDate(a.due)}` : ''}${a.owner || a.due ? ')' : ''}`).join('\n'), reviewDate: one.reviewDate || '' });
     base.findings = base.results.filter(r => r.on !== false && r.metric).map(r => `${r.metric}: ${r.result}${r.target ? ` (target ${r.target})` : ''}`).join('. ') + (base.results.length ? '.' : '');
   }
-  return base;
+  return oneStartWritten(base);   // Edition 2.0: a one-to-one starts written
 }
 function openForm(kind, pid, key) {
   key = key || formMonthKey();   // a workspace month, or the month being built
@@ -2712,7 +2712,7 @@ function renderForm() {
     h += by.has('agentComments') ? agentBox("Agent's explanation", 'agentComments') : fld("Agent's explanation", ta('agentComments', f.agentComments, 3, ph));
     h += fld('Outcome', `<div class="seg wrap" role="radiogroup" aria-label="Outcome">${Forms.OUTCOMES.map(([k, l]) => `<button role="radio" aria-checked="${f.outcome === k}" aria-pressed="${f.outcome === k}" data-fout="${k}">${esc(l)}</button>`).join('')}</div>`, 'Chosen by the supervisor.');
     h += fld('Action plan', ta('actionPlan', f.actionPlan, 3));
-    h += `<div class="grid2 tight">${fld('Review date', inp('reviewDate', f.reviewDate, 'type="date"'))}<div></div></div>`;
+    h += `<div class="grid2 tight">${fld('Review date', inp('reviewDate', f.reviewDate, `type="date"${revAutoAttr(f)}`))}<div></div></div>`;
     h += fld('Note under the outcome', ta('consequence', f.consequence, 2));
     h += `<div class="grid2 tight">${fld('Manager signing', inp('manager', f.manager, 'placeholder="Name (the title alone when empty)"'))}${fld('Manager title', inp('managerTitle', f.managerTitle))}</div>`;
   } else {
@@ -2724,10 +2724,11 @@ function renderForm() {
     h += `<section class="sec"><h3>Agreed actions</h3><div class="tablewrap formtab"><table><thead><tr><th>Action</th><th>Owner</th><th>Due date</th></tr></thead><tbody>${f.actions.map((a, i) => ag.has(i)
       ? `<tr class="fromagrow"><td dir="auto">${esc(a.action || '')} ${tag}</td><td>${esc(a.owner || '')}</td><td>${esc(Forms.fmtDate(a.due) || '')}</td></tr>`
       : `<tr><td><input class="cell" data-fa="${i}" data-k="action" value="${esc(a.action || '')}" aria-label="Action ${i + 1}"></td><td><input class="cell" data-fa="${i}" data-k="owner" value="${esc(a.owner || '')}" aria-label="Owner ${i + 1}"></td><td><input class="cell" type="date" data-fa="${i}" data-k="due" value="${esc(a.due || '')}" aria-label="Due date ${i + 1}"></td></tr>`).join('')}</tbody></table></div>${acct && !ag.size ? `<p class="hint">${first} can add their own actions on their page.</p>` : ''}</section>`;
-    h += `<div class="grid2 tight">${by.has('reviewDate') ? agentBox('Next review date', 'reviewDate', true) : fld('Next review date', inp('reviewDate', f.reviewDate, 'type="date"'))}<div></div></div>`;
+    h += `<div class="grid2 tight">${by.has('reviewDate') ? agentBox('Next review date', 'reviewDate', true) : fld('Next review date', inp('reviewDate', f.reviewDate, `type="date"${revAutoAttr(f)}`))}<div></div></div>`;
   }
   // the final: accepted or rejected, with a comment, sent back to the agent, who then signs
   if (acct) {
+    if (!f.verdict && !f.vd && !normSpace(f.vc || '') && (rp || f.replyAt)) { f.vd = 'accepted'; f.vc = 'Accepted'; }   // Edition 2.0 (4.5): the final starts as Accepted, its comment editable
     const vd = f.vd || (f.verdict && f.verdict.d) || '', vc = f.vc != null ? f.vc : f.verdict ? f.verdict.comment || '' : '';
     h += `<section class="sec verdict"><h3>Your final</h3><p class="hint">${rp || f.replyAt ? `Read ${first}'s part, then accept or reject it with your final comment and send it back.` : `When ${first} sends their part, accept or reject it with your final comment and send it back (you can also send it without their part).`} ${first} signs the form after that.</p>
       ${fld('Decision', `<div class="seg wrap" role="radiogroup" aria-label="Decision">${[['accepted', 'Accepted'], ['rejected', 'Rejected']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${vd === k}" aria-pressed="${vd === k}" data-fvd="${k}">${l}</button>`).join('')}</div>`)}
@@ -2794,7 +2795,10 @@ function sendFinal(btn) {
   if (f.status === 'planned' || !f.status) { f.status = 'held'; f.date = todayIso(); }
   saveForm(true, { nohist: true }); delete state.form.vd; delete state.form.vc;
   uhClose(['forms/' + f.id]);   // the final is the agent's now: an earlier save or arrangement undone would take it back
-  toast(`Final sent to ${first} (${d}). ${first} reads it and signs it on their own page.`);
+  // Edition 2.0 (4.5): the last final of the team offers Finish my team (the senior manager sees it on the Month page)
+  const me = Auth.user() || {}, k0 = fkey(f), last = roleNow() === 'spv' && me.pid && !state.spvDone[`${k0}_${me.pid}`] && !monthLocked(k0) ? teamReady(me.pid, k0) : null;
+  if (last && last.n && !last.left.length) toast(`Final sent to ${first}. Every one-to-one of your team is done: finish your team now?`, { label: 'Finish my team', fn: () => finishTeam(k0) }, 12000);
+  else toast(`Final sent to ${first} (${d}). ${first} reads it and signs it on their own page.`);
   renderForm();
 }
 async function formPdf(f) {
@@ -4438,6 +4442,8 @@ $('personBody').addEventListener('click', e => {
   const o = e.target.closest('[data-openform]'); if (o) { openSavedForm(formLookup(o.dataset.openform)); return; }
   const p = e.target.closest('[data-pdfform]'); if (p) { const f = formLookup(p.dataset.pdfform); if (f) downloadForm(f); }
 });
+/** a review date that is the last action's due date follows it (P08a), also when the form started written (Edition 2.0) */
+const revAutoAttr = f => { const last = ((f && f.actions) || []).map(a => a && a.due).filter(Boolean).pop(); return f && f.reviewDate && f.reviewDate === last ? ` data-auto="${esc(last)}"` : ''; };
 /** the one-to-one form remembers what was just typed: an action's owner starts as the owner of the action above it, and the next
     review date as the last action's due date (while nobody changed it by hand). Only the boxes' first values: nothing is saved until Save */
 $('formBody').addEventListener('change', e => {

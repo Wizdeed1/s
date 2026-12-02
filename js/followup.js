@@ -72,3 +72,22 @@ function fuStats(spvPid, k) {
   }
   return { done: aN ? aD / aN : null, kpi: kN ? kB / kN : null, actions: aN, kpis: kN, todo };
 }
+
+// ---------------------------------------------------------------- Edition 2.0 (4.5): a one-to-one starts written
+/** a new one-to-one form (never saved before) starts with a suggested action for the agent's weakest KPI, and one for adherence
+    when it is below target, the agent as owner and the review date as due; the review date is a month after the meeting. The
+    wording is fixed and the figures are the agent's own results; the supervisor edits it all before saving, and nothing is kept
+    until the form is saved, as before. Any other form is returned as it is. */
+function oneStartWritten(f) {
+  if (!f || f.kind !== '1to1' || (f.actions || []).some(a => a && (a.action || a.owner || a.due))) return f;
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(f.date || '') ? f.date : todayIso(), [y, m, d] = day.split('-').map(Number), ny = m === 12 ? y + 1 : y, nm = m === 12 ? 1 : m + 1;
+  const rev = `${ny}-${String(nm).padStart(2, '0')}-${String(Math.min(d, Core.daysIn(ny, nm))).padStart(2, '0')}`, owner = (f.agent && f.agent.name) || '';
+  const rank = x => { const mm = /Ranking (\d)/.exec((x && x.status) || ''); return mm ? +mm[1] : null; };
+  const tgt = t => String(t || '').replace(/^\s*[≥≤<>]=?\s*/, '');   // "≥ 95%" reads 95% in a sentence
+  const kpis = (f.results || []).filter(x => x && x.on !== false && x.metric && rank(x) != null && rank(x) < 5).sort((a, b) => rank(a) - rank(b));
+  const acts = [];
+  if (kpis[0]) { const x = kpis[0]; acts.push({ action: x.target ? `Bring ${x.metric} from ${x.result} to ${tgt(x.target)}` : `Improve ${x.metric}, now ${x.result}`, owner, due: rev }); }
+  const adh = (f.results || []).find(x => x && /^adherence$/i.test(normSpace(x.metric || '')) && (/below target/i.test(x.status || '') || (rank(x) != null && rank(x) < 5)));
+  if (adh && adh !== kpis[0]) acts.push({ action: `Keep adherence at ${tgt(adh.target) || 'the target'} or above every day`, owner, due: rev });
+  return { ...f, actions: acts.length ? [...acts, ...Array.from({ length: Math.max(0, 3 - acts.length) }, () => ({}))] : f.actions, reviewDate: f.reviewDate || rev };
+}

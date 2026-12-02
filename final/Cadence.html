@@ -2853,6 +2853,17 @@ li.uxmoreoff { display: none !important; }
    icons sit a little closer, so nothing is cut off at 1,024 px */
 @media (min-width: 641px) { html .sidebar.compact.mini .sbnav button { padding: 0 9px; } }
 
+/* ---- Edition 2.0 · the supervisor's month strip (phase 5) */
+.spvstrip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 var(--s4); }
+.spvstrip .msx { display: grid; gap: 2px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card, transparent); min-width: 0; }
+.spvstrip .msx .tl { font: 600 11px/1.5 var(--text); letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
+.spvstrip .msx b { font-size: 17px; overflow-wrap: anywhere; }
+.spvstrip .msx small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.spvstrip .msx.bad { border-color: var(--bad-line, var(--line)); } .spvstrip .msx.bad b { color: var(--bad); }
+.spvstrip .msx.warn { border-color: var(--warn-line, var(--line)); }
+.spvstrip .msx.good b { color: var(--good, inherit); }
+@media (max-width: 860px) { .spvstrip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 /* ------------------------------------------------------------------------------------------------------------- WFM › Report builder (the analysts) and WFM › Daily emails (the WFM manager) */
 .rb { display: grid; gap: 18px; min-width: 0; }
 .rbgrid { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }
@@ -27264,7 +27275,7 @@ function formDefaults(kind, pid) {
       actionPlan: (one.actions || []).filter(a => a && a.action).map(a => `${a.action}${a.owner ? ` (${a.owner}` : ''}${a.due ? `${a.owner ? ', ' : ' ('}by ${Forms.fmtDate(a.due)}` : ''}${a.owner || a.due ? ')' : ''}`).join('\n'), reviewDate: one.reviewDate || '' });
     base.findings = base.results.filter(r => r.on !== false && r.metric).map(r => `${r.metric}: ${r.result}${r.target ? ` (target ${r.target})` : ''}`).join('. ') + (base.results.length ? '.' : '');
   }
-  return base;
+  return oneStartWritten(base);   // Edition 2.0: a one-to-one starts written
 }
 function openForm(kind, pid, key) {
   key = key || formMonthKey();   // a workspace month, or the month being built
@@ -27309,7 +27320,7 @@ function renderForm() {
     h += by.has('agentComments') ? agentBox("Agent's explanation", 'agentComments') : fld("Agent's explanation", ta('agentComments', f.agentComments, 3, ph));
     h += fld('Outcome', `<div class="seg wrap" role="radiogroup" aria-label="Outcome">${Forms.OUTCOMES.map(([k, l]) => `<button role="radio" aria-checked="${f.outcome === k}" aria-pressed="${f.outcome === k}" data-fout="${k}">${esc(l)}</button>`).join('')}</div>`, 'Chosen by the supervisor.');
     h += fld('Action plan', ta('actionPlan', f.actionPlan, 3));
-    h += `<div class="grid2 tight">${fld('Review date', inp('reviewDate', f.reviewDate, 'type="date"'))}<div></div></div>`;
+    h += `<div class="grid2 tight">${fld('Review date', inp('reviewDate', f.reviewDate, `type="date"${revAutoAttr(f)}`))}<div></div></div>`;
     h += fld('Note under the outcome', ta('consequence', f.consequence, 2));
     h += `<div class="grid2 tight">${fld('Manager signing', inp('manager', f.manager, 'placeholder="Name (the title alone when empty)"'))}${fld('Manager title', inp('managerTitle', f.managerTitle))}</div>`;
   } else {
@@ -27321,10 +27332,11 @@ function renderForm() {
     h += `<section class="sec"><h3>Agreed actions</h3><div class="tablewrap formtab"><table><thead><tr><th>Action</th><th>Owner</th><th>Due date</th></tr></thead><tbody>${f.actions.map((a, i) => ag.has(i)
       ? `<tr class="fromagrow"><td dir="auto">${esc(a.action || '')} ${tag}</td><td>${esc(a.owner || '')}</td><td>${esc(Forms.fmtDate(a.due) || '')}</td></tr>`
       : `<tr><td><input class="cell" data-fa="${i}" data-k="action" value="${esc(a.action || '')}" aria-label="Action ${i + 1}"></td><td><input class="cell" data-fa="${i}" data-k="owner" value="${esc(a.owner || '')}" aria-label="Owner ${i + 1}"></td><td><input class="cell" type="date" data-fa="${i}" data-k="due" value="${esc(a.due || '')}" aria-label="Due date ${i + 1}"></td></tr>`).join('')}</tbody></table></div>${acct && !ag.size ? `<p class="hint">${first} can add their own actions on their page.</p>` : ''}</section>`;
-    h += `<div class="grid2 tight">${by.has('reviewDate') ? agentBox('Next review date', 'reviewDate', true) : fld('Next review date', inp('reviewDate', f.reviewDate, 'type="date"'))}<div></div></div>`;
+    h += `<div class="grid2 tight">${by.has('reviewDate') ? agentBox('Next review date', 'reviewDate', true) : fld('Next review date', inp('reviewDate', f.reviewDate, `type="date"${revAutoAttr(f)}`))}<div></div></div>`;
   }
   // the final: accepted or rejected, with a comment, sent back to the agent, who then signs
   if (acct) {
+    if (!f.verdict && !f.vd && !normSpace(f.vc || '') && (rp || f.replyAt)) { f.vd = 'accepted'; f.vc = 'Accepted'; }   // Edition 2.0 (4.5): the final starts as Accepted, its comment editable
     const vd = f.vd || (f.verdict && f.verdict.d) || '', vc = f.vc != null ? f.vc : f.verdict ? f.verdict.comment || '' : '';
     h += `<section class="sec verdict"><h3>Your final</h3><p class="hint">${rp || f.replyAt ? `Read ${first}'s part, then accept or reject it with your final comment and send it back.` : `When ${first} sends their part, accept or reject it with your final comment and send it back (you can also send it without their part).`} ${first} signs the form after that.</p>
       ${fld('Decision', `<div class="seg wrap" role="radiogroup" aria-label="Decision">${[['accepted', 'Accepted'], ['rejected', 'Rejected']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${vd === k}" aria-pressed="${vd === k}" data-fvd="${k}">${l}</button>`).join('')}</div>`)}
@@ -27391,7 +27403,10 @@ function sendFinal(btn) {
   if (f.status === 'planned' || !f.status) { f.status = 'held'; f.date = todayIso(); }
   saveForm(true, { nohist: true }); delete state.form.vd; delete state.form.vc;
   uhClose(['forms/' + f.id]);   // the final is the agent's now: an earlier save or arrangement undone would take it back
-  toast(`Final sent to ${first} (${d}). ${first} reads it and signs it on their own page.`);
+  // Edition 2.0 (4.5): the last final of the team offers Finish my team (the senior manager sees it on the Month page)
+  const me = Auth.user() || {}, k0 = fkey(f), last = roleNow() === 'spv' && me.pid && !state.spvDone[`${k0}_${me.pid}`] && !monthLocked(k0) ? teamReady(me.pid, k0) : null;
+  if (last && last.n && !last.left.length) toast(`Final sent to ${first}. Every one-to-one of your team is done: finish your team now?`, { label: 'Finish my team', fn: () => finishTeam(k0) }, 12000);
+  else toast(`Final sent to ${first} (${d}). ${first} reads it and signs it on their own page.`);
   renderForm();
 }
 async function formPdf(f) {
@@ -29035,6 +29050,8 @@ $('personBody').addEventListener('click', e => {
   const o = e.target.closest('[data-openform]'); if (o) { openSavedForm(formLookup(o.dataset.openform)); return; }
   const p = e.target.closest('[data-pdfform]'); if (p) { const f = formLookup(p.dataset.pdfform); if (f) downloadForm(f); }
 });
+/** a review date that is the last action's due date follows it (P08a), also when the form started written (Edition 2.0) */
+const revAutoAttr = f => { const last = ((f && f.actions) || []).map(a => a && a.due).filter(Boolean).pop(); return f && f.reviewDate && f.reviewDate === last ? ` data-auto="${esc(last)}"` : ''; };
 /** the one-to-one form remembers what was just typed: an action's owner starts as the owner of the action above it, and the next
     review date as the last action's due date (while nobody changed it by hand). Only the boxes' first values: nothing is saved until Save */
 $('formBody').addEventListener('change', e => {
@@ -30111,7 +30128,7 @@ function formDefaultsHist(kind, pid, k) {
     if (one) Object.assign(base, { heldOn: one.date, oneRef: one.ref, supervisor: one.supervisor || base.supervisor, results: one.results, details: one.details, agentComments: one.agentComments || '', reviewDate: one.reviewDate || '' });
     base.findings = base.results.filter(x => x.on !== false && x.metric).map(x => `${x.metric}: ${x.result}${x.target ? ` (target ${x.target})` : ''}`).join('. ') + (base.results.length ? '.' : '');
   }
-  return base;
+  return oneStartWritten(base);   // Edition 2.0: a one-to-one starts written
 }
 /** after the month is final, the senior manager's changes also go to the frozen copy, with a line in the log */
 function saveFinalFormCopy(f) {
@@ -32094,7 +32111,7 @@ function renderTeam() {
     : tab === 'kpis' ? `${teamKpiHtml(R, deptRows, k)}${scoreCard()}${chart()}`
     : (wait || emptyCard('Nobody is waiting', 'Agents who make an account and choose you show here for your approval.'));
   const fbar = teamFilterHtml(all, spvSel, items.length);
-  body.innerHTML = `${statusBanner(k)}${deadlineBanner(k, cur, spv)}${fbar}<div class="tiles wstiles">${tiles}</div>${tabsHtml}<div class="tpanel" role="tabpanel" id="tp-${tab}" aria-labelledby="tt-${tab}">${panel}</div>`;
+  body.innerHTML = `${statusBanner(k)}${spv ? spvStripHtml(k, u.pid, all) : ''}${deadlineBanner(k, cur, spv)}${fbar}<div class="tiles wstiles">${tiles}</div>${tabsHtml}<div class="tpanel" role="tabpanel" id="tp-${tab}" aria-labelledby="tt-${tab}">${panel}</div>`;
   reveal(body); fitScrollx(body);
 }
 /** a table wider than its card scrolls sideways inside the card (never the page); one that fits keeps its heading under the
@@ -32167,7 +32184,7 @@ function teamTableHtml(items, set, showSR, spv) {
     const v = c => { const z = TCOL[c].v(x); return z == null ? '–' : c === 'adh' ? (below ? belowB(z, pct(z, 1)) : esc(pct(z, 1))) : c === 'fin' ? esc(pct1(z)) : c === 'aht' ? esc(mss(z)) : c === 'tardy' ? String(Math.round(z)) : c === 'earned' ? Math.round(z).toLocaleString('en-US') : String(z); };
     return `<tr data-row="${esc(x.p._id)}"${on ? '' : ' class="inactive"'}><td class="trk num">${from + i + 1}</td>
       <td class="who"><div class="whoin"><span class="av" aria-hidden="true"${avStyle(x.exp)}>${esc(initials(x.exp))}</span><span class="wl"><button class="linkbtn nm" data-open="${esc(x.p._id)}" data-agent="${esc(x.p._id)}" dir="auto">${esc(x.exp)}</button>${spv ? '' : spvLine(x.p._id)}<small>${(id => (id ? `<span class="cpy" title="Copy the National ID">${esc(id)}</span>` : 'No National ID'))(Core.cleanId((effP(x.p._id) || x.p).nid))} · ${esc(unitOf(x.p))}${on ? '' : ' · Inactive'}</small></span></div></td>
-      ${['adh', 'fin', showSR ? 'earned' : 'exc', 'aht', 'absent', 'tardy'].map(c => `<td class="r num${c === 'adh' && below ? ' low' : ''}" data-l="${esc(TCOL[c].l)}">${v(c)}</td>`).join('')}<td data-l="Eligible">${eligBadge(rr)}</td><td data-l="One-to-one">${oneBadge(x)}</td></tr>`;
+      ${['adh', 'fin', showSR ? 'earned' : 'exc', 'aht', 'absent', 'tardy'].map(c => `<td class="r num${c === 'adh' && below ? ' low' : ''}" data-l="${esc(TCOL[c].l)}">${v(c)}</td>`).join('')}<td data-l="Eligible">${eligBadge(rr)}</td><td data-l="One-to-one">${oneBadge(x)}${spv ? agentStageChips(x, wsMonthNow()) : ''}</td></tr>`;
   }).join('');
   const pager = pages > 1 ? `<nav class="pager" aria-label="Pages of agents"><span class="prange">${from + 1}–${from + view.length} of ${L.length}</span><span class="spacer"></span><button class="btn sm ghost" data-tpage="${pg - 1}"${pg ? '' : ' disabled'} aria-label="Previous page"><svg width="14" height="14" aria-hidden="true"><use href="#i-chevl"/></svg>Previous</button>${Array.from({ length: pages }, (_, i) => i).filter(i => pages <= 7 || i === 0 || i === pages - 1 || Math.abs(i - pg) <= 1).map((i, j, A) => `${j && i - A[j - 1] > 1 ? '<span class="pgap">…</span>' : ''}<button class="btn sm ${i === pg ? 'cur' : 'ghost'}" data-tpage="${i}"${i === pg ? ' aria-current="page"' : ''} aria-label="Page ${i + 1}">${i + 1}</button>`).join('')}<button class="btn sm ghost" data-tpage="${pg + 1}"${pg < pages - 1 ? '' : ' disabled'} aria-label="Next page">Next<svg width="14" height="14" aria-hidden="true"><use href="#i-chevr"/></svg></button></nav>` : `<p class="prange">${plural(L.length, 'agent')}</p>`;
   return `<div class="card tagents" id="teamAgents" data-uxt="off"><div class="cardhead"><div><h2>Agents</h2><p class="cap">Ranked by ${esc(so ? so[3] : TCOL[key].l.toLowerCase())}${dir < 0 ? ', highest first' : ', lowest first'}. Point at a name for a quick look; select a row for the agent's panel.</p></div>
@@ -32203,6 +32220,28 @@ function mosaicHtml(items, stTxt) {
   }).join('')}<div class="mkey" aria-hidden="true"><span><i></i>Not arranged yet</span><span><i class="planned"></i>Arranged</span><span><i class="held"></i>Held</span><span><i class="closed"></i>Signed</span></div></div>`;
 }
 /** the senior manager's deadline for the one-to-ones, and whether this team is finished */
+/** Edition 2.0 (4.5): the supervisor's month strip at the top of their Team page: the one-to-ones deadline, how many are done, the
+    objections to answer and the attendance corrections, worked out from the records the page already reads */
+function spvStripHtml(k, spvPid, items) {
+  if (!k || !spvPid) return '';
+  const C = state.cycles[k] || {}, dl = C.deadline || '', today = todayIso(), R = teamReady(spvPid, k);
+  const days = dl ? dayDiff(dl, today) : null, objDue = calDue(k, 'objections');
+  const ids = new Set(items.map(x => x.p._id)), obj = objList({ k, st: ['open'] }).filter(o => ids.has(o.pid)).length, fix = objList({ k, st: ['accepted'] }).filter(o => ids.has(o.pid) && objCanFix(o)).length;
+  const signed = items.filter(x => x.os.o && sigState(x.os.o) === 'signed').length;
+  let corr = 0; try { const E = attEditsOf(k); if (E) for (const [pid, body] of E) if (ids.has(pid)) corr += Object.keys((body && body.days) || {}).length; } catch (e) { corr = 0; }
+  const cell = (l, b, sub, cls) => `<div class="msx${cls ? ' ' + cls : ''}"><span class="tl">${esc(l)}</span><b>${esc(b)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+  return `<div class="spvstrip" role="group" aria-label="Your month, ${esc(ymLabel(k))}">
+    ${cell('One-to-ones due', dl ? fmtDue(dl) : 'Not set yet', dl ? (days < 0 ? `${plural(-days, 'day')} late` : days === 0 ? 'today' : `in ${plural(days, 'day')}`) : 'the senior manager sets it', dl && days < 0 && R.left.length ? 'bad' : dl && days <= 2 && R.left.length ? 'warn' : '')}
+    ${cell('One-to-ones done', `${R.done} / ${R.n}`, `${signed} signed by the agent`, R.n && R.done === R.n ? 'good' : '')}
+    ${cell('Objections', obj ? `${obj} to answer` : 'None to answer', fix ? `${fix} accepted to correct` : today <= objDue ? `agents can object until ${fmtDue(objDue)}` : 'the objection days are over', obj ? 'warn' : '')}
+    ${cell('Attendance', corr ? plural(corr, 'day') + ' corrected' : 'No correction', `for ${ymLabel(k)}`)}</div>`;
+}
+/** each agent's row says where they are (4.5): the one-to-one stage, an objection waiting, days corrected this month */
+function agentStageChips(x, k) {
+  const ob = objList({ k, pid: x.p._id, st: ['open', 'escalated', 'accepted'] });
+  let corr = 0; try { const E = attEditsOf(k), e = E && E.get(x.p._id); corr = e ? Object.keys(e.days || {}).length : 0; } catch (e2) { corr = 0; }
+  return `${ob.length ? `<span class="sgn todo">${ob.some(o => o.status === 'open') ? 'Objection to answer' : 'Objection'}</span>` : ''}${corr ? `<span class="sgn">${plural(corr, 'day')} corrected</span>` : ''}`;
+}
 function deadlineBanner(k, spvPid, mine) {
   const C = state.cycles[k] || {}, dl = C.deadline; if (!dl && !spvPid) return '';
   const done = spvPid ? state.spvDone[`${k}_${spvPid}`] : null;
@@ -33240,6 +33279,8 @@ async function openSign(id) {
   openDrawer('dSign');
   await renderSign();
 }
+/** Edition 2.0 (4.7): the signature starts typed with the agent's name (the form's own), unless the PDF font cannot show it */
+const sigStartName = f => { const n = normSpace((f && f.agent && f.agent.name) || ''); return n && !Forms.hasOdd(n) ? n : ''; };
 async function renderSign() {
   const f = state.signForm; if (!f) return;
   const M = state.me, g = M.sigs[f.id], st = meSigState(f), signed = st === 'signed', fin = !!f.verdict, rp = M.replies[f.id] || null;
@@ -33254,7 +33295,7 @@ async function renderSign() {
     ${!fin && !signed ? '' : signed ? `<section class="sec signed"><h3>${esc(T('You signed this form'))}</h3><p>${esc(fmtWhen(g.at))}${g.typed ? esc(T(' · typed name: {n}', { n: g.typed })) : ''}</p>${g.img ? `<img class="sigimg" src="${esc(g.img)}" alt="${esc(T('Your signature'))}">` : ''}${g.comment ? `<p class="hint">${esc(T('Your comment: {c}', { c: g.comment }))}</p>` : ''}</section>`
       : `<section class="sec"><h3>${esc(T(st === 'changed' ? 'The form changed after you signed it' : 'Sign the form'))}</h3>${st === 'changed' ? `<p class="hint">${esc(T('Your supervisor changed it after you signed. Read it again and sign the new version.'))}</p>` : ''}
       <div class="field"><span class="lbl">${esc(T('Your comment (optional)'))}</span><textarea id="sigComment" rows="2" dir="auto" placeholder="${esc(T('Anything you want to add to the form'))}"></textarea></div>
-      <div class="field"><span class="lbl">${esc(T('Your signature'))}</span><div class="sigpad" dir="ltr"><canvas id="sigPad" aria-label="Signature pad: draw your signature with the mouse or your finger"></canvas><button type="button" class="btn sm ghost" id="sigClear">${esc(T('Clear'))}</button></div><small>${esc(T('Draw it with the mouse or your finger, or type your full name instead:'))}</small><input id="sigTyped" class="cell" placeholder="${esc(T('Your full name'))}" autocomplete="name" dir="auto"></div>
+      <div class="field"><span class="lbl">${esc(T('Your signature'))}</span><div class="sigpad" dir="ltr"><canvas id="sigPad" aria-label="Signature pad: draw your signature with the mouse or your finger"></canvas><button type="button" class="btn sm ghost" id="sigClear">${esc(T('Clear'))}</button></div><small>${esc(T('Draw it with the mouse or your finger, or type your full name instead:'))}</small><input id="sigTyped" class="cell" placeholder="${esc(T('Your full name'))}" autocomplete="name" dir="auto" value="${esc(sigStartName(f))}"></div>
       <label class="check"><input type="checkbox" id="sigAgree"> ${esc(stmt)}</label></section>`}`;
   $('signFoot').innerHTML = signed ? `<span class="spacer"></span><button class="btn" id="sigPdf"><svg width="16" height="16" aria-hidden="true"><use href="#i-down"/></svg>${esc(T('Download the signed PDF'))}</button><button class="btn primary" id="sigMail"><svg width="16" height="16" aria-hidden="true"><use href="#i-mail"/></svg>${esc(T('Email it to me and my supervisor'))}</button>`
     : fin ? `<span class="spacer"></span><button class="btn primary" id="sigGo">${esc(T('Sign'))}</button>`
@@ -38763,6 +38804,25 @@ function fuStats(spvPid, k) {
     if (live) { for (const x of live.kpis) if (x.better != null || x.same) { kN++; if (x.better === true) kB++; } if (live.actions.length && !(F && F.actions.every(a => a.status))) todo++; }
   }
   return { done: aN ? aD / aN : null, kpi: kN ? kB / kN : null, actions: aN, kpis: kN, todo };
+}
+
+// ---------------------------------------------------------------- Edition 2.0 (4.5): a one-to-one starts written
+/** a new one-to-one form (never saved before) starts with a suggested action for the agent's weakest KPI, and one for adherence
+    when it is below target, the agent as owner and the review date as due; the review date is a month after the meeting. The
+    wording is fixed and the figures are the agent's own results; the supervisor edits it all before saving, and nothing is kept
+    until the form is saved, as before. Any other form is returned as it is. */
+function oneStartWritten(f) {
+  if (!f || f.kind !== '1to1' || (f.actions || []).some(a => a && (a.action || a.owner || a.due))) return f;
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(f.date || '') ? f.date : todayIso(), [y, m, d] = day.split('-').map(Number), ny = m === 12 ? y + 1 : y, nm = m === 12 ? 1 : m + 1;
+  const rev = `${ny}-${String(nm).padStart(2, '0')}-${String(Math.min(d, Core.daysIn(ny, nm))).padStart(2, '0')}`, owner = (f.agent && f.agent.name) || '';
+  const rank = x => { const mm = /Ranking (\d)/.exec((x && x.status) || ''); return mm ? +mm[1] : null; };
+  const tgt = t => String(t || '').replace(/^\s*[≥≤<>]=?\s*/, '');   // "≥ 95%" reads 95% in a sentence
+  const kpis = (f.results || []).filter(x => x && x.on !== false && x.metric && rank(x) != null && rank(x) < 5).sort((a, b) => rank(a) - rank(b));
+  const acts = [];
+  if (kpis[0]) { const x = kpis[0]; acts.push({ action: x.target ? `Bring ${x.metric} from ${x.result} to ${tgt(x.target)}` : `Improve ${x.metric}, now ${x.result}`, owner, due: rev }); }
+  const adh = (f.results || []).find(x => x && /^adherence$/i.test(normSpace(x.metric || '')) && (/below target/i.test(x.status || '') || (rank(x) != null && rank(x) < 5)));
+  if (adh && adh !== kpis[0]) acts.push({ action: `Keep adherence at ${tgt(adh.target) || 'the target'} or above every day`, owner, due: rev });
+  return { ...f, actions: acts.length ? [...acts, ...Array.from({ length: Math.max(0, 3 - acts.length) }, () => ({}))] : f.actions, reviewDate: f.reviewDate || rev };
 }
 
 // ================================================================ THIS MONTH SO FAR: each agent's month-to-date projection

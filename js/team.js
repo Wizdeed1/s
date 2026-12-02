@@ -310,7 +310,7 @@ function renderTeam() {
     : tab === 'kpis' ? `${teamKpiHtml(R, deptRows, k)}${scoreCard()}${chart()}`
     : (wait || emptyCard('Nobody is waiting', 'Agents who make an account and choose you show here for your approval.'));
   const fbar = teamFilterHtml(all, spvSel, items.length);
-  body.innerHTML = `${statusBanner(k)}${deadlineBanner(k, cur, spv)}${fbar}<div class="tiles wstiles">${tiles}</div>${tabsHtml}<div class="tpanel" role="tabpanel" id="tp-${tab}" aria-labelledby="tt-${tab}">${panel}</div>`;
+  body.innerHTML = `${statusBanner(k)}${spv ? spvStripHtml(k, u.pid, all) : ''}${deadlineBanner(k, cur, spv)}${fbar}<div class="tiles wstiles">${tiles}</div>${tabsHtml}<div class="tpanel" role="tabpanel" id="tp-${tab}" aria-labelledby="tt-${tab}">${panel}</div>`;
   reveal(body); fitScrollx(body);
 }
 /** a table wider than its card scrolls sideways inside the card (never the page); one that fits keeps its heading under the
@@ -383,7 +383,7 @@ function teamTableHtml(items, set, showSR, spv) {
     const v = c => { const z = TCOL[c].v(x); return z == null ? '–' : c === 'adh' ? (below ? belowB(z, pct(z, 1)) : esc(pct(z, 1))) : c === 'fin' ? esc(pct1(z)) : c === 'aht' ? esc(mss(z)) : c === 'tardy' ? String(Math.round(z)) : c === 'earned' ? Math.round(z).toLocaleString('en-US') : String(z); };
     return `<tr data-row="${esc(x.p._id)}"${on ? '' : ' class="inactive"'}><td class="trk num">${from + i + 1}</td>
       <td class="who"><div class="whoin"><span class="av" aria-hidden="true"${avStyle(x.exp)}>${esc(initials(x.exp))}</span><span class="wl"><button class="linkbtn nm" data-open="${esc(x.p._id)}" data-agent="${esc(x.p._id)}" dir="auto">${esc(x.exp)}</button>${spv ? '' : spvLine(x.p._id)}<small>${(id => (id ? `<span class="cpy" title="Copy the National ID">${esc(id)}</span>` : 'No National ID'))(Core.cleanId((effP(x.p._id) || x.p).nid))} · ${esc(unitOf(x.p))}${on ? '' : ' · Inactive'}</small></span></div></td>
-      ${['adh', 'fin', showSR ? 'earned' : 'exc', 'aht', 'absent', 'tardy'].map(c => `<td class="r num${c === 'adh' && below ? ' low' : ''}" data-l="${esc(TCOL[c].l)}">${v(c)}</td>`).join('')}<td data-l="Eligible">${eligBadge(rr)}</td><td data-l="One-to-one">${oneBadge(x)}</td></tr>`;
+      ${['adh', 'fin', showSR ? 'earned' : 'exc', 'aht', 'absent', 'tardy'].map(c => `<td class="r num${c === 'adh' && below ? ' low' : ''}" data-l="${esc(TCOL[c].l)}">${v(c)}</td>`).join('')}<td data-l="Eligible">${eligBadge(rr)}</td><td data-l="One-to-one">${oneBadge(x)}${spv ? agentStageChips(x, wsMonthNow()) : ''}</td></tr>`;
   }).join('');
   const pager = pages > 1 ? `<nav class="pager" aria-label="Pages of agents"><span class="prange">${from + 1}–${from + view.length} of ${L.length}</span><span class="spacer"></span><button class="btn sm ghost" data-tpage="${pg - 1}"${pg ? '' : ' disabled'} aria-label="Previous page"><svg width="14" height="14" aria-hidden="true"><use href="#i-chevl"/></svg>Previous</button>${Array.from({ length: pages }, (_, i) => i).filter(i => pages <= 7 || i === 0 || i === pages - 1 || Math.abs(i - pg) <= 1).map((i, j, A) => `${j && i - A[j - 1] > 1 ? '<span class="pgap">…</span>' : ''}<button class="btn sm ${i === pg ? 'cur' : 'ghost'}" data-tpage="${i}"${i === pg ? ' aria-current="page"' : ''} aria-label="Page ${i + 1}">${i + 1}</button>`).join('')}<button class="btn sm ghost" data-tpage="${pg + 1}"${pg < pages - 1 ? '' : ' disabled'} aria-label="Next page">Next<svg width="14" height="14" aria-hidden="true"><use href="#i-chevr"/></svg></button></nav>` : `<p class="prange">${plural(L.length, 'agent')}</p>`;
   return `<div class="card tagents" id="teamAgents" data-uxt="off"><div class="cardhead"><div><h2>Agents</h2><p class="cap">Ranked by ${esc(so ? so[3] : TCOL[key].l.toLowerCase())}${dir < 0 ? ', highest first' : ', lowest first'}. Point at a name for a quick look; select a row for the agent's panel.</p></div>
@@ -419,6 +419,28 @@ function mosaicHtml(items, stTxt) {
   }).join('')}<div class="mkey" aria-hidden="true"><span><i></i>Not arranged yet</span><span><i class="planned"></i>Arranged</span><span><i class="held"></i>Held</span><span><i class="closed"></i>Signed</span></div></div>`;
 }
 /** the senior manager's deadline for the one-to-ones, and whether this team is finished */
+/** Edition 2.0 (4.5): the supervisor's month strip at the top of their Team page: the one-to-ones deadline, how many are done, the
+    objections to answer and the attendance corrections, worked out from the records the page already reads */
+function spvStripHtml(k, spvPid, items) {
+  if (!k || !spvPid) return '';
+  const C = state.cycles[k] || {}, dl = C.deadline || '', today = todayIso(), R = teamReady(spvPid, k);
+  const days = dl ? dayDiff(dl, today) : null, objDue = calDue(k, 'objections');
+  const ids = new Set(items.map(x => x.p._id)), obj = objList({ k, st: ['open'] }).filter(o => ids.has(o.pid)).length, fix = objList({ k, st: ['accepted'] }).filter(o => ids.has(o.pid) && objCanFix(o)).length;
+  const signed = items.filter(x => x.os.o && sigState(x.os.o) === 'signed').length;
+  let corr = 0; try { const E = attEditsOf(k); if (E) for (const [pid, body] of E) if (ids.has(pid)) corr += Object.keys((body && body.days) || {}).length; } catch (e) { corr = 0; }
+  const cell = (l, b, sub, cls) => `<div class="msx${cls ? ' ' + cls : ''}"><span class="tl">${esc(l)}</span><b>${esc(b)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+  return `<div class="spvstrip" role="group" aria-label="Your month, ${esc(ymLabel(k))}">
+    ${cell('One-to-ones due', dl ? fmtDue(dl) : 'Not set yet', dl ? (days < 0 ? `${plural(-days, 'day')} late` : days === 0 ? 'today' : `in ${plural(days, 'day')}`) : 'the senior manager sets it', dl && days < 0 && R.left.length ? 'bad' : dl && days <= 2 && R.left.length ? 'warn' : '')}
+    ${cell('One-to-ones done', `${R.done} / ${R.n}`, `${signed} signed by the agent`, R.n && R.done === R.n ? 'good' : '')}
+    ${cell('Objections', obj ? `${obj} to answer` : 'None to answer', fix ? `${fix} accepted to correct` : today <= objDue ? `agents can object until ${fmtDue(objDue)}` : 'the objection days are over', obj ? 'warn' : '')}
+    ${cell('Attendance', corr ? plural(corr, 'day') + ' corrected' : 'No correction', `for ${ymLabel(k)}`)}</div>`;
+}
+/** each agent's row says where they are (4.5): the one-to-one stage, an objection waiting, days corrected this month */
+function agentStageChips(x, k) {
+  const ob = objList({ k, pid: x.p._id, st: ['open', 'escalated', 'accepted'] });
+  let corr = 0; try { const E = attEditsOf(k), e = E && E.get(x.p._id); corr = e ? Object.keys(e.days || {}).length : 0; } catch (e2) { corr = 0; }
+  return `${ob.length ? `<span class="sgn todo">${ob.some(o => o.status === 'open') ? 'Objection to answer' : 'Objection'}</span>` : ''}${corr ? `<span class="sgn">${plural(corr, 'day')} corrected</span>` : ''}`;
+}
 function deadlineBanner(k, spvPid, mine) {
   const C = state.cycles[k] || {}, dl = C.deadline; if (!dl && !spvPid) return '';
   const done = spvPid ? state.spvDone[`${k}_${spvPid}`] : null;

@@ -4591,6 +4591,10 @@ body.presenting .shtry-out { position: static; }
         <div style="display:grid;gap:8px;justify-items:end"><button class="btn primary lg" id="buildInc" disabled>Build incentive file</button><button class="btn sm" id="histAdd" disabled>Add this month to the history</button></div></div>
       <div class="sheets" id="incSheets" style="margin-top:12px"></div>
     </div>
+    <div class="card" id="mciCard">
+      <div class="incgrid"><div><h2 style="margin:0">Incentive workbook for higher management</h2><div class="fname-big" id="mciName"></div><p class="hint" id="mciNote"></p></div>
+        <div style="display:grid;gap:8px;justify-items:end"><button class="btn lg" id="buildMci" disabled>Build the workbook</button></div></div>
+    </div>
     <div class="card" id="slCard">
       <div class="incgrid"><div><h2 style="margin:0">Smart-Link attendance</h2><div class="fname-big" id="slName"></div><p class="hint" id="slNote"></p></div>
         <div style="display:grid;gap:8px;justify-items:end"><button class="btn lg" id="buildSl" disabled>Build Smart-Link file</button><button class="btn sm" id="slListBtn">Set Smart-Link's list from its file</button></div></div>
@@ -12955,7 +12959,7 @@ async function pack(sheets, styles, defNames = {}, opts = {}) {
   const drawn = sheets.map((s, i) => [s, i]).filter(([s]) => s._drawing);
   const wbRels = sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') +
     `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`;
-  const names = Object.entries(defNames).map(([n, r]) => `<definedName name="${n}">${esc(r)}</definedName>`).join('') + sheets.map((s, i) => (s.filter ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${s.name.replace(/'/g, "''")}'!${s.filter.split(':').map(x => x.replace(/^([A-Z]+)(\d+)$/, '$$$1$$$2')).join(':')}</definedName>` : '')).join('');
+  const names = Object.entries(defNames).map(([n, r]) => `<definedName name="${n}">${esc(r)}</definedName>`).join('') + sheets.map((s, i) => (s.filter ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${esc(`'${s.name.replace(/'/g, "''")}'!${s.filter.split(':').map(x => x.replace(/^([A-Z]+)(\d+)$/, '$$$1$$$2')).join(':')}`)}</definedName>` : '')).join('');
   const files = [
     { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
       sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') +
@@ -14932,6 +14936,412 @@ async function build(ctx, opt = {}) {
 return { build, model, fileName, COUNTS };
 })(typeof Core !== 'undefined' ? Core : require('./core.js'), typeof Writer2 !== 'undefined' ? Writer2 : require('./writer2.js'), typeof Kpi !== 'undefined' ? Kpi : require('./kpi.js'));
 if (typeof module !== 'undefined') module.exports = WriterInc;
+
+/* "Member Care Monthly incentive - <Mon> <YYYY>.xlsx": the incentive workbook sent to higher management (Master Document 6.3,
+   decided 2 December 2026), laid out as the final October 2026 one: the same 15 sheets in the same order, with the same names,
+   columns, blocks and formulas. The department sheets read the data sheets by National ID; the ranks are numbers worked out from
+   the bands (R10, R11); the final rank, final %, days %, target and earned stay live formulas, so a value corrected in the file
+   counts again in Excel. Only the October file's layout is here: every value comes from the month as Cadence has it.
+   A formula is written where it gives Cadence's own number; a number set by hand (a final % the senior manager changed, a value
+   typed for one person) is written as that number, so the file always says what Cadence says.
+   The model is plain data (WriterMCI.build(model)); the page makes it from the month's rows (mciModel, mcibook.js). */
+'use strict';
+const WriterMCI = ((C, W, K) => {
+const MON = C.MON;
+const fileName = (y, m) => `Member Care Monthly incentive - ${MON[m - 1]} ${y}.xlsx`;
+const colL = n => { let s = ''; for (let x = n; x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(65 + ((x - 1) % 26)) + s; return s; };
+const sq = s => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(s) ? s : `'${s.replace(/'/g, "''")}'`);   // a sheet's name in a formula
+const isNum = v => typeof v === 'number' && Number.isFinite(v);
+const same = (a, b) => (isNum(a) && isNum(b) ? Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b)) : a === b);
+const avg = L => { const v = L.filter(isNum); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+const roundTo = (x, dp) => { const f = Math.pow(10, dp); return Math.round(x * f) / f; };
+const roundXl = (x, dp) => { const f = Math.pow(10, dp); return Math.round(+(x * f).toPrecision(15)) / f; };
+/** a National ID as the October file has it: a number (a text ID, or none, stays as it is) */
+const idv = id => { const s = String(id ?? '').trim(); return /^[1-9]\d{0,14}$/.test(s) ? Number(s) : s || null; };
+const key = id => String(id ?? '').trim();
+/** what Excel's COUNTIF(range, crit) counts in a row of days: text equal to crit, any case ("National Day*": starting with it) */
+const cif = (days, crit) => { const w = crit.endsWith('*'), c = (w ? crit.slice(0, -1) : crit).toLowerCase(); return days.filter(d => typeof d === 'string' && (w ? d.toLowerCase().startsWith(c) : d.toLowerCase() === c)).length; };
+const NPS = 'NPS', QAR = 'QA results', AHTS = 'AHT', ADH = 'Adherance & Utilization', TAR = 'Tardiness+attendenced';
+
+// the department sheets, in the October file's order: the cards on each (Cadence's card keys), one header row each
+const DEPTS = [
+  { name: 'Operation', groups: ['OP', 'OP-DIG'], rank: 'ranking', days: ['scheduled day ', 'actual days '], note: 'comment', lq: true, freeze: [2, 3], pctFx: r => `(${r}/5)` },
+  { name: 'WF', groups: ['WF', 'WF-MGR'], rank: 'ranking', days: ['scheduled day ', 'actual days '], note: 'comment' },
+  { name: 'Quality', groups: ['QA', 'QA-MGR'], rank: 'ranking', days: ['scheduled day ', 'actual days '], note: 'Comment' },
+  { name: 'TS and Digital', groups: ['TS', 'DE', 'DE-MGR'], rank: 'Ranking', days: ['Scheduled day ', 'Actual days '] },
+  { name: 'Complaint team', groups: ['CT', 'CT-SPV', 'CT-CCM', 'CT-SGM'], rank: 'Ranking', days: ['scheduled day ', 'actual days '], freeze: [1, 3] },
+  { name: 'SM Team', groups: ['SM'], rank: 'Ranking', days: ['scheduled day ', 'actual days '], freeze: [1, 3], at: 5, scope: false },
+  { name: 'CC', groups: ['CC'], rank: 'Ranking', days: ['Scheduled day ', 'Actual days '], note: 'Comment', team: true, freeze: [1, 11], at: 5, filter: true },
+];
+// each card's KPI columns as the October file heads them, and where the value is read from: a data sheet by ID (nps, qa:<column>,
+// aht, adh, tardy), a month figure on the Virgin sheet (fig:<figure>; fig:<figure>@ = the person's own brand's, else all brands'),
+// the average final % of a group above (avg:CT, avg:above) or the leaders' quality table (lq); none = typed
+const HEAD = {
+  CC: [['csat', 'DRC-CSAT', 'nps'], ['qobs', 'Quality', 'qa:4'], ['aht', 'AHT', 'aht'], ['emp', 'Empowerment Utilization', 'qa:6'], ['fcr', 'Call Reason & FCR Accuracy', 'qa:5'], ['adh', 'Adherance', 'adh'], ['tardy', 'Tardiness', 'tardy']],
+  SM: [['qobs', 'Quality', 'qa:4'], ['emp', 'Empowerment Utilization', 'qa:6'], ['fcr', 'Call Reason & FCR Accuracy', 'qa:5'], ['adh', 'Adherance', 'adh'], ['aht', 'AHT', 'aht'], ['tardy', 'Tardiness', 'tardy']],
+  CT: [['csat', 'DRC-CSAT', 'fig:fcr'], ['qow', 'Quality Of Work'], ['qa', 'QA evaluation'], ['util', 'Utilization'], ['adhd', 'Adherence ']],
+  'CT-SPV': [['csat', 'DRC-CSAT', 'fig:fcr'], ['tperf', 'Team Performance', 'avg:CT'], ['cresp', 'Complaints resoluion Time', 'fig:cresp'], ['qow', 'Quality of Work '], ['ssmc', 'Staff Satisfaction-MC']],
+  'CT-CCM': [['csat', 'DRC-CSAT', 'fig:fcr'], ['cstc', 'CST Compliance '], ['cresp', 'Complaint resolution time ', 'fig:cresp'], ['csts', 'CST SLA'], ['qow', 'Quality Of Work']],
+  'CT-SGM': [['csat', 'DRC-CSAT', 'fig:fcr'], ['tperf', 'Team Performance', 'avg:above'], ['cresp', 'Complaints resoluion Time', 'fig:cresp'], ['qow', 'Quality Of Work'], ['ssat', 'Staff Satisfaction -HR']],
+  TS: [['qobs', 'Quality Observations', 'qa:4'], ['cfb', 'Customer feedback/Wrap up code'], ['util', 'Utilization'], ['crate', 'Contact Rate'], ['adhd', 'Adherence']],
+  DE: [['csat', 'DRC-CSAT', 'fig:fcr'], ['fqos', 'Floor Quality of service / Empowerment', 'fig:qos'], ['aht', 'Average Handling Time (AHT)', 'fig:aht'], ['qow', 'Quality of Work '], ['adhd', 'Adherence']],
+  'DE-MGR': [['csat', 'DRC-CSAT', 'fig:fcr'], ['fqos', 'Floor Quality of service / Empowerment', 'fig:qos'], ['ssat', 'Staff Satisfaction -HR'], ['sl', 'Service Level %', 'fig:sla'], ['dproj', 'Digital projects achievements  ']],
+  QA: [['csat', 'DRC-CSAT', 'fig:fcr@'], ['fqos', 'Floor Quality of service / Empowerment', 'fig:qos@'], ['aht', 'Average Handling Time (AHT)', 'fig:aht@'], ['qow', 'Quality of Work '], ['dev', 'Agent development ']],
+  'QA-MGR': [['csat', 'DRC-CSAT', 'fig:fcr'], ['fqos', 'Floor Quality of service / Empowerment', 'fig:qos'], ['aht', 'Average Handling Time (AHT)', 'fig:aht'], ['qow', 'Quality of Work '], ['ssat', 'Staff Satisfaction -HR']],
+  WF: [['sl', 'Service Level %', 'fig:sla'], ['radh', 'Resources Adherance ', 'fig:ccadh'], ['qow', 'Quality of Work '], ['adhd', 'Adherance']],
+  'WF-MGR': [['sl', 'Service Level %', 'fig:sla'], ['radh', 'Resources Adherance ', 'fig:ccadh'], ['qow', 'Quality of Work '], ['ssat', 'Staff Satisfaction -HR']],
+  OP: [['tperf', 'Team Performance'], ['sl', 'Service Level %', 'fig:sla'], ['aht', ' AHT', 'fig:aht'], ['qow', 'Quality of Work ', 'lq'], ['ssmc', 'Staff Satisfaction-MC']],
+  'OP-DIG': [['tperf', 'Team Performance', 'fig:smperf'], ['util', 'Utilization', 'fig:smutil'], ['dres', 'Digtal Team Resolution time', 'fig:resolution'], ['qow', 'Quality of Work ', 'lq'], ['ssmc', 'Staff Satisfaction-MC']],
+};
+/** a card's columns: the October heading when the card has the October KPIs, else the card's own names (a card changed in Settings) */
+const headOf = (g, card) => (HEAD[g] && HEAD[g].length === card.kpis.length && HEAD[g].every((h, i) => h[0] === card.kpis[i].id) ? HEAD[g] : card.kpis.map(k => [k.id, k.name]));
+// the month's figures under the Virgin sheet (6.5): [figure, label, target, number format, how]. how: n = the average of the n
+// rows above; ct, smutil, smperf, tkt = worked out from the sheets; none = the figure typed for the month
+const FIGS = [
+  ['qos:Virgin', 'Virgin Quality of service / Empowerment', 0.95, '0%'], ['qos:Friendi', 'FRiENDi Quality of service / Empowerment', 0.95, '0%'], ['qos', 'Virgin & FRiENDi', null, '0%', 2],
+  ['floor:Virgin', ' Virgin Floor Empowerment', 0.95, '0%'], ['floor:Friendi', 'FRiENDi Floor Empowerment', 0.95, '0%'], ['floor', 'Virgin & FRiENDi', null, '0%', 2],
+  ['resolution', ' Resolution', 2 / 24, 'h:mm:ss'],
+  ['aht:Virgin', ' Virgin AHT', 150, '[s]'], ['aht:Friendi', 'FRiENDi AHT', 150, '[s]'], ['aht', 'Virgin & FRiENDi', null, '[s]', 2],
+  ['sla:Virgin', 'Virgin SLA', '80%/30sec', '0%'], ['sla:Friendi', 'FRiENDi SLA', '80%/30sec', '0%'], ['sla:Friendi Pay', 'Fpay SLA', '80%/30sec', '0%'], ['sla', 'All brands', '80%/30sec', '0%', 3],
+  ['fcr:Friendi', 'FRiNDi FCR', '4-5', '0%'], ['fcr:Virgin', 'Virgin FCR', '4-5', '0%'], ['fcr', 'FCR', '4-5', '0%', 2],
+  ['ccadh:Virgin', ' Virgin CC Adherance', 1, '0%'], ['ccadh:Friendi', ' FRiENDi CC Adherance', 1, '0%'], ['ccadh', 'Virgin & FRiENDi', null, '0%', 2],
+  ['ctperf', 'CT Performance', 0.95, '0%', 'ct'], ['smutil', 'SM Utilization', 1, '0%', 'smutil'], ['smperf', 'SM Performance', 1, '0%', 'smperf'],
+  ['tkt', 'TKT Evaluation', 1, '0%', 'tkt'], ['cresp', 'Complaints resolution Time', 0.85, '0%'],
+];
+const LQ_HEAD = ['No of Observation 5%', 'Observation Accuracy 10%', 'My Work Accuracy 5%', 'Deadline 5%', 'Objection validation 5%', 'Quality Escalation Reports 5%',
+  'Operations 30%', 'Call Back 5%', 'Adherence 10%', 'Deadline 5%', 'Reporting 5%', 'One to One 5%', 'Other Task 5%'];
+
+/** a card's band texts for ranks 5 to 1, as the October card tables write them ("95% and above", "90% - 94.99%", "< 80%") */
+function bandTexts(k) {
+  const b = (k.bands || []).slice(0, 4), low = k.dir === 'low', pct = k.unit === 'pct', clock = k.unit === 'sec' && b.some(v => isNum(+v) && +v >= 600);
+  const f = v => (pct ? `${+(v * 100).toFixed(2)}%` : clock ? `${Math.floor(v / 60)}:${String(Math.round(v % 60)).padStart(2, '0')}` : `${+(+v).toFixed(2)}`);
+  const step = pct ? 0.0001 : 1, out = []; let prev = null;
+  for (const v0 of b) {
+    if (v0 == null || v0 === '') { out.push('NIL'); continue; }
+    const v = +v0;
+    out.push(prev == null ? (low ? `< = ${f(v)}` : `${f(v)} and above`) : low ? `${f(prev + step)} - ${f(v)}` : `${f(v)} - ${f(prev - step)}`);
+    prev = v;
+  }
+  while (out.length < 4) out.push('NIL');
+  out.push(prev == null ? '' : low ? `> ${f(prev)}` : `< ${f(prev)}`);
+  return out;
+}
+
+/**
+ * md: { y, m, nd, count (the month's rules), cards: { key: card }, people: [person], virgin: [person], friendi: [person], att, nps,
+ * qa, aht, adh, lq, figs: { figure: value }, signers: [[name, designation]] }. A person: { id, name, brand, team (the Virgin and
+ * FRiENDi sheets' Team), spv (the CC sheet's Team), card (a card key), base, vals, ranks, weights (by KPI id), finalRank, finalPct,
+ * sched, actual, daysPct, target, earned (0 when not eligible), earnedCalc (what the month earns before eligibility), ok, why }.
+ */
+async function build(md) {
+  const S = new W.Styles(), { Sheet } = W;
+  const CNT = md.count || K.COUNT0(), people = md.people || [], cards = md.cards || {}, ND = md.nd || C.daysIn(md.y, md.m);
+  const F = (o = {}) => ({ name: 'Calibri', sz: 11, color: 'FF000000', ...o });
+  const box = 'FF000000', mid = { h: 'center', v: 'center' };
+  const st = {
+    head: S.get({ font: F({ sz: 12, b: true, color: 'FFFF0000' }), fill: 'FF000000', border: box, align: { ...mid, wrap: true } }),
+    headF: S.get({ font: F({ b: true }), fill: 'FF05AAD1', border: box, align: mid }),
+    headN: S.get({ font: F({ b: true, color: 'FFC00000' }), fill: 'FFFFFFFF', border: box, align: mid }),
+    headQ: S.get({ font: F({ sz: 12, b: true, color: 'FFFFFFFF' }), fill: 'FFC00000', border: box, align: mid }),
+    headA: S.get({ font: F({ sz: 10, b: true, color: 'FFFFFFFF' }), fill: 'FFDA8F2B', border: box, align: mid }),
+    headU: S.get({ font: { name: 'Segoe UI', sz: 10, b: true, color: 'FFFFFFFF' }, fill: 'FF073673', border: box, align: { ...mid, wrap: true } }),
+    headT: S.get({ font: { name: 'Arial', sz: 10, b: true, color: 'FFFFFFFF' }, fill: 'FF7F7F7F', border: box, align: { ...mid, wrap: true } }),
+    dayH: S.get({ font: { name: 'Arial', sz: 10, b: true, color: 'FFFFFFFF' }, fill: 'FF7F7F7F', border: box, align: mid, numFmt: 'dd\\-mmm' }),
+    plain: S.get({ font: F(), border: box, align: { h: 'center' } }),
+    name: S.get({ font: F(), border: box, align: { h: 'center', wrap: true } }),
+    note: S.get({ font: F({ b: true }), border: box, align: { h: 'center', wrap: true } }),
+    pct: S.get({ font: F(), border: box, align: { h: 'center' }, numFmt: '0%' }),
+    n0: S.get({ font: F(), border: box, align: { h: 'center' }, numFmt: '0' }),
+    sec: S.get({ font: F(), border: box, align: { h: 'center' }, numFmt: '[s]' }),
+    clock: S.get({ font: F(), border: box, align: { h: 'center' }, numFmt: 'h:mm:ss' }),
+    rank: S.get({ font: F(), fill: 'FFDBDBDB', border: box, align: { h: 'center' } }),
+    fr: S.get({ font: F(), fill: 'FFD9D9D9', border: box, align: { h: 'center' }, numFmt: '0.00' }),
+    sr: S.get({ font: F(), border: box, align: { h: 'center' }, numFmt: '0' }),
+    tot: S.get({ font: F({ sz: 12, b: true }), border: box, align: { h: 'center' }, numFmt: '_(* #,##0_);_(* \\(#,##0\\);_(* "-"??_);_(@_)' }),
+    day: S.get({ font: { name: 'Arial', sz: 10, color: 'FF000000' }, border: box, align: { h: 'center' } }),
+    cardT: S.get({ font: F({ sz: 12, b: true }), align: { h: 'left' } }),
+    cardS: S.get({ font: F({ b: true }), align: { h: 'left' } }),
+    cardH: S.get({ font: F({ b: true }), fill: 'FFD9E1F2', border: box, align: { ...mid, wrap: true } }),
+    cardC: S.get({ font: F(), border: box, align: { h: 'center', wrap: true } }),
+    cardK: S.get({ font: F({ b: true }), border: box, align: { h: 'left', wrap: true } }),
+    figL: S.get({ font: F(), border: box, align: { h: 'left' } }),
+    figA: S.get({ font: F({ b: true }), border: box, align: { h: 'left' } }),
+    // the approval form
+    apT: S.get({ font: F({ sz: 14, b: true }), align: mid }),
+    apH: S.get({ font: F({ sz: 12, b: true, color: 'FFFFFFFF' }), fill: 'FFC00000', border: box, align: mid }),
+    apC: S.get({ font: F(), border: box, align: { h: 'center' } }),
+    apN: S.get({ font: F(), border: box, align: { h: 'left' } }),
+    apP: S.get({ font: F(), border: box, align: { h: 'center' }, numFmt: '0%' }),
+    apE: S.get({ font: F(), border: box, align: { h: 'center' }, numFmt: '0' }),
+    apTot: S.get({ font: F({ sz: 12, b: true, color: 'FFFFFFFF' }), fill: 'FFC00000', border: box, align: { h: 'center' }, numFmt: '_(* #,##0_);_(* \\(#,##0\\);_(* "-"??_);_(@_)' }),
+    apSH: S.get({ font: { name: 'Verdana', sz: 8, b: true, color: 'FFFFFFFF' }, fill: 'FFC00000', border: box, align: mid }),
+    apS: S.get({ font: { name: 'Verdana', sz: 8, color: 'FF000000' }, border: box, align: { ...mid, wrap: true } }),
+  };
+  const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'en', { sensitivity: 'base' });
+  /** rows by ID, for the IDs that appear once in L (a lookup by an ID two rows share would read the first of them) */
+  const once = L => { const n = new Map(); L.forEach(r => { const k = key(r.id); if (k) n.set(k, (n.get(k) || 0) + 1); }); return new Map(L.filter(r => n.get(key(r.id)) === 1).map(r => [key(r.id), r])); };
+  const ids = once(people);   // a person whose ID is not theirs alone gets typed values, not lookups
+  const write = (sh, r, c, v, s, f) => sh.set(r, c, v == null || v === '' ? null : v, s, f || undefined);
+
+  // ---------------- the data sheets (the department sheets read them by ID, so their rows are known first)
+  // Tardiness+attendenced: each person's code for every day, the counted columns, scheduled and actual days, minutes late; the block
+  // on the right (ID, Name, Scheduled days, Actual days, Tardy) is what the department sheets look up
+  const CODES = (CNT.sched || []).map(K.dayCode), iAbs = (CNT.sched || []).indexOf('Absent'), PEN = CNT.absentExtra > 0 || CNT.absentFlat > 0;
+  const TA = new Sheet(TAR); TA.tab = 'FFFF0000'; TA.freeze = [2, 5];
+  ['ID', 'Name', 'Team', 'Dep'].forEach((h, j) => TA.set(1, j + 1, h, st.headT));
+  for (let d = 1; d <= ND; d++) { TA.set(1, 4 + d, new Date(Date.UTC(md.y, md.m - 1, d)), st.dayH); TA.width(4 + d, 8.5); }
+  const T0 = 5 + ND, TH = ['Tardy', ...CODES.map(c => c.head), 'Attend', 'Scheduled days', 'Actual days', 'Review Notes'];
+  TH.forEach((h, j) => { TA.set(1, T0 + j, h, st.headT); TA.width(T0 + j, 11); });
+  const cA = T0 + 1 + CODES.length, M0 = T0 + TH.length + 1;   // Attend; the lookup block's first column (its ID), after a gap
+  ['ID', 'Name', 'Scheduled days', 'Actual days', 'Tardy'].forEach((h, j) => TA.set(1, M0 + j, h, st.headT));
+  [[1, 12], [2, 32], [3, 11], [4, 7]].forEach(([c, w]) => TA.width(c, w)); TA.width(cA + 3, 30); TA.width(M0, 12); TA.width(M0 + 1, 32); TA.heights[1] = 30;
+  const att = md.att || [], fd = colL(5), ld = colL(4 + ND);
+  att.forEach((r, i) => {
+    const R = 2 + i, rg = `${fd}${R}:${ld}${R}`, actual = r.actual ?? r.attend ?? 0;
+    write(TA, R, 1, idv(r.id), st.plain); write(TA, R, 2, r.name, st.name); write(TA, R, 3, r.team, st.plain); write(TA, R, 4, r.dep, st.plain);
+    for (let j = 0; j < ND; j++) write(TA, R, 5 + j, (r.days || [])[j], st.day);
+    TA.set(R, T0, r.tardy || 0, st.plain);
+    // the counts as COUNTIF reads the days (a day the rules count otherwise, such as late beyond the limit, keeps Cadence's number)
+    const dd = (r.days || []).slice(0, ND), n = (r.counts || []).map(x => x ?? 0), at0 = r.attend ?? 0;
+    CODES.forEach((c, j) => TA.set(R, T0 + 1 + j, n[j] ?? 0, st.plain, cif(dd, c.crit) === (n[j] ?? 0) ? `COUNTIF(${rg},"${c.crit}")` : undefined));
+    TA.set(R, cA, at0, st.plain, cif(dd, 'Attend') + dd.filter(isNum).length === at0 ? `COUNTIF(${rg},"Attend")+COUNT(${rg})` : undefined);
+    TA.set(R, cA + 1, r.sched ?? 0, st.plain, `SUM(${C.ref(R, T0 + 1)}:${C.ref(R, cA)})`);
+    if (!PEN) TA.set(R, cA + 2, actual, st.plain, C.ref(R, cA));
+    else {   // Actual days = MIN(Attend, MAX(fewest, Attend - the days taken off for absence)), as the month's rules count them
+      const a = C.ref(R, cA), x = iAbs >= 0 && CNT.absentPer === 'day' ? C.ref(R, T0 + 1 + iAbs) : null;
+      const off = x ? [CNT.absentExtra ? `${CNT.absentExtra}*${x}` : '', CNT.absentFlat ? `IF(${x}>0,${CNT.absentFlat},0)` : ''].filter(Boolean).join('+') : String(r.extra || 0);
+      TA.set(R, cA + 2, actual, st.plain, `MIN(${a},MAX(${CNT.countedMin},${a}-(${off})))`);
+    }
+    write(TA, R, cA + 3, r.note, st.plain);
+    write(TA, R, M0, idv(r.id), st.plain); write(TA, R, M0 + 1, r.name, st.name);
+    TA.set(R, M0 + 2, r.sched ?? 0, st.plain, C.ref(R, cA + 1)); TA.set(R, M0 + 3, actual, st.plain, C.ref(R, cA + 2)); TA.set(R, M0 + 4, r.tardy || 0, st.plain, C.ref(R, T0));
+  });
+  TA.filter = `A1:${colL(M0 + 4)}${att.length + 1}`;
+  const TL = n => `${sq(TAR)}!${colL(M0)}:${colL(M0 + n - 1)}`, attBy = once(att);
+
+  // NPS: each agent's DRC-CSAT (Count Response, Score, Final score) and the average under them
+  const NP = new Sheet(NPS); NP.grid = true;
+  ['ID', 'Employee Name', 'Count Response', 'Score', ' Final score'].forEach((h, j) => NP.set(1, j + 1, h, st.headN));
+  [[1, 13], [2, 34], [3, 15], [4, 10], [5, 13]].forEach(([c, w]) => NP.width(c, w));
+  const nps = (md.nps || []).slice().sort(byName);
+  nps.forEach((r, i) => { const R = 2 + i; write(NP, R, 1, idv(r.id), st.plain); write(NP, R, 2, r.name, st.name); write(NP, R, 3, r.count, st.plain); write(NP, R, 4, r.score, st.plain); write(NP, R, 5, r.final, st.pct); });
+  if (nps.length && nps.some(r => isNum(r.final))) { const R = nps.length + 2, a = avg(nps.map(r => r.final)); NP.set(R, 4, a, st.pct, `AVERAGE(E2:E${R - 1})`); NP.set(R, 7, a, st.pct, `D${R}`); }
+  NP.filter = `A1:E${nps.length + 1}`; const npsBy = once(nps);
+
+  // QA results: each evaluated person's Calls Score, CR and TKT and their average; the averages under them (TKT Evaluation)
+  const QA = new Sheet(QAR); QA.grid = true;
+  ['ID', 'Champion Names', 'Team', 'Calls Score', 'CR', 'TKT ', 'Final '].forEach((h, j) => QA.set(1, j + 1, h, st.headQ));
+  [[1, 13], [2, 34], [3, 10], [4, 12], [5, 10], [6, 10], [7, 10]].forEach(([c, w]) => QA.width(c, w));
+  const qa = (md.qa || []).slice().sort(byName), qaAvgRow = qa.length + 2, qaCol = { 4: 'calls', 5: 'cr', 6: 'tkt' };
+  qa.forEach((r, i) => {
+    const R = 2 + i; write(QA, R, 1, idv(r.id), st.plain); write(QA, R, 2, r.name, st.name); write(QA, R, 3, r.team, st.plain);
+    write(QA, R, 4, r.calls, st.pct); write(QA, R, 5, r.cr, st.pct); write(QA, R, 6, r.tkt, st.pct);
+    const a = avg([r.calls, r.cr, r.tkt]); QA.set(R, 7, a, st.pct, a == null ? undefined : `AVERAGE(D${R}:F${R})`);
+  });
+  if (qa.length) [4, 5, 6, 7].forEach(c => { const a = avg(qa.map(r => (c === 7 ? avg([r.calls, r.cr, r.tkt]) : r[qaCol[c]]))); QA.set(qaAvgRow, c, a, st.pct, a == null ? undefined : `AVERAGE(${colL(c)}2:${colL(c)}${qaAvgRow - 1})`); });
+  QA.filter = `A1:G${qa.length + 1}`; const qaBy = once(qa);
+
+  // AHT: each person's AHT in seconds; Adherance & Utilization: each person's average adherence
+  const AH = new Sheet(AHTS); AH.grid = true;
+  ['ID', 'Name', 'Team', 'AHT'].forEach((h, j) => AH.set(1, j + 1, h, st.headA)); [[1, 13], [2, 34], [3, 11], [4, 10]].forEach(([c, w]) => AH.width(c, w));
+  const aht = (md.aht || []).slice().sort(byName);
+  aht.forEach((r, i) => { const R = 2 + i; write(AH, R, 1, idv(r.id), st.plain); write(AH, R, 2, r.name, st.name); write(AH, R, 3, r.team, st.plain); write(AH, R, 4, r.sec, st.n0); });
+  AH.filter = `A1:D${aht.length + 1}`; const ahtBy = once(aht);
+  const AD = new Sheet(ADH); AD.tab = 'FF0070C0';
+  ['ID', 'Name', 'Team', 'Avg Adherence (%)'].forEach((h, j) => AD.set(1, j + 1, h, st.headU)); [[1, 13], [2, 34], [3, 11], [4, 17]].forEach(([c, w]) => AD.width(c, w));
+  const adh = (md.adh || []).slice().sort(byName);
+  adh.forEach((r, i) => { const R = 2 + i; write(AD, R, 1, idv(r.id), st.plain); write(AD, R, 2, r.name, st.name); write(AD, R, 3, r.team, st.plain); write(AD, R, 4, r.avg, isNum(r.avg) ? st.pct : st.plain); });
+  AD.filter = `A1:D${adh.length + 1}`; const adhBy = once(adh);
+
+  // ---------------- the month's figures: worked out first, as the department sheets point at their rows on the Virgin sheet
+  const vir = md.virgin || [], fri = md.friendi || [];
+  const FG = md.figs || {}, figVal = {}, figRow = {}, vTot = vir.length + 3, fig0 = vTot + 1;
+  const ofCard = g => people.filter(p => p.card === g);
+  FIGS.forEach(([k0, , , , how], i) => {
+    figRow[k0] = fig0 + 1 + i;
+    if (typeof how === 'number') { const a = avg(FIGS.slice(i - how, i).map(x => figVal[x[0]])); figVal[k0] = isNum(FG[k0]) ? FG[k0] : a; }
+    else if (!how) figVal[k0] = isNum(FG[k0]) ? FG[k0] : null;
+  });
+  figVal.ctperf = avg(ofCard('CT').map(p => p.finalPct));
+  figVal.smperf = avg(ofCard('SM').map(p => p.finalPct));
+  figVal.smutil = avg(ofCard('SM').map(p => p.vals && p.vals.adh));
+  figVal.tkt = qa.length ? avg(qa.map(q => q.tkt)) : null;
+
+  // ---------------- the department sheets
+  const deptAt = new Map(), lqCells = [];   // card key → where its people are; the leaders' Quality of Work cells, once the table is written
+  for (const D of DEPTS) {
+    const sh = new Sheet(D.name); sh.grid = true; if (D.freeze) sh.freeze = D.freeze;
+    let R = 1; const done = [];
+    for (const g of D.groups) {
+      const card = cards[g]; if (!card) continue;
+      const L = ofCard(g).sort(byName); if (!L.length && g !== D.groups[0]) continue;
+      const H = headOf(g, card), lead = D.team ? 3 : 2, v0 = lead + 1, cFR = v0 + H.length * 2, cFP = cFR + 1, cS = cFP + 1, cA2 = cS + 1, cDP = cA2 + 1, cT = cDP + 1, cE = cT + 1, cN = cE + 1;
+      ['ID', 'Name', ...(D.team ? ['Team'] : [])].forEach((h, j) => sh.set(R, j + 1, h, st.head));
+      H.forEach(([, l], i) => { sh.set(R, v0 + i * 2, l, st.head); sh.set(R, v0 + i * 2 + 1, D.rank, st.head); });
+      ['Final ranking %', 'Final %', D.days[0], D.days[1], 'Actual Days %', 'Incentive Target', 'Earned SR', ...(D.note ? [D.note] : [])].forEach((h, j) => sh.set(R, cFR + j, h, st.head));
+      sh.heights[R] = 31.2;
+      const first = R + 1, rows = new Map();
+      L.forEach((p, i) => {
+        const r = first + i, id = key(p.id), mine = ids.has(id) && /^\d/.test(id); rows.set(id, r);
+        write(sh, r, 1, idv(p.id), st.plain); write(sh, r, 2, p.name, st.name); if (D.team) write(sh, r, 3, p.spv, st.plain);
+        const terms = []; let wSum = 0, raw = 0;
+        H.forEach(([kid, , src = ''], i2) => {
+          const k = card.kpis[i2], v = p.vals ? p.vals[kid] ?? null : null, rk = p.ranks ? p.ranks[kid] ?? null : null, c = v0 + i2 * 2;
+          const dur = /^fig:(aht|resolution)/.test(src), fmt = v === 'NA' ? st.plain : k.unit === 'pct' ? st.pct : dur ? (/resolution/.test(src) ? st.clock : st.sec) : st.n0;
+          const xv = v === 'NA' ? 'NA' : !isNum(v) ? null : dur ? v / 86400 : v;
+          let f = null;
+          const look = (by, field, sheet, n) => { const x = mine ? by.get(id) : null; return x && same(x[field], v) ? `VLOOKUP(A${r},${sheet}!A:${colL(n)},${n},FALSE)` : null; };
+          if (src === 'nps') f = look(npsBy, 'final', NPS, 5);
+          else if (/^qa:/.test(src)) { const n = +src.slice(3); f = look(qaBy, qaCol[n], sq(QAR), n); }
+          else if (src === 'aht') f = look(ahtBy, 'sec', AHTS, 4);
+          else if (src === 'adh') f = look(adhBy, 'avg', sq(ADH), 4);
+          else if (src === 'tardy') { const x = mine ? attBy.get(id) : null; if (x && same(x.tardy || 0, v)) f = `VLOOKUP(A${r},${TL(5)},5,FALSE)`; }
+          else if (/^fig:/.test(src)) {
+            const base = src.slice(4).replace('@', ''), own = src.endsWith('@') ? `${base}:${/^virgin/i.test(p.brand || '') ? 'Virgin' : 'Friendi'}` : null;
+            const at = [own, base].filter(Boolean).find(x => figRow[x] && isNum(figVal[x])); if (at && same(figVal[at], v)) f = `Virgin!D${figRow[at]}`;
+          } else if (src === 'avg:CT' || src === 'avg:above') {
+            const G = src === 'avg:CT' ? done.filter(x => x.g === 'CT') : done;
+            const fps = people.filter(q => G.some(x => x.g === q.card)).map(q => q.finalPct);
+            if (G.length && G.every(x => x.cFP === G[0].cFP) && isNum(avg(fps)) && same(avg(fps), v)) f = `AVERAGE(${colL(G[0].cFP)}${Math.min(...G.map(x => x.first))}:${colL(G[0].cFP)}${Math.max(...G.map(x => x.last))})`;
+          } else if (src === 'lq' && D.lq && mine) lqCells.push({ id, r, c, v: xv });
+          sh.set(r, c, xv, fmt, f || undefined);
+          sh.set(r, c + 1, isNum(rk) ? rk : null, st.rank);
+          const w = p.weights && isNum(p.weights[kid]) ? p.weights[kid] : +k.weight || 0;
+          if (isNum(rk)) { terms.push(`${colL(c + 1)}${r}*${+w.toFixed(6)}`); wSum += w; raw += rk * w; }
+        });
+        // the final rank: each rank by its weight (scaled when a KPI has no rank, as Cadence scores it); rounded as the rules round it
+        const all = Math.abs(wSum - 1) < 1e-9, sum = terms.join('+'), frF = !terms.length || !isNum(p.finalRank) ? null : all ? sum : `(${sum})/${+wSum.toFixed(6)}`;
+        const frRaw = terms.length ? (all ? raw : raw / wSum) : null;
+        const frFx = !frF ? null : same(frRaw, p.finalRank) ? frF : CNT.rankDp >= 0 && same(roundTo(frRaw, CNT.rankDp), p.finalRank) ? `ROUND(${frF},${CNT.rankDp})` : null;
+        sh.set(r, cFR, p.finalRank ?? null, st.fr, frFx || undefined);
+        // the final %: the final rank out of 5 (a table of final %s, or a final % set by hand, is written as it is)
+        const FRc = `${colL(cFR)}${r}`, fq = isNum(p.finalRank) ? p.finalRank / 5 : null;
+        const fpFx = !isNum(p.finalPct) || fq == null || CNT.pctOf === 'table' ? null : same(fq, p.finalPct) ? (D.pctFx ? D.pctFx(FRc) : `${FRc}/5`) : CNT.pctDp >= 0 && same(roundXl(fq, CNT.pctDp), p.finalPct) ? `ROUND(${FRc}/5,${CNT.pctDp})` : null;
+        sh.set(r, cFP, p.finalPct ?? null, st.pct, fpFx || undefined);
+        // the days: from the Tardiness+attendenced sheet by ID; the days %, the target and the earned amount from them
+        const ax = mine ? attBy.get(id) : null;
+        sh.set(r, cS, p.sched ?? null, st.plain, ax && same(ax.sched ?? 0, p.sched) ? `VLOOKUP(A${r},${TL(3)},3,FALSE)` : undefined);
+        sh.set(r, cA2, p.actual ?? null, st.plain, ax && same(ax.actual ?? ax.attend ?? 0, p.actual) ? `VLOOKUP(A${r},${TL(4)},4,FALSE)` : undefined);
+        const S_ = `${colL(cS)}${r}`, A_ = `${colL(cA2)}${r}`, DP = `${colL(cDP)}${r}`, T_ = `${colL(cT)}${r}`, FP = `${colL(cFP)}${r}`, B = p.base ?? 1000;
+        sh.set(r, cDP, p.daysPct ?? null, st.pct, isNum(p.daysPct) && isNum(p.sched) && p.sched > 0 && same(p.actual / p.sched, p.daysPct) ? `${A_}/${S_}` : undefined);
+        // money as the month's rules keep it: exact (R15), or made whole SR (rounded, down or up)
+        const M = CNT.money || 'exact', whole = e => (M === 'round' ? `ROUND(${e},0)` : M === 'floor' ? `ROUNDDOWN(${e},0)` : M === 'ceil' ? `ROUNDUP(${e},0)` : e);
+        const mval = x => (M === 'round' ? Math.round(x) : M === 'floor' ? Math.floor(x + 1e-9) : M === 'ceil' ? Math.ceil(x - 1e-9) : x);
+        const tq = isNum(p.daysPct) ? p.daysPct * B : null;
+        sh.set(r, cT, p.target ?? null, st.sr, tq != null && isNum(p.target) && same(mval(tq), p.target) ? whole(`${DP}*${B}`) : undefined);
+        const E = p.earnedCalc ?? p.earned ?? null;
+        const eFx = !isNum(E) || !isNum(p.finalPct) || !isNum(p.target) ? null : M === 'exact' ? (same(p.finalPct * p.target, E) ? `${FP}*${T_}` : null)
+          : isNum(p.daysPct) && same(mval(B * p.daysPct * p.finalPct), E) ? whole(`${FP}*${DP}*${B}`) : null;
+        sh.set(r, cE, E, st.sr, eFx || undefined);
+        if (D.note) write(sh, r, cN, p.ok === false ? p.why || 'Not eligible' : null, st.note);
+      });
+      const last = first + L.length - 1;
+      if (D.filter && g === D.groups[0]) sh.filter = `A${first - 1}:${colL(D.note ? cN : cE)}${Math.max(first - 1, last)}`;   // filters on the header, as October
+      done.push({ g, first, last, cFP });
+      deptAt.set(g, { sheet: D.name, rows, first, last, cFP, cE, v0, H });
+      R = Math.max(R + 1, last + 1);
+    }
+    // Operation: the leaders' quality table (the EVAL part, 35%; the operations part, 65%, is the senior manager's) and its Final
+    if (D.lq) {
+      R += 2;
+      ['ID', 'Name', ...LQ_HEAD, 'Final'].forEach((h, j) => sh.set(R, j + 1, h, st.head)); sh.heights[R] = 31.2;
+      const at = new Map();
+      (md.lq || []).slice().sort(byName).forEach((x, i) => {
+        const r = R + 1 + i, items = x.items || [], tot = items.some(isNum) ? items.filter(isNum).reduce((a, b) => a + b, 0) : null;
+        write(sh, r, 1, idv(x.id), st.plain); write(sh, r, 2, x.name, st.name);
+        LQ_HEAD.forEach((h, j) => write(sh, r, 3 + j, isNum(items[j]) ? items[j] : null, st.pct));
+        sh.set(r, 3 + LQ_HEAD.length, tot, st.pct, `SUM(C${r}:${colL(2 + LQ_HEAD.length)}${r})`);
+        at.set(key(x.id), { r, v: tot });
+      });
+      R += 1 + (md.lq || []).length;
+      for (const o of lqCells) { const q = at.get(o.id); if (q && isNum(o.v) && same(q.v, o.v)) sh.set(o.r, o.c, o.v, st.pct, `${colL(3 + LQ_HEAD.length)}${q.r}`); }
+    }
+    // the card tables: each card's KPIs, scope, target, weight and the bands for ranks 5 to 1
+    R += 3;
+    for (const g of D.groups) {
+      const card = cards[g]; if (!card) continue;
+      const at = D.at || 2, sc = D.scope !== false, cK = at, cTg = sc ? at + 2 : at + 1, cW = cTg + 1, cB = cW + 1, H = headOf(g, card);
+      sh.set(R, cK, card.title || g, st.cardT); R++;
+      sh.set(R, cK, `Monthly (${Number(card.base || 1000).toLocaleString('en-US')} SAR)`, st.cardS); sh.set(R, cTg, 'Ranking', st.cardS); R++;
+      sh.set(R, cK, 'KPI', st.cardH); if (sc) sh.set(R, cK + 1, 'Scope', st.cardH); sh.set(R, cTg, 'Target', st.cardH); sh.set(R, cW, 'Weight (%)', st.cardH);
+      [5, 4, 3, 2, 1].forEach((n, j) => sh.set(R, cB + j, n, st.cardH)); R++;
+      const w0 = R;
+      card.kpis.forEach((k, i) => {
+        sh.set(R, cK, (H[i] && H[i][1]) || k.name, st.cardK);
+        if (sc) sh.set(R, cK + 1, k.fig ? (card.scope === 'brand' ? 'Own brand' : 'Virgin & FRiENDi') : null, st.cardC);
+        sh.set(R, cTg, K.target(k) || null, st.cardC); sh.set(R, cW, +k.weight || 0, st.pct);
+        bandTexts(k).forEach((t, j) => sh.set(R, cB + j, t || null, st.cardC)); R++;
+      });
+      sh.set(R, cK, 'Total:', st.cardK); sh.set(R, cW, card.kpis.reduce((a, k) => a + (+k.weight || 0), 0), st.pct, `SUM(${colL(cW)}${w0}:${colL(cW)}${R - 1})`); R += 3;
+    }
+    [[1, 13], [2, 32]].forEach(([c, w]) => sh.width(c, w)); for (let c = 3; c <= 24; c++) if (sh.widths[c] == null) sh.width(c, 14);
+    deptAt.set('#' + D.name, sh);
+  }
+
+  // ---------------- Virgin and FRiENDi: each person's final % and earned from their department sheet; the total; the figures
+  const brandSheet = (name, L) => {
+    const sh = new Sheet(name); sh.grid = true;
+    ['ID', 'Name', 'Team', 'Final %', 'Earned SR', 'Comment'].forEach((h, j) => sh.set(1, j + 1, h, name === 'Virgin' ? st.head : st.headF));
+    [[1, 13.3], [2, 39.3], [3, 19.1], [4, 12.6], [5, 15.6], [6, 36.3]].forEach(([c, w]) => sh.width(c, w)); sh.filter = `A1:F${L.length + 1}`;
+    L.forEach((p, i) => {
+      const r = 2 + i, at = deptAt.get(p.card), id = key(p.id), row = at && ids.has(id) && /^\d/.test(id) ? at.rows.get(id) : null;
+      write(sh, r, 1, idv(p.id), st.plain); write(sh, r, 2, p.name, st.name); write(sh, r, 3, p.team, st.plain);
+      const look = col => `VLOOKUP(A${r},${sq(at.sheet)}!A:${colL(col)},${col},FALSE)`;
+      sh.set(r, 4, p.finalPct ?? null, st.pct, row ? look(at.cFP) : undefined);
+      const earned = p.ok === false ? 0 : p.earned ?? null, dept = p.earnedCalc ?? p.earned ?? null;
+      sh.set(r, 5, earned, st.sr, row && p.ok !== false && isNum(earned) && same(dept, earned) ? look(at.cE) : undefined);   // not eligible: 0, and why
+      write(sh, r, 6, p.ok === false ? p.why || 'Not eligible' : null, st.note);
+    });
+    if (name !== 'Virgin') return sh;
+    sh.set(vTot, 5, L.reduce((a, p) => a + (p.ok === false ? 0 : isNum(p.earned) ? p.earned : 0), 0), st.tot, L.length ? `SUM(E2:E${L.length + 1})` : undefined);
+    sh.set(fig0, 2, 'KPI', st.cardH); sh.set(fig0, 3, 'Target', st.cardH); sh.set(fig0, 4, null, st.cardH);
+    FIGS.forEach(([k0, label, tg, fmt, how], i) => {
+      const r = figRow[k0], style = fmt === '0%' ? st.pct : fmt === '[s]' ? st.sec : st.clock, v = figVal[k0], xv = isNum(v) && (fmt === '[s]' || fmt === 'h:mm:ss') ? v / 86400 : v;
+      sh.set(r, 2, label, typeof how === 'number' ? st.figA : st.figL);
+      sh.set(r, 3, tg, typeof tg === 'string' ? st.plain : fmt === '[s]' ? st.n0 : style);
+      let f = null;
+      if (typeof how === 'number') { const parts = FIGS.slice(i - how, i).map(x => figVal[x[0]]); if (parts.some(isNum) && same(avg(parts), v)) f = `AVERAGE(D${r - how}:D${r - 1})`; }
+      else if (how === 'ct' || how === 'smperf' || how === 'smutil') {
+        const d = deptAt.get(how === 'ct' ? 'CT' : 'SM'), ai = d ? d.H.findIndex(h => h[0] === 'adh') : -1;
+        const col = !d || d.last < d.first ? 0 : how === 'smutil' ? (ai >= 0 ? d.v0 + ai * 2 : 0) : d.cFP;
+        if (col && isNum(v)) f = `AVERAGE(${sq(d.sheet)}!${colL(col)}${d.first}:${colL(col)}${d.last})`;
+      } else if (how === 'tkt' && qa.length && isNum(v)) f = `${sq(QAR)}!F${qaAvgRow}`;
+      sh.set(r, 4, xv ?? null, style, f || undefined);
+    });
+    return sh;
+  };
+  const VS = brandSheet('Virgin', vir), FS = brandSheet('FRiENDi', fri);
+
+  // ---------------- Approval Forms: "Final result For <Mon>. <YYYY> Incentive": the Virgin sheet's people, zero earners included
+  // (R24), their total and the four signatures (the names and designations of Supervisors › Set once)
+  const AF = new Sheet('Approval Forms'); AF.grid = true; AF.print = { onePage: true };   // printed on one page to be signed, as October
+  AF.set(1, 1, ` Final result For ${MON[md.m - 1]}. ${md.y} Incentive `, st.apT); AF.merge(1, 1, 1, 5); AF.heights[1] = 18;
+  ['ID', 'Name', 'Final %', 'Earned SR'].forEach((h, j) => AF.set(2, j + 1, h, st.apH)); AF.heights[2] = 15.6;
+  [[1, 14.66], [2, 38.89], [3, 21.89], [4, 12.33], [5, 17.11]].forEach(([c, w]) => AF.width(c, w));
+  const vOnce = once(vir);
+  vir.forEach((p, i) => {
+    const r = 3 + i, ok = vOnce.has(key(p.id)) && /^\d/.test(key(p.id));
+    write(AF, r, 1, idv(p.id), st.apC); write(AF, r, 2, p.name, st.apN);
+    AF.set(r, 3, p.finalPct ?? null, st.apP, ok ? `VLOOKUP(A${r},Virgin!A:D,4,FALSE)` : undefined);
+    AF.set(r, 4, p.ok === false ? 0 : p.earned ?? null, st.apE, ok ? `VLOOKUP(A${r},Virgin!A:E,5,FALSE)` : undefined);
+  });
+  const aT = 3 + vir.length;
+  [1, 2, 3].forEach(c => AF.set(aT, c, null, st.apTot)); AF.merge(aT, 1, aT, 3); AF.heights[aT] = 15.6;
+  AF.set(aT, 4, vir.reduce((a, p) => a + (p.ok === false ? 0 : isNum(p.earned) ? p.earned : 0), 0), st.apTot, vir.length ? `SUM(D3:D${aT - 1})` : undefined);
+  let r2 = aT + 2;
+  [null, null, 'Designation', 'Signature', 'Date'].forEach((h, j) => AF.set(r2, j + 1, h, st.apSH)); AF.merge(r2, 1, r2, 2); r2++;
+  (md.signers || []).forEach(([nm, des], i) => {
+    const n = i < 2 ? 2 : 3;   // as on the form: two rows for the first two, three for the others
+    for (let j = 0; j < n; j++) for (let c = 1; c <= 5; c++) AF.set(r2 + j, c, j === 0 && c === 1 ? nm || null : j === 0 && c === 3 ? des || null : null, st.apS);
+    AF.merge(r2, 1, r2 + n - 1, 2); AF.merge(r2, 3, r2 + n - 1, 3); AF.merge(r2, 4, r2 + n - 1, 4); AF.merge(r2, 5, r2 + n - 1, 5); r2 += n;
+  });
+
+  // the October file's order: the approval form, the two brands, the department sheets, the data sheets
+  return W.pack([AF, VS, FS, ...DEPTS.map(D => deptAt.get('#' + D.name)), NP, QA, AH, AD, TA], S);
+}
+return { build, fileName, bandTexts, DEPTS, HEAD, FIGS, LQ_HEAD };
+})(typeof Core !== 'undefined' ? Core : require('./core.js'), typeof Writer2 !== 'undefined' ? Writer2 : require('./writer2.js'), typeof Kpi !== 'undefined' ? Kpi : require('./kpi.js'));
+if (typeof module !== 'undefined') module.exports = WriterMCI;
 
 /* One-to-one and final (signed) forms as PDF. Dependency-free PDF writer: Helvetica, lines, boxes, one logo image. */
 'use strict';
@@ -25651,7 +26061,7 @@ function renderExport() {
   $('build').disabled = !ready || state.building;
   $('buildNote').textContent = ready ? 'The file is saved to your computer after you confirm.' : buildBlocker() + '.';
   $('sheets').innerHTML = sheetsHtml(!!state.ctx);
-  renderIncExport(); renderSlExport(); renderRepCard(); renderExpDone(); renderBuildAll();
+  renderIncExport(); renderMciCard(); renderSlExport(); renderRepCard(); renderExpDone(); renderBuildAll();
   $('sheets').closest('.card').hidden = !!freshBuild();
   const sc = $('success');
   sc.classList.remove('success', 'building', 'failed', 'sweep');
@@ -25763,6 +26173,7 @@ async function buildAll() {
     if (state.ctx) { await buildInc(); done.push('the incentive data workbook'); } else left.push('the incentive data workbook (no exports read)');
     const was = { ...state.history }, k = await saveMonthToHistory('Build all');
     if (k) { const old = was[k], now = state.history[k]; done.push(`${ymLabel(k)} in the history`); undoable(`${ymLabel(k)} ${old ? 'updated in' : 'added to'} the history`, { undo: () => { if (old) putHistory(old); else dropHistory(k); render(); }, redo: () => { putHistory(now); render(); }, keys: ['history/' + k] }); }
+    const mk = monthKey(); if (!mciBlocker(mk)) { if (await buildMci(mk, { quiet: true })) done.push('the workbook for higher management'); else left.push(`the workbook for higher management (${state.mciErr || 'not saved'})`); }
     const d = slData(monthKey()); if (d && d.rows.length) { await buildSl(); done.push('Smart-Link\'s attendance file'); }
   } catch (e) { left.push(String((e && e.message) || e)); }
   finally { SAVESET = null; }
@@ -25779,14 +26190,14 @@ function renderBuildAll() {
   const b = $('buildAll'); if (!b) return;
   const ready = canBuild(), busy = state.building || state.incBuilding || state.slBuilding || !!SAVESET, k = monthKey(), sl = slData(k), B = state.builtAll;
   b.disabled = !ready || busy;
-  const L = [['The deduction workbook (the monthly report)', true, ''], ['The incentive data workbook', !!state.ctx, 'it needs the exports'], [`${ymLabel(k)} in the history`, true, ''], ["Smart-Link's attendance file", !!(sl && sl.rows.length), 'nobody on Smart-Link\'s list this month']];
+  const L = [['The deduction workbook (the monthly report)', true, ''], ['The incentive data workbook', !!state.ctx, 'it needs the exports'], [`${ymLabel(k)} in the history`, true, ''], ['The workbook for higher management', !mciWhyAll(k), mciWhyAll(k)], ["Smart-Link's attendance file", !!(sl && sl.rows.length), 'nobody on Smart-Link\'s list this month']];
   $('baWhat').innerHTML = L.map(([t, on, why]) => `<li class="${on ? '' : 'off'}">${esc(t)}${on ? '' : ` <span class="hint">(not this time: ${esc(why)})</span>`}</li>`).join('');
   $('baNote').textContent = !ready ? buildBlocker() + '.' : B ? `Built ${fmtWhen(B.at)}: ${B.done.join(', ')}.` : 'Everything the month needs, in one download, after one question.';
 }
 function askBuildAll(btn) {
   if (state.building || state.incBuilding || state.slBuilding || SAVESET) return;
   if (!canBuild()) { toast(buildBlocker() + '.'); return; }
-  const k = monthKey(), sl = slData(k), L = [`<b>${esc(fileNameOut())}</b>, the deduction workbook`, state.ctx ? 'the incentive data workbook' : '', `${esc(ymLabel(k))} ${state.history[k] ? 'updated in' : 'added to'} the history`, sl && sl.rows.length ? 'Smart-Link\'s attendance file' : ''].filter(Boolean);
+  const k = monthKey(), sl = slData(k), L = [`<b>${esc(fileNameOut())}</b>, the deduction workbook`, state.ctx ? 'the incentive data workbook' : '', `${esc(ymLabel(k))} ${state.history[k] ? 'updated in' : 'added to'} the history`, mciWhyAll(k) ? '' : `<b>${esc(WriterMCI.fileName(state.y, state.m))}</b>, the workbook for higher management`, sl && sl.rows.length ? 'Smart-Link\'s attendance file' : ''].filter(Boolean);
   $('baDlgBody').innerHTML = `<p>This makes, one after the other:</p><ul class="bawhat">${L.map(x => `<li>${x}</li>`).join('')}</ul>
     <p class="hint">They are saved in one zip on this computer, and each file is kept in Saved workbooks as when it is built on its own. Nothing is sent or uploaded.</p>
     ${state.issues.length ? `<p class="warnline"><svg class="sti" aria-hidden="true"><use href="#i-alert"/></svg>${plural(state.issues.length, 'name')} in the exports ${state.issues.length === 1 ? 'is' : 'are'} not on the roster and will be left out. Resolve ${state.issues.length === 1 ? 'it' : 'them'} on Import first.</p>` : ''}`;
@@ -33070,6 +33481,125 @@ function saveContact(f, v) {
   }).catch(() => {});
 }
 
+// ---------------------------------------------------------------- the incentive workbook for higher management (Master Document 6.3)
+// "Member Care Monthly incentive - <Mon> <YYYY>.xlsx" (WriterMCI): the final October 2026 workbook's 15 sheets, filled from the month as
+// the final result form has it (rowsByPid: a draft month scored again with today's inputs, or the final month with the senior
+// manager's decisions), the quality team's EVAL and DRC-CSAT, the month's figures, the incentive list and who signs (R24). Built on
+// the Build page (its own button, and Build all) and in the month close's stage E, and kept in Saved workbooks like the other builds.
+// Nothing else is stored.
+
+/** the incentive list's people in a month (the Virgin and FRiENDi sheets and the approval form): their pids, in the list's order */
+const mciListPids = k => { const map = k ? rowsByPid(k) : new Map(); return incListNow().map(it => it.pid).filter(pid => pid && map.has(pid)); };
+/** why the workbook cannot be built for a month ('' when it can) */
+function mciBlocker(k) {
+  if (!k || !monthData(k)) return `${k ? ymLabel(k) : 'The month'} is not in the history yet: build the month first`;
+  if (!rowsByPid(k).size) return `nobody in ${ymLabel(k)}'s results is in the roster`;
+  if (!mciListPids(k).length) return incListNow().some(it => it.pid) ? `nobody on the incentive list is in ${ymLabel(k)}'s results` : 'the incentive list is empty (the senior manager adds the people on the month close)';
+  return '';
+}
+/** Build all: why the workbook will not be among its files ('' when it will). Build all puts the month in the history first, so until
+    the month is there only the incentive list can stop it */
+function mciWhyAll(k) { return monthData(k) ? mciBlocker(k) : incListNow().some(it => it.pid) ? '' : 'the incentive list is empty (the senior manager adds the people on the month close)'; }
+/** the month as plain data for WriterMCI: everyone in the month's rows (the data sheets), those with a card with each KPI's value,
+    rank and weight as Cadence scored them (the department sheets), the incentive list's people (the Virgin and FRiENDi sheets) */
+function mciModel(k) {
+  if (mciBlocker(k)) return null;
+  const [y, m] = k.split('-').map(Number), ND = Core.daysIn(y, m), CNT = countFor(k), map = rowsByPid(k), cards = curCards(k).teams || {};
+  const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null), P = pid => state.roster.find(x => x._id === pid) || null;
+  const idOf = p => { const pp = effP(p._id) || p; return Core.cleanId(pp.nid) || normSpace(pp.nid) || ''; };
+  const nameOf = p => gname(effP(p._id) || p) || normSpace(p.name);
+  const spvOf = p => { const s = p.spv ? P(p.spv) : null; return s ? (nameOf(s).split(' ')[0] || '') : ''; };
+  const all = new Map(), att = [], aht = [], adh = [];
+  for (const [pid, r] of map) {
+    const p = P(pid); if (!p) continue;
+    const id = idOf(p), name = nameOf(p), brand = normBrand(p.brand), dep = normSpace(p.team);
+    // the data sheets: everyone in the month, each day's code as the month has it (with the supervisors' corrections)
+    const days = daysOfRow(r, ND), cd = Kpi.countDays(days, CNT);
+    att.push({ id, name, team: brand, dep, days, tardy: num(r.tardy) || 0, counts: CNT.sched.map(c => cd.byCode[c] || 0), attend: cd.attended, sched: cd.sched, actual: cd.counted, extra: cd.extra });
+    if (num(r.aht) != null) aht.push({ id, name, team: brand, sec: r.aht });
+    if (num(r.adh) != null) adh.push({ id, name, team: brand, avg: r.adh });
+    // a person's KPIs as their row keeps them: [name, weight %, target, result, rank, band] in the card's order, and the values
+    const ck = cardKeyOf(p, k), card = ck ? cards[ck] : null, T = card && Array.isArray(r.kpi) && r.kpi.length === card.kpis.length ? r.kpi : null;
+    const kx = r.kx || {}, mm = kx.mm || CNT.missing, kv = r.kv || {}, vals = {}, ranks = {}, weights = {};
+    if (card) card.kpis.forEach((kk, i) => {
+      const t = T ? T[i] : null, na = !!t && t[3] === Kpi.fmtVal(kk, Kpi.NA), rk = t ? num(t[4]) : null;
+      vals[kk.id] = na ? 'NA' : num(kv[kk.id]);
+      ranks[kk.id] = rk != null ? rk : t && !na && mm === 'rank1' ? 1 : null;   // a KPI with no value ranks 1 when the rules say so
+      weights[kk.id] = t && num(t[1]) != null ? t[1] / 100 : +kk.weight || 0;
+    });
+    const el = r._el || (Array.isArray(r.inelig) && r.inelig.length ? { ok: false, why: r.inelig } : null), ok = !el || el.ok !== false;
+    const sp = spvOf(p);
+    all.set(pid, { pid, id, name, brand, dep, card: card ? ck : '', base: num(kx.b) ?? num(r.base) ?? baseOf(p, r, k), team: brand === 'Virgin' ? sp || 'Management' : dep, spv: sp,
+      vals, ranks, weights, finalRank: num(r.fr), finalPct: num(r.fin), sched: num(r.ks), actual: num(r.ka),
+      daysPct: num(kx.dp) ?? (num(r.ks) ? (num(r.ka) || 0) / r.ks : null), target: num(r.kt), earned: ok ? num(r.earned) : 0,
+      earnedCalc: num(r.earnedCalc) ?? num(r.earned), ok, why: ok ? '' : (el.why || []).join('; ') || 'Not eligible' });
+  }
+  const people = [...all.values()].filter(x => x.card);
+  // R24: the list's Virgin people by final %, highest first; its FRiENDi people by name
+  const byName = (a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' });
+  const L = mciListPids(k).map(pid => all.get(pid)).filter(Boolean);
+  const virgin = L.filter(x => x.brand === 'Virgin').sort((a, b) => (b.finalPct ?? -1) - (a.finalPct ?? -1) || byName(a, b));
+  const friendi = L.filter(x => x.brand !== 'Virgin').sort(byName);
+  // NPS: each agent's DRC-CSAT as it was ranked (one value for every agent until each has their own, R23)
+  const nps = people.filter(x => typeof x.vals.csat === 'number').map(x => ({ id: x.id, name: x.name, final: x.vals.csat }));
+  // QA results and the leaders' quality table: the quality team's EVAL for the month
+  const Q = state.quality[k] || {}, qa = [], lq = [];
+  for (const pid of Object.keys(Q.rows || {})) {
+    const p = P(pid), q = qRow(k, pid); if (!p || !q) continue;
+    const kp = q.kpi || {}, x = { calls: num(kp.qobs), cr: num(kp.fcr), tkt: num(kp.emp) }; if (x.calls == null && x.cr == null && x.tkt == null) continue;
+    const dep = normSpace(p.team), brand = normBrand(p.brand);
+    qa.push({ id: idOf(p), name: nameOf(p), team: ['SM', 'TS'].includes(dep) ? dep : brand === 'Virgin' ? 'Virgin' : 'FRiENDi', ...x });
+  }
+  for (const [pid, l] of Object.entries(Q.leaders || {})) {
+    const p = P(pid); if (!p || !l) continue; const it = l.items || {};
+    lq.push({ id: idOf(p), name: nameOf(p), items: [...LEADER_ITEMS.map(([id]) => num(it[id])), ...Array(7).fill(null)] });
+  }
+  // the month's figures (6.5), one per brand, as typed on Import › Resolve; DRC-CSAT is the quality team's one number (R23)
+  const FX = state.kfig[k] || {}, fv = (id, b) => num(FX[id] && FX[id][b]);
+  const brands = id => { const v = ['Virgin', 'Friendi', 'Friendi Pay'].map(b => fv(id, b)).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const figs = { 'qos:Virgin': fv('fqos', 'Virgin'), 'qos:Friendi': fv('fqos', 'Friendi'), qos: fv('fqos', 'all'),
+    'aht:Virgin': fv('aht', 'Virgin'), 'aht:Friendi': fv('aht', 'Friendi'), aht: fv('aht', 'all'),
+    'sla:Virgin': fv('sl', 'Virgin'), 'sla:Friendi': fv('sl', 'Friendi'), 'sla:Friendi Pay': fv('sl', 'Friendi Pay'), sla: fv('sl', 'all'),
+    fcr: csatAll(k), 'ccadh:Virgin': fv('radh', 'Virgin'), 'ccadh:Friendi': fv('radh', 'Friendi'), ccadh: fv('radh', 'all'),
+    resolution: fv('dres', 'all') ?? brands('dres'), cresp: fv('cresp', 'all') ?? brands('cresp') };
+  // each card with its base for the card tables' "Monthly (… SAR)": the card's own pay (Virgin's when it has one a brand), else the base
+  const B = basesNow(k), base0 = B.Virgin != null ? B.Virgin : curCards(k).base || 1000;
+  const cardsOut = Object.fromEntries(Object.entries(cards).map(([ck, c]) => [ck, { ...c, base: c.pay == null ? base0 : typeof c.pay === 'object' ? Number(c.pay.Virgin) || base0 : Number(c.pay) || base0 }]));
+  return { y, m, nd: ND, count: CNT, cards: cardsOut, people, virgin, friendi, att, nps, qa, aht, adh, lq, figs, signers: signersNow() };
+}
+/** the workbook's bytes and name for a month (null, with why, when it cannot be made) */
+async function mciBytes(k) {
+  const why = mciBlocker(k); if (why) return { why };
+  const md = mciModel(k), [y, m] = k.split('-').map(Number);
+  return { fn: WriterMCI.fileName(y, m), bytes: await WriterMCI.build(md), md };
+}
+/** build it, save it (one more file in the zip when Build all or the month close collects them) and keep it in Saved workbooks */
+async function buildMci(k, o = {}) {
+  if (state.mciBuilding) return false;
+  state.mciBuilding = true; state.mciErr = ''; if (!o.quiet) renderExport();
+  try {
+    const x = await mciBytes(k); if (!x.bytes) { state.mciErr = x.why; if (!o.quiet) toast(`The workbook for higher management was not built: ${x.why}.`); return false; }
+    const u8 = x.bytes instanceof Uint8Array ? x.bytes : new Uint8Array(x.bytes);
+    const ok = await save(x.fn, new Blob([u8], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    const kept = isBuilder() && k === monthKey() ? await repKeep(x.fn, u8, 'mci') : '';
+    if (ok || kept === 'ok') state.mciBuilt = { k, fn: x.fn, at: new Date().toISOString(), n: x.md.people.length };
+    if (!ok) state.mciErr = 'not saved';
+    return ok;
+  } catch (e) { state.mciErr = String(e && e.message ? e.message : e); if (!o.quiet) toast('Could not build the workbook for higher management: ' + state.mciErr); return false; }
+  finally { state.mciBuilding = false; if (!o.quiet) renderExport(); }
+}
+/** Build › the workbook for higher management: its name, what it needs, when it was built */
+function renderMciCard() {
+  const b = $('buildMci'); if (!b) return;
+  const k = monthKey(), why = mciBlocker(k), B = state.mciBuilt && state.mciBuilt.k === k ? state.mciBuilt : null;
+  $('mciName').textContent = WriterMCI.fileName(state.y, state.m);
+  b.disabled = !!why || !!state.mciBuilding || !!SAVESET;
+  b.innerHTML = state.mciBuilding ? '<span class="spin" aria-hidden="true"></span>Building…' : '<svg width="18" height="18" aria-hidden="true"><use href="#i-down"/></svg>Build the workbook';
+  const n = $('mciNote'); n.classList.toggle('warnline', !!why && !!monthData(k));
+  n.textContent = why ? `Not yet: ${why}.` : B ? `Saved ${B.fn} ${fmtWhen(B.at)}.` : `The 15 sheets of the final October 2026 workbook, with ${ymLabel(k)}'s results as the final result form has them: the approval form, Virgin and FRiENDi, the seven department sheets with live formulas, and the data sheets they read by National ID.`;
+}
+$('buildMci').addEventListener('click', () => buildMci(monthKey()));
+
 // ---------------------------------------------------------------- the Month page (Edition 2.0, Master Document 3.1, 4.4)
 // The month close as lanes, one per role, in the order the month is done: the WFM analysts (the month built), the quality team (the
 // Final EVAL), the senior manager, the supervisors (objections, one-to-ones), the WFM manager (the deduction email). The lane of
@@ -33081,7 +33611,7 @@ function saveContact(f, v) {
 //              are ready" email, in one action after one dialog
 //   C Follow   the supervisors' board, the objections sent to the senior manager (decided in place), Remind the late ones
 //   D Approve  the results for review to the VP, the decisions before Finalize, Finalize (its dialog says what locks)
-//   E Close    the final result form and the final incentive data, in one download
+//   E Close    the final result form, the final incentive data and the workbook for higher management, in one download
 // Every action is the one Supervisors › Month close runs (the same emails, records and ticks: cycle/<month>, steps/<month>,
 // final/<month>); the page only reads config/calendar, steps/<month>, cycle/<month>, spvdone and cyclelog. Nothing new is stored.
 Object.assign(state, { monOpen: {} });   // lanes opened or folded by hand, this session
@@ -33126,7 +33656,7 @@ function monStages(k) {
     { id: 'D', name: 'Approve', steps: ['review', 'final'], acts: can ? `<button type="button" class="btn sm" data-mon="D1">Send for VP review</button><button type="button" class="btn sm${locked ? '' : ' primary'}" data-mon="D2"${locked || !isSenior() ? ' disabled' : ''}>Finalize</button><button type="button" class="btn sm ghost" data-mon="res">Open Results</button>` : '',
       cap: `${noEl ? `${plural(noEl, 'person', 'people')} on the incentive list ${noEl === 1 ? 'is' : 'are'} not eligible by the rules: decide otherwise on Results where needed (each change is logged), then ` : 'The decisions before Finalize are on Results (each one logged); then '}Finalize: the month locks for everyone else and the agents see the final numbers.` },
     { id: 'E', name: 'Close', steps: ['finalmail', 'incFinal'], acts: can ? `<button type="button" class="btn sm primary" data-mon="E"${locked ? '' : ' disabled'}>Make the final emails</button>` : '',
-      cap: `The final result form (the approval form: everyone on the incentive list with their final % and earned SR) and the final incentive data, in one download.${locked ? '' : ' Finalize the month first.'}` },
+      cap: `The final result form (the approval form: everyone on the incentive list with their final % and earned SR), the final incentive data and the workbook for higher management (its 15 sheets, with the approval form), in one download.${locked ? '' : ' Finalize the month first.'}` },
   ];
   let next = '';
   for (const S of L) {
@@ -33169,14 +33699,15 @@ async function monIncDraft(k, stage) {
   for (let i = 0; i < 150 && (INCS.busy || INCS.k !== k); i++) await new Promise(r => setTimeout(r, 100));   // the saved incentive file is read
   return emlNow();
 }
-/** stage E: the final result form and the final incentive data, in one download */
+/** stage E: the final result form, the final incentive data and the workbook for higher management (6.3), in one download */
 async function monCloseDrafts(k) {
   if (SAVESET) return; const set = SAVESET = [];
-  try { await mail4('final'); await monIncDraft(k, 'final'); } finally { SAVESET = null; }
+  let mw = '';
+  try { await mail4('final'); await monIncDraft(k, 'final'); mw = mciBlocker(k); if (!mw && !(await buildMci(k, { quiet: true }))) mw = state.mciErr || 'not saved'; } finally { SAVESET = null; }
   if (!set.length) return;
   const zn = `${ymLabel(k)} - the final emails.zip`, files = await Promise.all(set.map(async x => ({ name: x.name, data: new Uint8Array(await x.blob.arrayBuffer()) })));
   const c = await saveRaw(zn, new Blob([await Core.writeZip(files)], { type: 'application/zip' }));
-  toast(c === 'ok' ? `Saved ${zn}: ${files.map(f => f.name).join(', ')}. Open each for a ready-to-send Outlook draft. Nothing was sent.` : saveMsg(c, zn), null, 12000);
+  toast(c === 'ok' ? `Saved ${zn}: ${files.map(f => f.name).join(', ')}. Open each email for a ready-to-send Outlook draft. Nothing was sent.${mw ? ` The workbook for higher management was not built: ${mw}.` : ''}` : saveMsg(c, zn), null, 12000);
 }
 /** stage B, after its dialog: the deadline, the agents' pages, the "One-to-ones are ready" draft */
 let monOpenK = '', monOpenDl = '';
@@ -37242,7 +37773,8 @@ $('upCard').addEventListener('click', async e => {
 });
 
 // ---------------------------------------------------------------- SAVED WORKBOOKS: every build is kept, locked, with the shared data
-// The monthly workbook and the incentive file are kept after each build (the latest of each kind per month) as locked records
+// The monthly workbook, the incentive file, the workbook for higher management and Smart-Link's file are kept after each build (the
+// latest of each kind per month) as locked records
 // like the rest of the data: Build › Saved workbooks downloads them again or deletes them. Only the WFM team opens them.
 const REP = { list: [], loaded: false, confirm: '' };
 async function repKeep(name, bytes, kind) {
@@ -37265,8 +37797,8 @@ function renderRepCard() {
   if (!REP.loaded) { repLoad(); return; }
   const L = REP.list.slice().sort((a, b) => String(b.k).localeCompare(String(a.k)) || String(a.kind).localeCompare(String(b.kind)));
   el.hidden = !L.length;
-  el.innerHTML = `<div class="cardhead"><div><h2 id="h-rep">Saved workbooks</h2><p class="cap">Each build is kept ${state.db && state.db.folder ? `in the data folder ${esc(state.db.name)}, locked like the rest of the data` : upMode() === 'db' ? 'with the shared data' : 'in this browser'}: the latest monthly workbook and incentive file of each month. Download one again here.</p></div></div>
-    <ul class="uplist">${L.map(m => `<li><span class="upn"><b dir="auto">${esc(m.name)}</b><small>${esc(ymLabel(m.k))} · ${m.kind === 'incentive' ? 'Incentive file' : m.kind === 'smartlink' ? 'Smart-Link attendance' : 'Monthly workbook'} · ${esc(fmtSize(m.size || 0))} · built by ${esc(m.by || 'someone')}, ${esc(fmtWhen(m.at))}</small></span><span class="upa"><button class="btn sm" data-repdl="${esc(m.id)}"><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Download</button><button class="btn sm ${REP.confirm === m.id ? 'danger' : 'ghost'}" data-repdel="${esc(m.id)}">${REP.confirm === m.id ? 'Delete it?' : 'Delete'}</button></span></li>`).join('')}</ul>`;
+  el.innerHTML = `<div class="cardhead"><div><h2 id="h-rep">Saved workbooks</h2><p class="cap">Each build is kept ${state.db && state.db.folder ? `in the data folder ${esc(state.db.name)}, locked like the rest of the data` : upMode() === 'db' ? 'with the shared data' : 'in this browser'}: the latest of each workbook for each month. Download one again here.</p></div></div>
+    <ul class="uplist">${L.map(m => `<li><span class="upn"><b dir="auto">${esc(m.name)}</b><small>${esc(ymLabel(m.k))} · ${m.kind === 'incentive' ? 'Incentive file' : m.kind === 'smartlink' ? 'Smart-Link attendance' : m.kind === 'mci' ? 'Workbook for higher management' : 'Monthly workbook'} · ${esc(fmtSize(m.size || 0))} · built by ${esc(m.by || 'someone')}, ${esc(fmtWhen(m.at))}</small></span><span class="upa"><button class="btn sm" data-repdl="${esc(m.id)}"><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Download</button><button class="btn sm ${REP.confirm === m.id ? 'danger' : 'ghost'}" data-repdel="${esc(m.id)}">${REP.confirm === m.id ? 'Delete it?' : 'Delete'}</button></span></li>`).join('')}</ul>`;
 }
 $('repCard').addEventListener('click', async e => {
   const d = e.target.closest('[data-repdl]'), x = e.target.closest('[data-repdel]');
@@ -43403,7 +43935,7 @@ renderBrand();
 render();
 initStorage();
 if (window.__mcBoot) window.__mcBoot.ran = true;   // the start guard: the page's script ran to its end
-window.__mc = { state, rep: () => REP, todayGo: g => todayGo(g), renderWs, setWs, setStep, setTab, renderDash, startViewAs, endViewAs, viewing, queueWrite, showGo, impLog: () => IMP_LOG.slice(), askBuild, openPerson, spvScore, monthFromDays, interAgg, formHash, liveRows, refresh, renderHistory, histAll, renderKpiTab, kpiEmailHtml, usesWorker: () => !!worker, pwCheck: Auth.check, curMail, incMailModel, mailModel, formPdf, openForm, snapNow, emlFile, openNotes, openRules, rulesFor, calSteps, objList, mtdProj, todayItems, fuBuild, fuStats, rowsByPid, teamReady, incListNow, incRows, srHidden, formFlow, replyNew, storeDay, rbAgentsDayOf: M => { RB.agentsModel = null; if (window.WFM) window.WFM._state.model = M; rbAgentsDay(); }, dmUnsent, qRow, eligFrom, rb: () => RB, wc: () => ({ WC, model: wcModel, deckBytes: wcDeckBytes, addFiles: wcAddFiles, paste: wcPasteRows }), upd: () => ({ ctx: updCtx, read: updRead, files: updFiles, apply: updApply, now: updNow }), pr: () => ({ PR, read: prRead, files: prFiles }), dedData: () => dedMailData(), applySettings,
+window.__mc = { state, rep: () => REP, todayGo: g => todayGo(g), renderWs, setWs, setStep, setTab, renderDash, startViewAs, endViewAs, viewing, queueWrite, showGo, impLog: () => IMP_LOG.slice(), askBuild, openPerson, spvScore, monthFromDays, interAgg, formHash, liveRows, refresh, renderHistory, histAll, renderKpiTab, kpiEmailHtml, usesWorker: () => !!worker, pwCheck: Auth.check, curMail, incMailModel, mailModel, formPdf, openForm, snapNow, emlFile, openNotes, openRules, rulesFor, calSteps, objList, mtdProj, todayItems, fuBuild, fuStats, rowsByPid, teamReady, incListNow, mciModel, mciBytes, buildMci, mciBlocker, incRows, srHidden, formFlow, replyNew, storeDay, rbAgentsDayOf: M => { RB.agentsModel = null; if (window.WFM) window.WFM._state.model = M; rbAgentsDay(); }, dmUnsent, qRow, eligFrom, rb: () => RB, wc: () => ({ WC, model: wcModel, deckBytes: wcDeckBytes, addFiles: wcAddFiles, paste: wcPasteRows }), upd: () => ({ ctx: updCtx, read: updRead, files: updFiles, apply: updApply, now: updNow }), pr: () => ({ PR, read: prRead, files: prFiles }), dedData: () => dedMailData(), applySettings,
   peopleSet: P => { state.people = P; watchSigs(); watchReplies(); watchObjs(); }, publishAgent: (pid, k) => publishAgent(pid, k), roleApply: () => applyRole() };   // for testing
 Object.assign(window.__mc, { cmpFiles, rcRun, rcPasted });   // reconcile: for testing
 Object.assign(window.__mc, { howHtml });   // How this was counted: for testing

@@ -41,7 +41,7 @@ const csv = rows => rows.map(r => r.map(v => (/[",]/.test(String(v)) ? `"${Strin
     p.on('pageerror', e => errs.push(`${user.role}: ${e.message}`));
     p.on('request', r => { if (/^(https?|wss?):/i.test(r.url())) net.push(r.url()); });
     if (o.at) await p.clock.setFixedTime(new Date(o.at));
-    await p.addInitScript(([fx, u]) => { eval(fx); window.__NOLOCK__ = true; window.__ROSTER__ = window.__FIX__.roster; window.__mcUser = u; try { localStorage.setItem('mc-today-toast:' + u.id, '2099-01-01'); } catch (e) { /* none */ } }, [fixture, user]);
+    await p.addInitScript(([fx, u]) => { eval(fx); window.__NOLOCK__ = true; window.__ROSTER__ = window.__FIX__.roster; window.__mcUser = u; try { const d = new Date(); localStorage.setItem('mc-today-toast:' + u.id, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); } catch (e) { /* none */ } }, [fixture, user]);
     await p.goto('file://' + page0); await p.waitForFunction(() => window.__mc && window.__mc.state.rosterReady, null, { timeout: 20000 });
     if (o.months !== false) await p.evaluate(() => { const M = window.__mc, F = window.__FIX__, S = M.state; S.history = JSON.parse(JSON.stringify(F.history)); S.finals = JSON.parse(JSON.stringify(F.finals || {})); S.histVer++; S.finVer++; S.wsMonth = '2026-09'; });
     if (o.store) await p.evaluate(() => { const mem = {}, copy = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v))); window.__mem = mem;

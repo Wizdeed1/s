@@ -5,7 +5,8 @@
 // 2. The senior manager closes the month in five stages, each one action: A the incentive data for review (the email made from
 //    the analysts' file, recorded); B the one-to-ones opened after one dialog (Cancel focused): the deadline filled from the
 //    calendar's day 9, kept in cycle/<month>, the "One-to-ones are ready" draft; C the board, Remind the late ones; D Send for VP
-//    review, Finalize (its own dialog); E the final result form and the final incentive data in one zip. Text stays text.
+//    review, Finalize (its own dialog); E the final result form, the final incentive data and the workbook for higher management
+//    (Master Document 6.3) in one zip. Text stays text.
 // 3. The deduction email as one card in three stages: For review with the Period coverage line, Corrections (the box), Final after
 //    the review deadline; My work says when the final is ready to make.
 // Made-up people and exports. Usage: node test/monthpage.cjs page.html exportsDir outDir
@@ -44,11 +45,17 @@ const unzip = async buf => { const z = await Core.readZip(buf), o = {}; for (con
   // ---- the analyst builds September (Build all), then looks at the Month page
   const a = await open({ id: 'u1', name: 'Yousef T.', username: 'yousef.t', role: 'user' });
   await mem(a);
-  await a.evaluate(() => { const M = window.__mc, F = window.__FIX__; M.state.history = Object.fromEntries(Object.entries(F.history).filter(([k]) => k !== '2026-09')); M.state.finals = F.finals; M.state.histVer++; M.setWs('build'); });
+  await a.evaluate(() => { const M = window.__mc, F = window.__FIX__; M.state.history = Object.fromEntries(Object.entries(F.history).filter(([k]) => k !== '2026-09')); M.state.finals = F.finals; M.state.histVer++;
+    M.state.incList = { items: M.state.roster.filter(q => q.team === 'CC' && q.status !== 'Inactive').slice(0, 3).map(q => ({ pid: q._id })), at: '', by: '' };   // three people on the incentive list
+    M.setWs('build'); });
   await a.setInputFiles('#picker', fs.readdirSync(exp).map(f => path.join(exp, f)));
   await a.waitForFunction(() => !window.__mc.state.pending.length && window.__mc.state.ctx && window.__mc.state.kpi && window.__mc.state.kpi.size > 0, null, { timeout: 40000 });
   await a.evaluate(() => window.__mc.setStep('export')); await a.waitForSelector('#buildAll:not([disabled])');
-  await a.click('#buildAll'); await a.waitForSelector('#dBuildAll:not([hidden])'); await dl(a, () => a.click('#baGo')); await a.waitForTimeout(1200);
+  await a.click('#buildAll'); await a.waitForSelector('#dBuildAll:not([hidden])');
+  const baBody = await a.evaluate(() => document.getElementById('baDlgBody').textContent.replace(/\s+/g, ' '));
+  const bz = await dl(a, () => a.click('#baGo')); await a.waitForTimeout(1200);
+  const bzn = Object.keys(await unzip(bz.bytes)).sort();
+  ok(/Member Care Monthly incentive - Sep 2026\.xlsx, the workbook for higher management/.test(baBody) && bzn.includes('Member Care Monthly incentive - Sep 2026.xlsx'), `Build all: the month goes into the history first, then the workbook for higher management is built from it (${bzn.join(', ')})`);
   await a.waitForTimeout(2500);   // the build's own writes land first
   const rec0 = await a.evaluate(async () => (await window.__mc.state.db.dump()).records.map(r => r.path).sort());
   await a.click('#wsSeg [data-ws="month"]'); await a.waitForSelector('#monBody details[data-lane]');
@@ -106,7 +113,14 @@ const unzip = async buf => { const z = await Core.readZip(buf), o = {}; for (con
   const ez = await dl(s, () => s.click('#monBody [data-mon="E"]')); await s.waitForTimeout(600);
   const Z = await unzip(ez.bytes), zn = Object.keys(Z).sort();
   const sentE = await s.evaluate(() => (window.__mc.state.cycles['2026-09'] || {}).sent || {});
-  ok(/^Sep 2026 - the final emails\.zip$/.test(ez.name) && zn.length === 2 && zn.some(n => /^Final result For Sep\. 2026 Incentive\.eml$/.test(n)) && zn.some(n => /incentive/i.test(n) && !/Final result/.test(n)), `E: one zip with the final result form and the final incentive data (${zn.join(', ')})`);
+  const wbn = zn.find(n => n === 'Member Care Monthly incentive - Sep 2026.xlsx');
+  ok(/^Sep 2026 - the final emails\.zip$/.test(ez.name) && zn.length === 3 && zn.some(n => /^Final result For Sep\. 2026 Incentive\.eml$/.test(n)) && zn.some(n => /incentive/i.test(n) && /\.eml$/.test(n) && !/Final result/.test(n)) && !!wbn, `E: one zip with the final result form, the final incentive data and the workbook for higher management (${zn.join(', ')})`);
+  if (wbn) {   // the workbook (Master Document 6.3): its 15 sheets, the list's Virgin people on the approval form, its FRiENDi people on theirs
+    const W = await unzip(Z[wbn]), sheets = [...W['xl/workbook.xml'].toString().matchAll(/<sheet name="([^"]+)"/g)].map(x => x[1]);
+    const L = await s.evaluate(() => { const m = window.__mc.mciModel('2026-09'); return { v: m.virgin.map(p => p.name), f: m.friendi.map(p => p.name) }; });
+    const x = n => n.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'), af = W['xl/worksheets/sheet1.xml'].toString(), fr = W['xl/worksheets/sheet3.xml'].toString();
+    ok(sheets.length === 15 && sheets[0] === 'Approval Forms' && L.v.length + L.f.length === 4 && L.v.every(n => af.includes(x(n))) && L.f.every(n => fr.includes(x(n))), `the workbook: ${sheets.length} sheets, the list's ${L.v.length} Virgin people on the approval form, ${L.f.length} on FRiENDi`);
+  }
   ok(sentE.final && sentE.incFinal, 'both are recorded as made');
   await s.evaluate(() => window.__mc.setWs('month')); await s.waitForSelector('#monBody .monstage'); G = await stages(s);
   ok(G.find(x => x.id === 'E').st === 'done' && G.find(x => x.id === 'D').st === 'done', `D and E are done (${G.map(x => `${x.id}:${x.st}`).join(' ')})`);

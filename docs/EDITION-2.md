@@ -13,7 +13,7 @@ changes, apart from the decisions of 2 December 2026, which are listed where the
 |---|---|---|
 | 1 · My work and hand-offs | My work on every first page; the bell opening the same list; every hand-off of Part 3.4 | Delivered |
 | 2 · The Daily run and the Weekly run | One drop, one check, Download all drafts, Mark all sent; both decks in one run | Delivered |
-| 3 · Import with Resolve, and Build all | One decision queue; Build all; Apply and rebuild; R10, R11, R15; the 15-sheet workbook for higher management | Delivered, but for the workbook for higher management, which waits for the final October 2026 workbook (its model, 6.3) |
+| 3 · Import with Resolve, and Build all | One decision queue; Build all; Apply and rebuild; R10, R11, R15; the 15-sheet workbook for higher management | Delivered (the workbook for higher management on 3 December 2026, from the final October 2026 workbook) |
 | 4 · The Month page and the five stages | Every role's lane; the senior manager's stages A to E; the deduction email's three stages | Delivered |
 | 5 · Supervisors and agents | The month strip; attendance in plain words; Send to WFM; forms that start written; Question this | Delivered, but for Send to WFM and the typed attendance line (below) |
 | 6 · Quality and getting in | The three quality stages; requests routed by "I am …"; Give all | Delivered |
@@ -99,7 +99,8 @@ markup from the data anywhere. Nothing new is stored.
 
 ## Phase 3 · Import with Resolve, and Build all
 
-**Delivered**, but for the workbook for higher management (below).
+**Delivered.** The workbook for higher management followed on 3 December 2026, once the final October 2026 workbook came
+(below).
 
 **The tabs** (Master Document 4.0). This month is **1 Import** (with Resolve), **2 Build** and **3 Deduction email**; the roster
 and the past months are kept under **Keep › People** and **Keep › History**, beside Data. Review is no longer a step of the month:
@@ -138,9 +139,9 @@ built again. Apply alone stays, and is the only button for whoever has not read 
 **The incentive file older than a later EVAL** (decided 2 December 2026) is in My work since phase 1; it is worked out from the
 time the quality record already keeps (`quality/<month>`), so no time of the link needs to be added to the record.
 
-**Not yet: the workbook for higher management** ("Member Care Monthly incentive - <Mon> <YYYY>", 6.3), typing the month's figures
-that feed it on Resolve's own cards (6.5; today the Values card opens KPI results, where they are typed), and the October 2026 test
-(9.2). The final October 2026 workbook is their model and their test.
+**Not yet:** typing the month's figures on Resolve's own cards (6.5; today the Values card opens KPI results, where they are
+typed), and the October 2026 test in full (9.2), which needs October's source exports. The workbook for higher management is
+delivered (below).
 
 **Nothing new is stored.** Resolve and Build all only read and run the existing actions; Not now lasts for the session, as in Fix
 the roster. `test/resolve.cjs` checks that nothing is added to the browser's storage.
@@ -169,6 +170,72 @@ the dialogs), `js/attupd.js` (Apply and rebuild), `js/today.js` (My work's lines
 `js/senior.js` (the Final result's exact amounts), `js/recon.js`, `js/rules.js`, `js/portal.js`, `js/agentws.js` (whole SR),
 `js/ui6/76_ux.css`.
 
+### The workbook for higher management (3 December 2026)
+
+**Delivered**, once the final October 2026 workbook came. "Member Care Monthly incentive - <Mon> <YYYY>.xlsx" (6.3, R24) is built
+the same way every month: the October file's 15 sheets in its order (Approval Forms, Virgin, FRiENDi, Operation, WF, Quality, TS
+and Digital, Complaint team, SM Team, CC, NPS, QA results, AHT, Adherance & Utilization, Tardiness+attendenced), with its sheet
+names, columns, header colours, blocks and widths. Only the October file's layout went into the code: every value comes from the
+month as Cadence has it, and no name, ID or figure of the October file is in the repository.
+
+- **Where it is built.** Build › *Incentive workbook for higher management* (its own button, which says what is still missing:
+  the month in the history, someone of the month on the incentive list); **Build all**, after the month goes into the history; and
+  the month close's **stage E**, in the same zip as the two final emails. Each build is kept in Saved workbooks as *Workbook for
+  higher management*, the latest per month, as the master's Build all keeps the incentive files.
+- **What it reads.** The month as the final result form has it (a draft month scored again with today's inputs, or the final
+  month with the senior manager's decisions): each person's values, ranks and weights as Cadence scored them, the days, the target
+  and the earned amount; the quality team's EVAL (QA results, the leaders' quality table) and DRC-CSAT (NPS); the month's figures
+  (under the Virgin sheet); the incentive list; the four signers (Supervisors › Set once).
+- **Live formulas, Cadence's numbers.** The department sheets read the data sheets by National ID (VLOOKUP); the ranks are numbers
+  worked out from the bands (R11); the final rank (each rank by its weight, scaled when a KPI has no rank, rounded as the rules
+  round it), the final %, the days %, the target and the earned amount (exact, R15, or whole SR under the rules' money setting)
+  are formulas. A formula is written only where it gives Cadence's own number. A final % set by hand, a value typed for one
+  person, an ID that is not a number or that two people share, or a count the rules make differently (a day late beyond the
+  limit, counted as absent) is written as the number itself, so the file always says what Cadence says.
+- **Who appears (R24).** Virgin: the incentive list's Virgin people by final %, highest first, with their team, final % and
+  earned read from their department sheet, the total two rows under them and the month's figures under that. FRiENDi: the list's
+  other people, by name. Someone not eligible has 0 typed on Virgin or FRiENDi with why in Comment; their department sheet still
+  works the amount out. The approval form ("Final result For <Mon>. <YYYY> Incentive") lists the Virgin sheet's people with the
+  same final % and earned, zero earners included, the total and the four signatures, set to print on one page. Filters where
+  October has them (Virgin, FRiENDi, CC and the data sheets).
+
+**The October file, read for its layout only** (in the session's scratch space, never in the repository). Its 575 typed ranks were
+worked out again from Cadence's bands: 571 agree. Of the 4 that differ, one is a Contact Rate of 98 typed as 5 where the bands
+give 4 (the "one rank a band too high" of 6.6), and three are CC quality ranks typed for an agent with no EVAL values. Every
+Quality of Work rank agrees with 6.4 (98% and up is 5), which settles that open point. The October test in full (9.2, October
+built again and compared with the file) needs October's source exports, which are not here (Open points).
+
+**Proof.** `test/mci.test.cjs` (15 checks, Node; made-up people on every card of the defaults, scored by `Kpi.score`): the name
+and the 15 sheets in order; the CC sheet's columns; each value read by National ID; the ranks as numbers; the final rank, final %,
+days %, target and earned as formulas; **every formula worked out again and compared with the value written with it** (a small
+evaluator, `test/xlsxcalc.cjs`: 901 formulas, then 899 with whole SR, an absence penalty and late days counted as absent); not
+eligible; a final % set by hand; a shared ID and a text ID; NA; Virgin, FRiENDi and their order; the figures; the Complaint team's
+averages and the leaders' quality table; the card tables; the approval form; a name with markup kept as text; every part well
+formed. LibreOffice, recalculating both made-up workbooks, gets the same value for every formula, with no error.
+`test/mcibook.cjs` (19 checks, browser): the card's three states and Build all's line; R24 on the fixture month (the list's
+Virgin people by final %, zero earners with why, FRiENDi and FRiENDi Pay by name, people off the list left out); the file built
+from the card, with 15 sheets and over 3,000 formulas, each giving back Cadence's number, and markup kept as text; Saved
+workbooks; rendering stores nothing. `test/monthpage.cjs`: Build all puts the month in the history and then builds the workbook
+into the same zip; stage E's zip holds the two final emails and the workbook (15 sheets, the list's people on the approval form).
+`npm test` passes. Every browser suite (`tools/runall.sh`, 55 with `mcibook`) passes against the built page except the three
+where the browser itself stops when a page with a data folder is opened again (folder, trust, datafolder, as before); `motion`
+missed one click once under the load of four suites at once (the More sheet still closing) and passes alone. Two suites, `undo`
+and `ux2`, silenced the once-a-day "late" toast with a date in 2099, but the page skips that toast only when the stored date is
+today's; from 3 December, when the made-up data's November build counts as late, the toast covered Undo's own. They now store
+today's date, as the other suites do (a test fix only; the page is unchanged). Every suite run again with its files kept and
+compared with the build before Edition 2.0: the same 46 files the same and the same 2 different as phases 3 to 6 (R15's whole-SR
+format). Compared with phase 6's run, which has the newer suites too: 67 files the same, and 3 zips whose insides were compared
+file by file. Build all's zip ("September 2026 - the month built") and stage E's ("Sep 2026 - the final emails") hold the same
+files as before plus the workbook for higher management. The weekly decks' zip differs only in its bytes; every deck and email in
+it is the same.
+
+**A fix in the shared writer.** `js/writer2.js` now escapes a sheet's name in the hidden name of its filter. No workbook had a
+filter on a sheet whose name holds an & (Adherance & Utilization) before, so no earlier file changes.
+
+**Code.** `js/writer_mci.js` (the workbook), `js/mcibook.js` (the month as its model, the card, the build), `js/ui3.js` (Build
+all, the card), `js/monthpage.js` (stage E), `js/uploads.js` (Saved workbooks), `js/ui3_body.html`, `js/writer2.js`, and the build
+lists (`js/combine.py`, `js/assemble_standalone.sh`, `js/assemble3.sh`).
+
 ## Phase 4 · The Month page and the five stages
 
 **Delivered.**
@@ -188,7 +255,7 @@ has it. Supervisors and the quality team keep their own pages (their part of the
 | B Open | Open the one-to-ones (one dialog, Cancel focused) | The deadline, filled from the calendar's day 9 and kept in `cycle/<month>`; each agent's month on their own page; the "One-to-ones are ready" draft |
 | C Follow | Remind the late ones | The supervisors' board and the objections sent to the senior manager, decided in place; the reminder goes to the supervisors not finished |
 | D Approve | Send for VP review; Finalize | The results for review to the VP; the people the rules leave out, with Results for the decisions; Finalize asks first, as before |
-| E Close | Make the final emails | The final result form and the final incentive data in one download (one zip, each draft the one its own button makes) |
+| E Close | Make the final emails | The final result form and the final incentive data in one download (one zip, each draft the one its own button makes), with the workbook for higher management (from 3 December 2026) |
 
 A stage is done when its steps are; the first one that is not is marked Next. Reopen stays on Results, outside Undo, as before.
 
@@ -307,14 +374,16 @@ page), `js/ui3_body.html` (the dialog), `js/ui6/76_ux.css`.
 
 ## Open points and inputs
 
-- **The final October 2026 incentive workbook** ("Member Care Monthly incentive - Oct 2026", the version sent to higher
-  management) is the model of phase 3's workbook: the same 15 sheets, columns, blocks and formulas (6.3), and the phase 3
-  acceptance test compares October 2026 built again with it. It is needed before phase 3's workbook is built. Only its layout
-  goes into the code; names, IDs and figures stay out of the repository.
+- **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the
+  workbook for higher management, now delivered (phase 3). Building October again and comparing the result with that file cell by
+  cell needs October's source exports (the four Genesys exports, the attendance, October's Final EVAL and DRC-CSAT).
+- **Four ranks typed in October differ from the bands**: a Contact Rate of 98 typed as 5, which the bands give as 4 (6.6), and
+  three quality ranks typed for an agent with no EVAL values. Cadence's workbook writes the ranks the bands give; to confirm with
+  the senior manager.
 - The bands' edge readings (an AHT of exactly 170 s, an SM-AHT of 180 s, a resolution time of 35:00 or 45:00) are Cadence's, to
   confirm with the senior manager (6.4).
-- **Quality of Work's bands** follow 6.4 on every card (98% and up is 5). The September 2026 file ranked the WF card's 95% as 5,
-  so this reading is to confirm against the October 2026 workbook when it comes.
+- **Quality of Work's bands** follow 6.4 on every card (98% and up is 5). Settled: the final October 2026 workbook ranks every
+  Quality of Work this way (the September 2026 file had ranked the WF card's 95% as 5).
 - **Send to WFM** (phase 5): where the entries a supervisor has typed but not sent are kept. The master's own suggestion is the
   team's file in Saved uploads, marked not sent (an existing record kind, with the permission decided on 2 December 2026); if you
   prefer another place, it is a new kind of record and needs your approval first (1.3).

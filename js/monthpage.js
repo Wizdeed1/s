@@ -9,7 +9,7 @@
 //              are ready" email, in one action after one dialog
 //   C Follow   the supervisors' board, the objections sent to the senior manager (decided in place), Remind the late ones
 //   D Approve  the results for review to the VP, the decisions before Finalize, Finalize (its dialog says what locks)
-//   E Close    the final result form and the final incentive data, in one download
+//   E Close    the final result form, the final incentive data and the workbook for higher management, in one download
 // Every action is the one Supervisors › Month close runs (the same emails, records and ticks: cycle/<month>, steps/<month>,
 // final/<month>); the page only reads config/calendar, steps/<month>, cycle/<month>, spvdone and cyclelog. Nothing new is stored.
 Object.assign(state, { monOpen: {} });   // lanes opened or folded by hand, this session
@@ -54,7 +54,7 @@ function monStages(k) {
     { id: 'D', name: 'Approve', steps: ['review', 'final'], acts: can ? `<button type="button" class="btn sm" data-mon="D1">Send for VP review</button><button type="button" class="btn sm${locked ? '' : ' primary'}" data-mon="D2"${locked || !isSenior() ? ' disabled' : ''}>Finalize</button><button type="button" class="btn sm ghost" data-mon="res">Open Results</button>` : '',
       cap: `${noEl ? `${plural(noEl, 'person', 'people')} on the incentive list ${noEl === 1 ? 'is' : 'are'} not eligible by the rules: decide otherwise on Results where needed (each change is logged), then ` : 'The decisions before Finalize are on Results (each one logged); then '}Finalize: the month locks for everyone else and the agents see the final numbers.` },
     { id: 'E', name: 'Close', steps: ['finalmail', 'incFinal'], acts: can ? `<button type="button" class="btn sm primary" data-mon="E"${locked ? '' : ' disabled'}>Make the final emails</button>` : '',
-      cap: `The final result form (the approval form: everyone on the incentive list with their final % and earned SR) and the final incentive data, in one download.${locked ? '' : ' Finalize the month first.'}` },
+      cap: `The final result form (the approval form: everyone on the incentive list with their final % and earned SR), the final incentive data and the workbook for higher management (its 15 sheets, with the approval form), in one download.${locked ? '' : ' Finalize the month first.'}` },
   ];
   let next = '';
   for (const S of L) {
@@ -97,14 +97,15 @@ async function monIncDraft(k, stage) {
   for (let i = 0; i < 150 && (INCS.busy || INCS.k !== k); i++) await new Promise(r => setTimeout(r, 100));   // the saved incentive file is read
   return emlNow();
 }
-/** stage E: the final result form and the final incentive data, in one download */
+/** stage E: the final result form, the final incentive data and the workbook for higher management (6.3), in one download */
 async function monCloseDrafts(k) {
   if (SAVESET) return; const set = SAVESET = [];
-  try { await mail4('final'); await monIncDraft(k, 'final'); } finally { SAVESET = null; }
+  let mw = '';
+  try { await mail4('final'); await monIncDraft(k, 'final'); mw = mciBlocker(k); if (!mw && !(await buildMci(k, { quiet: true }))) mw = state.mciErr || 'not saved'; } finally { SAVESET = null; }
   if (!set.length) return;
   const zn = `${ymLabel(k)} - the final emails.zip`, files = await Promise.all(set.map(async x => ({ name: x.name, data: new Uint8Array(await x.blob.arrayBuffer()) })));
   const c = await saveRaw(zn, new Blob([await Core.writeZip(files)], { type: 'application/zip' }));
-  toast(c === 'ok' ? `Saved ${zn}: ${files.map(f => f.name).join(', ')}. Open each for a ready-to-send Outlook draft. Nothing was sent.` : saveMsg(c, zn), null, 12000);
+  toast(c === 'ok' ? `Saved ${zn}: ${files.map(f => f.name).join(', ')}. Open each email for a ready-to-send Outlook draft. Nothing was sent.${mw ? ` The workbook for higher management was not built: ${mw}.` : ''}` : saveMsg(c, zn), null, 12000);
 }
 /** stage B, after its dialog: the deadline, the agents' pages, the "One-to-ones are ready" draft */
 let monOpenK = '', monOpenDl = '';

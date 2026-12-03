@@ -37,7 +37,7 @@ const K = '2026-09';
     p.on('request', r => { if (/^(https?|wss?):/i.test(r.url())) net.push(r.url()); });
     await p.addInitScript(([fx, u]) => {
       eval(fx); window.__NOLOCK__ = true; window.__ROSTER__ = window.__FIX__.roster; window.__mcUser = u;
-      try { localStorage.setItem('mc-today-toast:' + u.id, '2099-01-01'); } catch (e) { /* none */ }
+      try { const d = new Date(); localStorage.setItem('mc-today-toast:' + u.id, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); } catch (e) { /* none */ }
     }, [fixture, user || USERS[who]]);
     await p.goto('file://' + page0); await p.waitForFunction(() => window.__mc && window.__mc.state.rosterReady, null, { timeout: 20000 });
     await p.evaluate(k => {

@@ -216,7 +216,8 @@ $('upCard').addEventListener('click', async e => {
 });
 
 // ---------------------------------------------------------------- SAVED WORKBOOKS: every build is kept, locked, with the shared data
-// The monthly workbook and the incentive file are kept after each build (the latest of each kind per month) as locked records
+// The monthly workbook, the incentive file, the workbook for higher management and Smart-Link's file are kept after each build (the
+// latest of each kind per month) as locked records
 // like the rest of the data: Build › Saved workbooks downloads them again or deletes them. Only the WFM team opens them.
 const REP = { list: [], loaded: false, confirm: '' };
 async function repKeep(name, bytes, kind) {
@@ -239,8 +240,8 @@ function renderRepCard() {
   if (!REP.loaded) { repLoad(); return; }
   const L = REP.list.slice().sort((a, b) => String(b.k).localeCompare(String(a.k)) || String(a.kind).localeCompare(String(b.kind)));
   el.hidden = !L.length;
-  el.innerHTML = `<div class="cardhead"><div><h2 id="h-rep">Saved workbooks</h2><p class="cap">Each build is kept ${state.db && state.db.folder ? `in the data folder ${esc(state.db.name)}, locked like the rest of the data` : upMode() === 'db' ? 'with the shared data' : 'in this browser'}: the latest monthly workbook and incentive file of each month. Download one again here.</p></div></div>
-    <ul class="uplist">${L.map(m => `<li><span class="upn"><b dir="auto">${esc(m.name)}</b><small>${esc(ymLabel(m.k))} · ${m.kind === 'incentive' ? 'Incentive file' : m.kind === 'smartlink' ? 'Smart-Link attendance' : 'Monthly workbook'} · ${esc(fmtSize(m.size || 0))} · built by ${esc(m.by || 'someone')}, ${esc(fmtWhen(m.at))}</small></span><span class="upa"><button class="btn sm" data-repdl="${esc(m.id)}"><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Download</button><button class="btn sm ${REP.confirm === m.id ? 'danger' : 'ghost'}" data-repdel="${esc(m.id)}">${REP.confirm === m.id ? 'Delete it?' : 'Delete'}</button></span></li>`).join('')}</ul>`;
+  el.innerHTML = `<div class="cardhead"><div><h2 id="h-rep">Saved workbooks</h2><p class="cap">Each build is kept ${state.db && state.db.folder ? `in the data folder ${esc(state.db.name)}, locked like the rest of the data` : upMode() === 'db' ? 'with the shared data' : 'in this browser'}: the latest of each workbook for each month. Download one again here.</p></div></div>
+    <ul class="uplist">${L.map(m => `<li><span class="upn"><b dir="auto">${esc(m.name)}</b><small>${esc(ymLabel(m.k))} · ${m.kind === 'incentive' ? 'Incentive file' : m.kind === 'smartlink' ? 'Smart-Link attendance' : m.kind === 'mci' ? 'Workbook for higher management' : 'Monthly workbook'} · ${esc(fmtSize(m.size || 0))} · built by ${esc(m.by || 'someone')}, ${esc(fmtWhen(m.at))}</small></span><span class="upa"><button class="btn sm" data-repdl="${esc(m.id)}"><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Download</button><button class="btn sm ${REP.confirm === m.id ? 'danger' : 'ghost'}" data-repdel="${esc(m.id)}">${REP.confirm === m.id ? 'Delete it?' : 'Delete'}</button></span></li>`).join('')}</ul>`;
 }
 $('repCard').addEventListener('click', async e => {
   const d = e.target.closest('[data-repdl]'), x = e.target.closest('[data-repdel]');

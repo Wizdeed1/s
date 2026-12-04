@@ -200,10 +200,26 @@ month as Cadence has it, and no name, ID or figure of the October file is in the
   October has them (Virgin, FRiENDi, CC and the data sheets).
 
 **The October file, read for its layout only** (in the session's scratch space, never in the repository). Its 575 typed ranks were
-worked out again from Cadence's bands: 571 agree. Of the 4 that differ, one is a Contact Rate of 98 typed as 5 where the bands
-give 4 (the "one rank a band too high" of 6.6), and three are CC quality ranks typed for an agent with no EVAL values. Every
+worked out again from Cadence's bands: 571 agree. Of the 4 that differ, one is a Contact Rate under 100 typed as 5 where the
+bands give 4 (the "one rank a band too high" of 6.6), and three are CC quality ranks typed for an agent with no EVAL values. Every
 Quality of Work rank agrees with 6.4 (98% and up is 5), which settles that open point. The October test in full (9.2, October
 built again and compared with the file) needs October's source exports, which are not here (Open points).
+
+**October's calculation, person by person** (4 December 2026, in the scratch space). Each person's values, typed ranks, days and
+base were taken from the file and scored again by Cadence (`Kpi.score` with the default cards and rules, `Kpi.countDays` on the
+attendance sheet's codes), each step compared with the file. For the 93 people of the seven department sheets: the weights in
+every final ranking formula are the cards' (93 of 93); the final rank worked out from the file's own ranks is the file's (93 of
+93); the scheduled and actual days Cadence counts from the codes are the file's (93 of 93), and so are the days % and the target;
+the final rank, final % and earned amount are the file's for 91, the other 2 being the typed ranks above. Who is paid on the
+Virgin and FRiENDi sheets follows Cadence's eligibility for all 86 (the 6 paid nothing: 5 with a final under 80%, 1 with under 5
+days attended). Every leader's Team Performance ranks 5 whether it is typed as in the file or worked out as Cadence does (the
+average final % of their people, rounded to a whole % as every percent KPI is: for the three supervisors whose people the file
+names by team, exactly the file's typed values). Two of the file's own averages differ from Cadence's rule without changing a
+rank: SM Performance (the Digital manager's Team Performance) leaves out the SM sheet's last row, and the complaint senior
+manager's averages the complaint agents with the CT supervisor and the complaint and control manager, where Cadence takes the
+people the roster puts under them. The base is the one Cadence's cards give for 90 of 93; the WF, Quality and Digital experience
+managers are paid on 1,600 in October, where their cards, having no base of their own, take the Virgin base (Open points). Not
+checked: the KPI values themselves, which Cadence takes from the exports, the EVAL and the month's figures (9.2).
 
 **Proof.** `test/mci.test.cjs` (15 checks, Node; made-up people on every card of the defaults, scored by `Kpi.score`): the name
 and the 15 sheets in order; the CC sheet's columns; each value read by National ID; the ranks as numbers; the final rank, final %,
@@ -376,10 +392,16 @@ page), `js/ui3_body.html` (the dialog), `js/ui6/76_ux.css`.
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the
   workbook for higher management, now delivered (phase 3). Building October again and comparing the result with that file cell by
-  cell needs October's source exports (the four Genesys exports, the attendance, October's Final EVAL and DRC-CSAT).
-- **Four ranks typed in October differ from the bands**: a Contact Rate of 98 typed as 5, which the bands give as 4 (6.6), and
-  three quality ranks typed for an agent with no EVAL values. Cadence's workbook writes the ranks the bands give; to confirm with
-  the senior manager.
+  cell needs October's source exports (the four Genesys exports, the attendance, October's Final EVAL and DRC-CSAT). The
+  calculation itself is checked person by person from the file's own inputs (phase 3): the same for 91 of the 93 people, the
+  other 2 being the typed ranks below.
+- **Four ranks typed in October differ from the bands**: a Contact Rate under 100 typed as 5, which the bands give as 4 (6.6),
+  and three quality ranks typed for an agent on leave with no EVAL values (Cadence leaves those KPIs out and scales the others).
+  Cadence's workbook writes the ranks the bands give; to confirm with the senior manager.
+- **The WF, Quality and Digital experience managers' base**: 1,600 in the October file. Their cards (WF-MGR, QA-MGR, DE-MGR)
+  have no base of their own, so Cadence pays them on the Virgin base (1,000) unless a base is set for the card (Scorecards › Base
+  for this scorecard) or for the person (the roster). Giving the three cards 1,600 in Cadence's defaults is a one-line change; it
+  changes their amounts, so it waits for your approval.
 - The bands' edge readings (an AHT of exactly 170 s, an SM-AHT of 180 s, a resolution time of 35:00 or 45:00) are Cadence's, to
   confirm with the senior manager (6.4).
 - **Quality of Work's bands** follow 6.4 on every card (98% and up is 5). Settled: the final October 2026 workbook ranks every

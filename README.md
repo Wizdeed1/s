@@ -80,6 +80,13 @@ uploads is folded into one line on Import. Resolve's Not now, and a choice that 
 another page, a reload or the next sign-in; Add as a new person asks the brand, team and National ID on the card. The Quality
 results workbook has a sheet per department, with everyone who has a quality KPI. `test/monthups.cjs` checks it.
 
+**Annual leave (6 December 2026).** WFM team › Keep › Leaves counts each person's annual leave balance. The WFM team types
+HR's balance once (or pastes HR's list); from that day Cadence adds the days earned each month (Virgin 21 days a year, 30 from the
+5th anniversary of the joining day; FRiENDi and FRiENDi Pay 30) and takes off every day of annual leave on the schedule as soon as
+it is in Cadence, planned days too. On 31 December only 5 days (Virgin) or 20 days (FRiENDi, FRiENDi Pay) carry over. Each agent
+sees their balance and their leave days on their page, in English or Arabic. The counter is `js/leaves.js` (`test/leaves.test.cjs`);
+`test/leaves.cjs` checks the page.
+
 ## No real names or addresses in the code (November 2026)
 
 The code no longer carries a colleague's name or work address as a default value. Those values live only in the shared data,

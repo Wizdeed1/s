@@ -84,6 +84,9 @@ function watchShared(db) {
   live('quality', sn => { const q = {}; sn.docs.forEach(d => { q[d.id] = d.data(); }); state.quality = q; state.qualityVer++; state.incModelCache = null; if (state.ctx) state.kpi = computeKpi(); });
   live('fresh', sn => { const f = {}; sn.docs.forEach(d => { f[d.id] = d.data(); }); state.fresh = f; renderFresh(); });
   live('cycle', sn => { const c = {}; sn.docs.forEach(d => { c[d.id] = d.data(); }); state.cycles = c; });
+  // annual leave: the balances the WFM team typed, and the schedule's annual leave kept by month (leavesui.js)
+  live('leaves', sn => { const o = {}; sn.docs.forEach(d => { const x = d.data(); if (x && typeof x === 'object') o[d.id] = x; }); state.lvBal = o; state.lvGot |= 1; state.lvVer++; });
+  live('leaveplan', sn => { const o = {}; sn.docs.forEach(d => { const x = d.data(); if (x && typeof x === 'object' && /^\d{4}-\d{2}$/.test(d.id)) o[d.id] = x; }); state.lvPlan = o; state.lvGot |= 2; state.lvVer++; });
   live('kpi', sn => { sn.docs.forEach(d => { const x = d.data(); if (x && Array.isArray(x.rows)) state.kpiFiles[d.id] = x; }); });
   // the month's figures and the values typed by hand (Review › KPI results): every month is scored again with them
   const kx = (c, f) => live(c, sn => { const o = {}; sn.docs.forEach(d => { const x = d.data(); if (x && typeof x === 'object' && /^\d{4}-\d{2}$/.test(d.id)) o[d.id] = x; }); state[f] = o; state.kxVer++; if (state.ctx) state.kpi = computeKpi(); });

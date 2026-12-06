@@ -524,6 +524,9 @@ async function publishAgent(pid, k, opts = {}) {
   const pp = effP(pid) || p, sp = supOfP(p);
   const prof = { name: gname(pp) || p.name, nid: Core.cleanId(pp.nid) || '', brand: p.brand || '', team: p.team || '', teamName: DEP_NAMES[p.team] || '', email: normSpace(p.email || ''),
     spv: sp ? sp._id : '', spvName: sp ? gname(sp) || sp.name : '', spvEmail: sp ? normSpace(sp.email || '') : '', at: new Date().toISOString() };
+  // their annual leave (leavesui.js), which their page counts each day; before the balances are in here, what the agent has stays
+  if (lvReady()) { const lv = safeHtml(lvAgentCopy, pid); if (lv) prof.leave = lv; }
+  else { try { const cur = await state.db.doc(`agent/${pid}`).get(); const L = cur.exists ? (cur.data() || {}).leave : null; if (L) prof.leave = L; } catch (e) { /* none kept */ } }
   try {
     await state.db.doc(`agent/${pid}`).set(prof);
     if (k) {

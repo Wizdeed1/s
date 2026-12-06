@@ -369,3 +369,25 @@ li.uxmoreoff { display: none !important; }
 
 /* ---- Results: a month whose numbers do not include all its saved uploads yet (the WFM team) */
 .upstale { align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 0 var(--s4); }
+
+/* ---- WFM team › Leaves: each person's annual leave, the balance typed inline; the agent's Leave card */
+.lvtab { max-height: none; }   /* every person, the page scrolls (the glass look clips a table box) */
+@media (max-width: 1279.98px) { .tablewrap.lvtab { overflow-x: auto; } }   /* narrower screens: the columns scroll sideways instead of being cut */
+.lvtab td { vertical-align: top; }
+.lvtab .lvsub { display: block; font: 500 11.5px/15px var(--text); color: var(--ink-3); white-space: nowrap; }
+.lvtab .lvsub.warn { color: var(--warn); }
+.lvtab .lvflags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.lvtab .lvbal b { font-size: 15px; }
+.lvtab tr.lvneg .lvbal b { color: var(--bad); }
+.lvform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; padding: 10px 12px; border-radius: 10px; background: var(--fill); }
+.lvform label { display: grid; gap: 4px; font: 600 12px/16px var(--text); color: var(--ink-2); }
+.lvform input[name="open"] { width: 110px; }
+.lvform .lvformbtns { display: flex; flex-wrap: wrap; gap: 6px; }
+.lvform .lverr { flex-basis: 100%; margin: 0; color: var(--bad); font-size: 12.5px; }
+.lvform .hint { flex-basis: 100%; margin: 0; }
+.lvpaste .lvtx { width: 100%; min-height: 120px; margin: var(--s3) 0 var(--s2); font: 500 13px/20px var(--mono, ui-monospace, monospace); resize: vertical; }
+.lvpaste .lvform { background: none; padding: 0; }
+.lvcard .lvruns .fst.taken { opacity: .75; }
+.lvcard .lvruns .fst.now { color: var(--good); background: var(--good-bg); }
+.lvcard .lvpast { margin-top: var(--s2); }
+.lvcard .lvpast > summary { cursor: pointer; font: 600 13px/20px var(--text); color: var(--ink-2); }

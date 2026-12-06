@@ -454,8 +454,77 @@ kept, the Monthly Adherence's month), `js/resolve.js` and `js/rosterfix.js` (put
 workbook), `js/ui6/76_ux.css`. Tests: `test/monthups.cjs` (new); `test/exports.cjs` takes a month; `test/resolve.cjs`,
 `test/rosterfix.cjs`, `test/uploads.cjs` and the Saved uploads walk (`tools/ux/walk_jobs.cjs`) follow the new behaviour.
 
+## After the six phases · annual leave (6 December 2026)
+
+**Delivered.** The leave counter asked for on 6 December 2026: each person's annual leave balance, counted from the schedule,
+editable by the WFM team, and shown to each agent on their page.
+
+**The rules** (the answers of 6 December 2026):
+- **Virgin**: 21 days a year until the 5th anniversary of the joining day, 30 days from that day; up to 5 days carried into a new
+  year.
+- **FRiENDi and FRiENDi Pay**: 30 days a year from the first day; up to 20 days carried.
+- **Earned as each month goes**: 21 days a year is 1.75 days a month, 30 days is 2.5. Each day earns its share of its month, so a
+  whole month earns exactly 1.75 or 2.5, a joining day or a 5th anniversary in the middle of a month counts from that day, and
+  the balance grows a little every day (up to the day before today).
+- **Taken off at once**: every day of annual leave on the schedule comes off the balance as soon as the schedule is in Cadence,
+  planned days too, the way the request was approved. A day with annual leave counts as one day, as the attendance counts it.
+- **31 December**: what is above the brand's carry goes; the leave planned after it comes off after. The balance can go below
+  zero, and is then shown in red.
+- **The start**: the WFM team types each person's balance once, on a day (HR's figure at the start of that day, before any leave
+  from it on). Whoever joins after the first balance was typed starts from 0 on their joining day, with nothing to type.
+
+**Where the leave days come from.** Whenever Build counts a month with its Schedule export, the export's annual leave (an activity
+whose code says annual and leave, as the attendance reads AL) is kept by month in the shared data, for every person matched to
+the roster the way the attendance matches them. An export that runs into the next month keeps those days under that month. A
+newer export of a month replaces the days it covers for the people on it; an export of one team leaves the other teams' leave as
+it was. A saved month's attendance decides its own days: a day a supervisor
+corrected from annual leave to attended is not taken off, whatever the schedule said; the schedule decides the days the attendance
+does not have yet (the rest of the month, the next month).
+
+**WFM team › Keep › Leaves** (the WFM manager, the analysts and the admin; the senior manager reads): every person on the roster
+with their joining day, their days a year (and "30 from <day>" for Virgin before 5 years), the balance typed and its day, the
+days earned since, the days taken and planned (the days themselves on hover), and the balance. From October, a balance above the
+carry says how many days would go on 31 December. **Type balance** (or **Edit**) opens the balance and its day on the row; a
+number outside -60 to 120, or a day after today, is refused there; Save, Escape, and **Remove the balance**. **Paste balances**
+takes HR's list from Excel (a National ID and a balance on each line, other columns passed over), says as it is typed how many
+people it found, which IDs are not on the roster and which lines have no balance, and saves them all as one change. Every change
+has Undo and Redo. The filters: Everyone, No balance yet, Below zero, Leave planned; the search finds a name, an ID or a team. The
+tiles count the people, those with no balance yet, the planned days, those below zero and the months of schedule kept. A brand
+the rules do not know counts as Virgin and says so; a Virgin person with no joining day counts 21 days and says so.
+
+**The agent's page** has an **Annual leave** card under their profile, in English or Arabic: the days left (planned days already
+taken off), the days a year, the days earned since the balance's day, the days taken and planned, the leave to come and the leave
+taken (folded), and from October what would go on 31 December. The card is counted on the day it is opened, so the days earned
+stay current between two shares. The agents only see it: they ask for leave in Genesys as before, and it shows here once it is on
+the schedule. The WFM team shares it with **Share with the agents**; a balance typed for one person is shared with them at once,
+and sharing a month with the agents shares their leave too.
+
+**What is stored.** In the shared data: `leaves/<person>` (the balance typed, its day, who typed it and when) and
+`leaveplan/<YYYY-MM>` (the schedule's annual leave days by person for that month, and the days of the month the schedules
+covered). The agent's own record (`agent/<person>`, which only they and the staff can read) gets `leave`: the balance and its day,
+the joining day, the brand and their own leave days from that day on. Nothing else changes: every calculation, every file and every
+other output is the same.
+
+**Proof.** `test/leaves.test.cjs` (14 checks, in `npm test`): each brand's rule, the anniversary (29 February too), whole and part
+months, the day typed showing exactly what was typed, nothing earned before the joining day, the leave taken off at once (planned,
+today's as taken, before the day typed ignored, each day once), below zero, one and two year ends, December's leave before the
+carry and January's after it, the coming 31 December, the schedule read by agent and month (a code without "leave" is not annual
+leave), a newer schedule over an older one (an export of one team keeping the others' days), and the attendance winning over
+the schedule. `test/leaves.cjs` (29 checks, new):
+Build counting a made-up December keeps its annual leave by month (January's days from the same export too, sick leave not
+counted, a leave with times counted); the tab; a balance typed on a row (999 refused), kept, Undo and Redo; the 5th anniversary
+inside December; a new joiner from 0; HR's balances pasted (three found, an unknown ID, a line without a balance), one Undo; the
+filters and the search; the agent's record; Share with the agents; the agent's card on 10 January 2027 (the 5 days carried, the
+January days earned and taken) in English and Arabic at phone width.
+
+**Code.** `js/leaves.js` (new: the counter, no page), `js/leavesui.js` (new: the schedule's leave kept, the tab, the paste, the
+agent's card), `js/wfmx.js` (the tab), `js/portal.js` (the two collections, live), `js/ui3.js` (after a count), `js/extras.js` (the
+agent's record), `js/agentws.js` (the card on the agent's page), `js/i18n.js` (its Arabic), `js/find.js` (search), `js/ui6/76_ux.css`.
+
 ## Open points and inputs
 
+- **The carry-over year** (annual leave): Cadence keeps the carry on each 31 December (a calendar year). If HR counts the year
+  from each person's joining day instead, the year end moves to each anniversary; to confirm.
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the
   workbook for higher management, now delivered (phase 3). Building October again and comparing the result with that file cell by
   cell needs October's source exports (the four Genesys exports, the attendance, October's Final EVAL and DRC-CSAT). The

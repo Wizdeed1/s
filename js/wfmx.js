@@ -6,14 +6,14 @@
 // Insight: Analytics (departments and months), Agents (every measure per agent) and Interactions (the interactions export).
 // Keep: Data (export and import of everything). Each role sees its own tabs; the senior manager reads.
 Object.assign(state, { agQ: '', agSort: 'adh', agDir: 'asc', agUnit: '', agSpv: '', agCols: 'core', wfmAt: '' });
-const WFM_TABS = [['import', 'Import'], ['export', 'Build'], ['emails', 'Deduction email'], ['run', 'Daily run'], ['daily', 'Daily'], ['wrun', 'Weekly run'], ['analytics', 'Analytics'], ['agents', 'Agents'], ['inter', 'Interactions'], ['review', 'People'], ['hist', 'History'], ['data', 'Data']];
+const WFM_TABS = [['import', 'Import'], ['export', 'Build'], ['emails', 'Deduction email'], ['run', 'Daily run'], ['daily', 'Daily'], ['wrun', 'Weekly run'], ['analytics', 'Analytics'], ['agents', 'Agents'], ['inter', 'Interactions'], ['review', 'People'], ['hist', 'History'], ['leaves', 'Leaves'], ['data', 'Data']];
 const WFM_STEPS = ['import', 'review', 'export', 'hist'];   // the month's build, shown on the WFM team page (People and History are the build's Review page, kept under Keep)
-const WFM_GROUPS = [['This month', ['import', 'export', 'emails']], ['Every day', ['run', 'daily']], ['Every week', ['wrun']], ['Insight', ['analytics', 'agents', 'inter']], ['Keep', ['review', 'hist', 'data']]];   // Edition 2.0 (4.0): 1 Import with Resolve, 2 Build, 3 Deduction email; the roster and the history kept under Keep   // Edition 2.0: the day's work in one Daily run, the week's in one Weekly run
+const WFM_GROUPS = [['This month', ['import', 'export', 'emails']], ['Every day', ['run', 'daily']], ['Every week', ['wrun']], ['Insight', ['analytics', 'agents', 'inter']], ['Keep', ['review', 'hist', 'leaves', 'data']]];   // Edition 2.0 (4.0): 1 Import with Resolve, 2 Build, 3 Deduction email; the roster and the history kept under Keep   // Edition 2.0: the day's work in one Daily run, the week's in one Weekly run
 /** every email the WFM team sends, in one place shared by the WFM manager and the WFM analysts: the four daily brand emails and
     the month's deduction and absences emails. Both can edit them and send them (the tool copies them or opens them in Outlook). */
 const canWfmMail = () => hasRole('admin', 'wfm', 'user');
 Object.assign(state, { mailSub: '' });
-function wfmTabsFor() { return WFM_TABS.filter(([t]) => ((t === 'daily' || t === 'run') && !dailyShown() ? false : t === 'run' ? isBuilder() || canDailyMail() : WFM_STEPS.includes(t) ? isBuilder() : t === 'emails' ? canWfmMail() : t === 'wrun' ? canWeekly() || canPerf() : t === 'data' ? canBackup() : true)); }
+function wfmTabsFor() { return WFM_TABS.filter(([t]) => ((t === 'daily' || t === 'run') && !dailyShown() ? false : t === 'run' ? isBuilder() || canDailyMail() : WFM_STEPS.includes(t) ? isBuilder() : t === 'emails' ? canWfmMail() : t === 'wrun' ? canWeekly() || canPerf() : t === 'data' ? canBackup() : t === 'leaves' ? canLeaves() : true)); }
 /** the tab now on screen: a step of the month's build, or a WFM tab */
 const wfmTabNow = () => (state.ws === 'build' ? (state.step === 'review' && state.tab === 'history' ? 'hist' : WFM_STEPS.includes(state.step) ? state.step : 'import') : state.wfmTab);
 /** the WFM team page's header: the title, the tabs of the role (with what each needs), and the actions of the tab */
@@ -60,6 +60,7 @@ const WFM_LEAD = {
   inter: 'The interactions export: when customers call, what happens to their calls, and each agent\'s calls.',
   weekly: 'The Weekly Commercial Presentation for the VP, in four steps: the service level and the trends come from the brands\' history; drop the month\'s Call history export for the call reasons and the complaints email (the answer to Weekly commercial meeting) for the complaints and the top tickets; keep the outages list here. The tool makes the PowerPoint and the email with it attached; it never sends anything itself.',
   perf: 'The Member Care Performance Review for the VP: drop the "MC performance Review" email (.msg) and the tool reads its tables (Rebooking, Network issues, Web + App, Social media, Vnet) and makes the PowerPoint in the weekly presentation\'s look, with the brands\' slides, the OTP and final termination calls from the Call history export, and the email with it attached; it never sends anything itself.',
+  leaves: 'Each person\'s annual leave: the balance typed once from HR, the days earned each month, and the annual leave on the schedule taken off as soon as it is there. The agents see theirs on their page.',
   data: 'Everything the tool keeps, out to one file locked with a password, and back in: to keep a copy, or to move the data to another folder or computer.',
 };
 const WFM_LEAD_MONTHMAIL = 'The month\'s deduction and absences emails, in one place for the WFM manager and the analysts. Edit them here and send them from Outlook; the tool never sends anything itself. The incentive email is the senior manager\'s (Supervisors › Incentive email), with the incentive file you build on Export.';
@@ -79,7 +80,7 @@ function renderWfmWs() {
   const run = t === 'run', mm = t === 'emails', wk = t === 'wrun', rb = run && isBuilder(), dm = run && canDailyMail();
   $('wfmRb').hidden = !rb; $('wfmDm').hidden = !dm; $('wfmBody').hidden = run || mm; $('wfmWk').hidden = !wk;
   if (!mm) { mountMail(false); $('dedStages').hidden = true; }
-  if (t === 'analytics') renderWfm(); else if (t === 'agents') renderAgentsWs(); else if (t === 'daily') renderDailyWs(); else if (t === 'inter') renderInterWs(); else if (wk) renderWeeklyRun(); else if (t === 'data') renderBackupWs(); else if (mm) renderMailWs();
+  if (t === 'analytics') renderWfm(); else if (t === 'agents') renderAgentsWs(); else if (t === 'daily') renderDailyWs(); else if (t === 'inter') renderInterWs(); else if (wk) renderWeeklyRun(); else if (t === 'data') renderBackupWs(); else if (t === 'leaves') renderLeavesWs(); else if (mm) renderMailWs();
   else if (run) { $('wfmBar').innerHTML = '<div class="wsacts"></div>'; if (rb) rbShow(); if (dm) dmShow(); }
   renderUpd();   // Emails › Deduction and absences: the corrections that come back after the review
 }

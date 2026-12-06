@@ -52,7 +52,8 @@ function renderMe() {
   $('meBar').innerHTML = `${months.length ? `<div class="monthbox" role="group" aria-label="${esc(T('Month'))}"><button type="button" class="btn sm icon mbstep" data-mestep="-1" aria-label="${esc(prevL)}" title="${esc(prevL)}"${mi <= 0 ? ' disabled' : ''}><svg width="16" height="16" aria-hidden="true"><use href="#i-chevl"/></svg></button><label class="mbsel"><span class="sr">${esc(T('Month'))}</span><svg width="15" height="15" aria-hidden="true"><use href="#i-day"/></svg><select class="cell" data-memonth aria-label="${esc(T('Month'))}">${months.slice().reverse().map(x => `<option value="${x}"${x === k ? ' selected' : ''}>${esc(ymLabelT(x))}${M.months[x].status === 'final' ? esc(T(' · final')) : ''}</option>`).join('')}</select></label><button type="button" class="btn sm icon mbstep" data-mestep="1" aria-label="${esc(nextL)}" title="${esc(nextL)}"${mi >= months.length - 1 ? ' disabled' : ''}><svg width="16" height="16" aria-hidden="true"><use href="#i-chevr"/></svg></button></div>` : ''}<div class="wsacts">${r && r.kpi ? `<button class="btn sm" data-mekpi><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>${esc(T('My KPI card (PDF)'))}</button>` : ''}${langBtn}</div>`;
   const prof = `<section class="card profile mecard"><div class="phead"><span class="av lg" aria-hidden="true"${avStyle(P.name || '')}>${esc(initials(P.name || '?'))}</span><div class="pwho"><b dir="auto">${esc(P.name || T('Your name'))}</b><span>${esc([P.brand, P.teamName || P.team].filter(Boolean).join(' · '))}</span></div></div>
     <div class="pfacts"><div><span>${esc(T('National ID'))}</span><b class="num">${esc(P.nid || '–')}</b></div><div><span>${esc(T('Brand'))}</span><b>${esc(P.brand || '–')}</b></div><div><span>${esc(T('Team'))}</span><b>${esc(P.team || '–')}</b></div><div><span>${esc(T('Supervisor'))}</span><b dir="auto">${esc(P.spvName || '–')}</b></div></div></section>`;
-  if (!rec) { body.innerHTML = prof + emptyCard(T('Nothing here yet'), T('Your results show here once your supervisor or the WFM team shares the month with you.')); return; }
+  const leave = safeHtml(meLeaveHtml, P.leave);   // their annual leave (leavesui.js), whatever the month
+  if (!rec) { body.innerHTML = prof + leave + emptyCard(T('Nothing here yet'), T('Your results show here once your supervisor or the WFM team shares the month with you.')); return; }
   const fin = rec.status === 'final', w = objWindow(rec, k), ob = w.open;
   const status = `<div class="wsstatus ${fin ? 'final' : 'draft'}"><span class="dot"></span><div><b>${esc(T(fin ? 'Final' : 'Draft'))}</b> · ${esc(fin ? T('{m} is final.', { m: ymLabelT(k) }) : T('{m}: the numbers can still change until the month is final.', { m: ymLabelT(k) }))} ${esc(T('Updated {when}', { when: agoT(rec.at) || fmtWhen(rec.at) }))}${rec.by ? esc(T(' by {who}', { who: rec.by })) : ''}.</div></div>`;
   const tile = (b, l, s, cls) => `<div class="tile ${cls || ''}"><span class="tl">${esc(l)}</span><b>${esc(b)}</b>${s ? `<span class="ts">${esc(s)}</span>` : ''}</div>`;
@@ -83,7 +84,7 @@ function renderMe() {
   }).join('')}</ul>` : `<p class="subtle">${esc(T('No one-to-one for this month yet.'))}</p>`}</div>`;
   // by priority: a one-to-one waiting for the agent (their part, or the final to sign) comes straight after the month's status
   const need = meFormsReady() && F.some(f => { const st = meSigState(f), w = meFormWhere(f); return st === 'changed' || (st !== 'signed' && w !== 'sent'); });
-  h = prof + status + (need ? forms + h : h + forms);
+  h = prof + leave + status + (need ? forms + h : h + forms);
   h += safeHtml(meObjHtml, k, rec);
   body.innerHTML = h;
   reveal(body);

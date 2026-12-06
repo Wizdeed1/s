@@ -76,6 +76,13 @@ const AR = {
   'Fill in your one-to-one': 'املأ نموذج الاجتماع الفردي', 'Fill in your part and send it to your supervisor.': 'املأ جزأك وأرسله إلى مشرفك.', 'Your supervisor sent the final; read it and sign it on screen.': 'أرسل مشرفك القرار النهائي؛ اقرأه ووقّع عليه على الشاشة.',
   // the welcome line
   'Welcome, {first}': 'مرحبًا، {first}', 'Welcome': 'مرحبًا',
+  // annual leave (the balance the WFM team shares; the page counts it each day)
+  'days left': 'يومًا متبقيًا', 'planned days already taken off': 'خُصمت الأيام المخططة مسبقًا', 'days a year': 'يومًا في السنة', '30 from {d}': '30 يومًا ابتداءً من {d}',
+  'earned since {d}': 'المكتسب منذ {d}', 'balance then: {n}': 'الرصيد حينها: {n}', 'days taken': 'أيام مأخوذة', 'days planned': 'أيام مخططة',
+  'About {n} days would go on 31 December: up to {c} days carry into the new year.': 'سيسقط نحو {n} يوم في 31 ديسمبر: يُرحَّل حتى {c} أيام فقط إلى السنة الجديدة.',
+  'Taken': 'مأخوذة', 'Planned': 'مخططة', 'On leave now': 'في إجازة الآن', '1 day': 'يوم واحد', '{n} days': '{n} أيام',
+  'No planned annual leave on the schedule.': 'لا توجد إجازة سنوية مخططة في الجدول.', 'Taken since {d}: {n}': 'المأخوذة منذ {d}: {n}',
+  'Up to {c} days carry into a new year. Ask for leave in Genesys as before: it shows here once it is on the schedule and the WFM team shares it.': 'يُرحَّل حتى {c} أيام إلى السنة الجديدة. اطلب إجازتك في Genesys كالمعتاد: تظهر هنا بعد أن تُضاف إلى الجدول ويشاركها فريق إدارة القوى العاملة.',
 };
 const langNow = () => (roleNow() === 'agent' && state.lang === 'ar' ? 'ar' : 'en');
 /** a number or a target kept left to right inside Arabic (so "≥ 95%" is not turned round) */

@@ -43,7 +43,7 @@ const unzip = async buf => { const z = await Core.readZip(buf), o = {}; for (con
 
   // ---- 1. the tabs
   const tabs = await p.evaluate(() => [...document.querySelectorAll('#wfmTabs .wfmgrp')].map(g => `${g.querySelector('small').textContent}: ${[...g.querySelectorAll('[data-wt]')].map(x => x.textContent.replace(/Step \d: /, '').replace(/\s+/g, ' ').trim()).join(', ')}`));
-  ok(/^This month: 1\s?Import[^,]*, 2\s?Build[^,]*, 3\s?Deduction email$/i.test(tabs[0]) && tabs.some(t => /^Keep: People[^,]*, History, Data$/i.test(t)) && !/Review|Export/.test(tabs.join(' ')), `the tabs: ${tabs.join(' | ')}`);
+  ok(/^This month: 1\s?Import[^,]*, 2\s?Build[^,]*, 3\s?Deduction email$/i.test(tabs[0]) && tabs.some(t => /^Keep: People[^,]*, History, Leaves, Data$/i.test(t)) && !/Review|Export/.test(tabs.join(' ')), `the tabs: ${tabs.join(' | ')}`);
   await p.click('#wfmTabs [data-wt="hist"]'); await p.waitForTimeout(400);
   const h1 = await p.evaluate(() => [window.__mc.state.step, window.__mc.state.tab, document.querySelector('#wfmTabs [data-wt="hist"]').getAttribute('aria-pressed')]);
   await p.click('#wfmTabs [data-wt="review"]'); await p.waitForTimeout(400);

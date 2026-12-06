@@ -515,11 +515,18 @@ Build counting a made-up December keeps its annual leave by month (January's day
 counted, a leave with times counted); the tab; a balance typed on a row (999 refused), kept, Undo and Redo; the 5th anniversary
 inside December; a new joiner from 0; HR's balances pasted (three found, an unknown ID, a line without a balance), one Undo; the
 filters and the search; the agent's record; Share with the agents; the agent's card on 10 January 2027 (the 5 days carried, the
-January days earned and taken) in English and Arabic at phone width.
+January days earned and taken) in English and Arabic at phone width. `test/wfmteam.cjs` and `test/resolve.cjs` list the WFM team's
+tabs, now with Leaves. `npm test` passes. Of the 57 browser suites, every one passes but the three that stop on this container's
+known browser crash (folder, trust, datafolder; the same on the page before this change; datafolder once missed a download under
+load, and run alone it stops where it did before). Every suite run again with its files kept and compared with the page before:
+70 files the same, 2 zips whose 7 emails are the same but for their dates and separators, and the data backup's records the same.
+On the page before, monthups missed twice under load; it passes on this one. The privacy check finds none of the October file's
+names, signers or IDs in the repository.
 
 **Code.** `js/leaves.js` (new: the counter, no page), `js/leavesui.js` (new: the schedule's leave kept, the tab, the paste, the
 agent's card), `js/wfmx.js` (the tab), `js/portal.js` (the two collections, live), `js/ui3.js` (after a count), `js/extras.js` (the
 agent's record), `js/agentws.js` (the card on the agent's page), `js/i18n.js` (its Arabic), `js/find.js` (search), `js/ui6/76_ux.css`.
+Tests: `test/leaves.test.cjs` and `test/leaves.cjs` (new); `test/wfmteam.cjs` and `test/resolve.cjs` (the tabs).
 
 ## Open points and inputs
 

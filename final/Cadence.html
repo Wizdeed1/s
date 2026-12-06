@@ -2872,6 +2872,29 @@ li.uxmoreoff { display: none !important; }
 .qexc .ilist li.warn b { color: var(--warn, inherit); }
 .qexc .ilist li.bad b { color: var(--bad); }
 
+/* ---- Saved uploads folded away on Import: one line (how many files, which month Build holds) that opens the list */
+.upcard .updet > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px; min-height: 28px; border-radius: 8px; }
+.upcard .updet > summary::-webkit-details-marker { display: none; }
+.upcard .updet > summary::before { content: ""; width: 7px; height: 7px; flex: none; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); margin-right: 2px; transition: transform var(--t-base) var(--ease-out); }
+.upcard .updet[open] > summary { margin-bottom: 12px; }
+.upcard .upsum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
+.upcard .upsum > span { font: 600 17px/1.3 var(--display); letter-spacing: -0.012em; }
+.upcard .upsum small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.upcard .updet > summary:focus-visible { outline: 2px solid var(--focus, currentColor); outline-offset: 2px; }
+
+/* ---- Resolve and Fix the roster: "Add as a new person" asks the brand, team and National ID on the card */
+.rsvitem > .rsvform, .rfitem > .rfaddwrap { grid-column: 1 / -1; }
+.rfadd { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; padding: 10px 12px; border-radius: 10px; background: var(--fill); }
+.rfadd label { display: grid; gap: 4px; font: 600 12px/16px var(--text); color: var(--ink-2); }
+.rfadd select, .rfadd input { min-width: 120px; }
+.rfadd input[name="nid"] { width: 150px; }
+.rfadd .rfaddbtns { display: flex; gap: 6px; }
+.rfadd .rfadderr { flex-basis: 100%; margin: 0; color: var(--bad); font-size: 12.5px; }
+.rfadd .hint { flex-basis: 100%; margin: 0; }
+
+/* ---- Results: a month whose numbers do not include all its saved uploads yet (the WFM team) */
+.upstale { align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 0 var(--s4); }
+
 /* ------------------------------------------------------------------------------------------------------------- WFM › Report builder (the analysts) and WFM › Daily emails (the WFM manager) */
 .rb { display: grid; gap: 18px; min-width: 0; }
 .rbgrid { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }
@@ -25463,6 +25486,15 @@ async function addFiles(list, opts = {}) {
     return { it, dets, rec, inc: History.isIncentive(dets.map(d => d.sheet || '')) || !!(rec && rec.kind === 'incentiveData' && !opts.force) };
   }));
   const route = routeHistory(parsed);   // Genesys exports of other months go to the history, not to this month's slots
+  // an export that went whole to another month's history is kept in Saved uploads under that month (the month it has most of)
+  const routed = new Map();
+  for (const x of parsed) {
+    if (!x.routed || x.dets.length || !x.it.file) continue;
+    const ds = (route.hist || []).filter(h => h.name === x.it.name), n = {};
+    for (const h of ds) for (const mm of History.detMonths(h.d, h.name)) { const kk = ymKey(mm.y, mm.m); n[kk] = (n[kk] || 0) + 1; }
+    const best = Object.entries(n).sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0], k1 = best ? best[0] : route.one != null ? ymKey(Math.floor(route.one / 100), route.one % 100) : '';
+    if (k1) routed.set(x.it.fid, { k: k1, kinds: [...new Set(ds.map(h => h.d.kind))] });
+  }
   const old = [], ask = [], ASK = ['toolReport', 'roster', 'joining', 'scorecard', 'distribution', 'logo', 'rbHistory', 'dailyCalls', 'dailySm', 'dailyQueue', 'tickets', 'wfmDaily', 'inter'];
   for (const x of parsed) {
     const { it } = x, R = x.rec, k = R && R.month ? ymKey(R.month.y, R.month.m) : '';
@@ -25489,7 +25521,7 @@ async function addFiles(list, opts = {}) {
   for (const x of ask) notes.push({ routed: x.it.name, kind: 'info', text: `${x.it.name}: ${x.rec ? x.rec.label : 'not recognised'} → you choose where it goes` });
   const gh = route.hist.length ? applyGenesysHistory(route.hist, route.W) : null;
   refresh(); impLogAfter(items, snap0, notes);
-  upAfterDrop(items, upBefore);   // each export and attendance sheet is kept (WFM team › Import › Saved uploads)
+  upAfterDrop(items, upBefore, routed);   // each export and attendance sheet is kept (WFM team › Import › Saved uploads)
   const bad = notes.filter(n => n.bad).length, replaced = notes.filter(n => n.replaced).map(n => n.replaced), sum = notesSummary();
   const kpiN = notes.filter(n => n.kpi).map(n => n.kpi), evN = notes.filter(n => n.evalK).map(n => n.evalK), idsN = notes.filter(n => n.ids).length, histK = [...new Set(notes.filter(n => n.hist).map(n => n.hist))].sort();
   // one line for a drop of every kind: '9 files: 4 Genesys exports, 2 attendance sheets, the Final EVAL for Sep 2026 → Quality, 2 old Excel files → Results'
@@ -26729,16 +26761,18 @@ function routeHistory(parsed) {
   cand.forEach(({ it, dets }) => dets.forEach(d => { if (d.kind === 'aht' || d.kind === 'timeline' || d.kind === 'perf' || (d.kind === 'adhGenesys' && d.data.multi)) History.detMonths(d, it.name).forEach(mm => months.add(mkey(mm.y, mm.m))); }));
   if (!months.size) return { hist: [] };
   const hasCtx = !!Object.keys(state.slots).length || state.monthManual, cur = mkey(state.y, state.m);
-  let W;
-  if (months.size === 1) { const m1 = [...months][0]; if (!hasCtx || m1 >= cur) return { hist: [] }; W = cur; }
+  let W, one = null;   // one: the single other month of the dated exports in a drop for another month than Build's
+  if (months.size === 1) { const m1 = [...months][0]; if (!hasCtx || m1 >= cur) return { hist: [] }; W = cur; one = m1; }
   else W = hasCtx ? cur : (months.has(mkey(prevMonth.y, prevMonth.m)) ? mkey(prevMonth.y, prevMonth.m) : null);
   const hist = [];
   for (const x of cand) {
     const keep = [];
     for (const d of x.dets) {
       if (!GEN_KINDS.includes(d.kind)) { keep.push(d); continue; }
-      const ms = History.detMonths(d, x.it.name).map(mm => mkey(mm.y, mm.m));
-      if (d.kind === 'adhGenesys' && !ms.length) { keep.push(d); continue; }   // no month in its name: the usual import
+      let ms = History.detMonths(d, x.it.name).map(mm => mkey(mm.y, mm.m));
+      // a Monthly Adherence has no dates: with no month in its name it is the month of the exports dropped with it (before, it took
+      // the place of Build's own month's adherence); dropped alone, or with Build's month, the usual import
+      if (d.kind === 'adhGenesys' && !ms.length) { if (one == null) { keep.push(d); continue; } ms = [one]; }
       const forW = W != null && ms.includes(W), spans = d.kind === 'schedule' || (d.kind === 'adhGenesys' && d.data.multi) || (d.kind === 'perf' && ms.length > 1);
       if (forW) keep.push(d);
       if (!forW || (spans && ms.some(k => k !== W))) hist.push({ d, name: x.it.name });
@@ -26746,7 +26780,7 @@ function routeHistory(parsed) {
     if (keep.length < x.dets.length) x.routed = true;
     x.dets = keep;
   }
-  return { hist, W };
+  return { hist, W, one };
 }
 /** group the exports by month and merge each month into the history. Months still running are left out. */
 function applyGenesysHistory(list, skipKey) {
@@ -30366,14 +30400,17 @@ function scheduleAutoSave() {
   clearTimeout(autoTimer); autoTimer = setTimeout(autoSaveMonth, 2500);
 }
 function autoSaveMonth(force) {
-  if (!state.db || !isBuilder() || !state.ctx) return;
+  if (!state.db || !isBuilder() || !state.ctx || upLoading()) return;   // not while Build is between two months
   const key = ymKey(state.y, state.m), old = state.history[key];
   state.autoKeep = false;
   if (monthLocked(key)) { state.autoNote = `${ymLabel(key)} is final (${finalBy(key)}), so changes here are not saved to the history.`; renderAutoNote(); return; }
-  if (old && !old.auto && !old.tool && !old.daily && !force) { state.autoKeep = true; state.autoNote = `${ymLabel(key)} in the history comes from ${old.src || 'a file'}, so it is kept as it is.`; renderAutoNote(); return; }
-  const md = incModel(); if (!md || !md.att.length) return;
-  const rec = enrichRec({ ...History.fromModel(md, state.attRes ? state.attRes.byPerson : null), src: 'Saved by the tool as the month was built', auto: true, tool: true, by: whoNow(), at: new Date().toISOString() });
-  const sig = JSON.stringify(rec.rows); if (sig === autoSig && old) return;
+  // a month from an incentive file is kept as it is; one that only Genesys exports of another month filled (adherence, AHT) is the
+  // month half counted, so the tool's count of the month takes its place (keepGenesys keeps what those exports added)
+  if (old && !old.auto && !old.tool && !old.daily && old.src !== 'Genesys exports' && !force) { state.autoKeep = true; state.autoNote = `${ymLabel(key)} in the history comes from ${old.src || 'a file'}, so it is kept as it is.`; renderAutoNote(); return; }
+  const md = incModel(); if (!md || !md.att.length || md.y !== state.y || md.m !== state.m) return;   // a model of another month: nothing saved
+  const ups = upHolds(key) ? upSig(key) : '';   // the saved uploads it was counted from: a month chosen later is not counted again for nothing
+  const rec = enrichRec({ ...History.fromModel(md, state.attRes ? state.attRes.byPerson : null), src: 'Saved by the tool as the month was built', auto: true, tool: true, by: whoNow(), at: new Date().toISOString(), ...(ups ? { ups } : {}) });
+  const sig = JSON.stringify(rec.rows) + '|' + ups; if (sig === autoSig && old) return;
   autoSig = sig; putHistory(rec); state.autoAt = Date.now(); state.autoNote = ''; renderAutoNote();
   const got = [['adhGenesys', 'adherence'], ['aht', 'AHT'], ['schedule', 'schedule'], ['timeline', 'status timeline'], ['perf', 'performance']].filter(([k2]) => state.slots[k2]).map(([, l]) => l);
   const fk = `${ymLabel(key)}: ${got.join(', ')}`; if (!state.fresh.month || state.fresh.month.what !== fk || Date.now() - new Date(state.fresh.month.at).getTime() > 3600000) markFresh('month', fk);
@@ -30431,7 +30468,7 @@ function countKept(res, x, k) {
 
 // ---------------------------------------------------------------- months, final results and who matches whom
 function wsMonths() { return [...new Set([...Object.keys(state.history), ...Object.keys(state.finals).filter(monthLocked)])].sort(); }
-function wsMonthNow() { const L = wsMonths(); if (!L.length) return ''; if (!L.includes(state.wsMonth)) state.wsMonth = wsDefaultMonth(L); return state.wsMonth; }
+function wsMonthNow() { const L = wsMonths(); if (!L.length && !upMonths().includes(state.wsMonth)) return ''; if (!L.includes(state.wsMonth) && !upMonths().includes(state.wsMonth)) state.wsMonth = wsDefaultMonth(L); return state.wsMonth; }   // a month with saved uploads but no record yet stays chosen (it is being counted)
 /** the month the pages open on: the month being closed while it is not final (the daily data adds the running month to the
  *  history from its first day; it stays one click away), else the newest */
 function wsDefaultMonth(L) { const c = closeMonthNow(), last = L[L.length - 1]; return last > c && L.includes(c) && !monthLocked(c) ? c : last; }
@@ -30756,7 +30793,7 @@ function renderResults() {
   const fin = !k ? '' : senior ? (locked ? `<button class="btn sm" data-reopen>Reopen ${esc(ymLabel(k))}</button>` : `<button class="btn sm primary" data-finalize>Finalize ${esc(ymLabel(k))}</button>`) : '';
   $('resultsBar').innerHTML = `${monthSelHtml(k, 'data-wsmonth')}<div class="wsacts">${fin}<button class="btn sm" data-x="results"><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Results Excel</button></div>`;
   const body = $('resultsBody');
-  if (!k || !D) { body.innerHTML = emptyCard('No months yet', 'The month appears here as soon as the WFM team starts building it.'); return; }
+  if (!k || !D) { body.innerHTML = k && upNoteHtml(k) ? `${upNoteHtml(k)}${emptyCard(`${ymLabel(k)} is not counted yet`, 'Its saved uploads are counted in Build, then the month shows here.')}` : emptyCard('No months yet', 'The month appears here as soon as the WFM team starts building it.'); return; }
   if (locked) loadFrozen(k);
   const map = rowsByPid(k), P = rosterRows(), items = P.map(p => { const pp = effP(p._id) || p; return { p, exp: gname(pp) || p.name, unit: unitOf(p), r: map.get(p._id) || null, os: oneStatus(p._id, k), spv: spvOf(p._id).map(a => a.name).join(', ') }; }).filter(x => x.r);
   const A = aggRows(items.map(x => x.r)), held = items.filter(x => x.os.st === 'held' || x.os.st === 'closed').length;
@@ -30811,7 +30848,7 @@ function renderResults() {
   const keepFocus = document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-resq]') ? document.activeElement.selectionStart : null;
   // first what is decided here (every agent: who is eligible, a result adjusted by hand), then the month by team and by supervisor,
   // then the tools (the old Excel next to the tool, the change log)
-  body.innerHTML = `${statusBanner(k)}<div class="tiles wstiles">${tiles}</div>${agentTab}${phaseHtml('By team and by supervisor', 'The same month, added up.')}${teamTab}${spvTab}${phaseHtml('Tools', 'The old Excel next to the tool, and every change by hand.')}${safeHtml(cmpCardHtml, k)}${log}`;
+  body.innerHTML = `${upNoteHtml(k)}${statusBanner(k)}<div class="tiles wstiles">${tiles}</div>${agentTab}${phaseHtml('By team and by supervisor', 'The same month, added up.')}${teamTab}${spvTab}${phaseHtml('Tools', 'The old Excel next to the tool, and every change by hand.')}${safeHtml(cmpCardHtml, k)}${log}`;
   if (keepFocus != null) { const i = body.querySelector('[data-resq]'); i.focus(); i.setSelectionRange(keepFocus, keepFocus); }
 }
 const progress = (n, d) => `<span class="prog" title="${n} of ${d}"><span class="bar"><i style="width:${d ? Math.round(n / d * 100) : 0}%"></i></span><span class="pv">${n}/${d}</span></span>`;
@@ -31062,14 +31099,25 @@ async function exportDailyAdhHist(pid) {
   await xlBook(`Daily adherence - ${fileSafe(gname(effP(pid) || p) || p.name)} - ${ymLabel(k)}.xlsx`, [sh]);
 }
 
+/** a month chosen on a page: counted from its saved uploads when its numbers do not include them yet (the WFM team), then drawn
+    again with them. The page shows "Counting…" meanwhile. */
+async function wsMonthCount(k) {
+  if (!k || !isBuilder() || viewing() || !upStaleNote(k)) return false;
+  let ch = false; try { ch = await monthFromUploads(k); } catch (e) { ch = false; }
+  if (state.ws !== 'build') renderWs();
+  return ch;
+}
+/** the line on Results when the month's numbers do not include all its saved uploads yet (the WFM team): Count it now */
+function upNoteHtml(k) { const t = upStaleNote(k); return t ? `<div class="banner info upstale" role="status"><span>${esc(t)}</span>${UP.counting === k ? '' : `<button type="button" class="btn sm" data-upcount="${esc(k)}">Count it now</button>`}</div>` : ''; }
 // ---------------------------------------------------------------- events
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-upcount]'); if (b) { b.disabled = true; wsMonthCount(b.dataset.upcount); } });
 $('autoNote').addEventListener('click', e => { if (e.target.closest('[data-autoreplace]')) { autoSig = ''; autoSaveMonth(true); if (!state.autoNote) toast(`${ymLabel(ymKey(state.y, state.m))} in the history now comes from this page, and is saved as you work`); } });
 $('wsSeg').addEventListener('click', e => { const b = e.target.closest('button[data-ws]'); if (b) goWs(b.dataset.ws); });
 let wsNarrow = innerWidth < 640;   // the charts are drawn for the width: redraw when a phone turns or a window crosses the line
 window.addEventListener('resize', () => { const n = innerWidth < 640; if (n !== wsNarrow) { wsNarrow = n; if (state.ws !== 'build' && state.ws !== 'wait') renderWs(); } });
 for (const id of ['teamBar', 'resultsBar', 'wfmBar', 'cycleBar', 'monBar']) $(id).addEventListener('change', e => {
   const t = e.target;
-  if (t.matches('[data-wsmonth]')) { state.wsMonth = t.value; renderWs(); }
+  if (t.matches('[data-wsmonth]')) { state.wsMonth = t.value; renderWs(); wsMonthCount(t.value); }
   if (t.matches('[data-dedmonth]')) { state.dedMonth = t.value; state.updRes = null; renderWs(); }   // the deduction email's own month
   if (t.matches('[data-wsspv]')) { state.wsSpv = t.value; renderWs(); }
   if (t.matches('[data-wfmm]')) { state.wfmMetric = t.value; renderWs(); }
@@ -32022,7 +32070,7 @@ function qTablesHtml(people, k, can, fixed, map) {
 function renderQuality() {
   const k = qMonthNow(), Q = state.quality[k] || null, locked = monthLocked(k), can = canQuality() && !locked, KP = qualityKpis();
   $('qualityBar').innerHTML = `<label class="wsfield"><span>Month</span><select class="cell" data-qmonth aria-label="Month">${qMonths().slice().reverse().map(x => `<option value="${x}"${x === k ? ' selected' : ''}>${esc(ymLabel(x))}${monthLocked(x) ? ' · final' : ''}</option>`).join('')}</select></label>
-    <div class="wsacts"><button class="btn sm" data-x="quality"${Q ? '' : ' disabled'}><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Excel</button></div>`;
+    <div class="wsacts"><button class="btn sm" data-x="quality"${Q || (monthData(k) || { rows: [] }).rows.length ? '' : ' disabled'} title="Quality results: a sheet per department, everyone with a quality KPI"><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Excel</button></div>`;
   const body = $('qualityBody');
   const head = Q ? `<div class="wsstatus ${locked ? 'final' : 'draft'}"><span class="dot"></span><div><b>${locked ? 'Final' : 'Open'}</b> · Final EVAL <b>${esc(Q.src || 'typed by hand')}</b>, ${esc(Q.by || '')} ${esc(Q.at ? fmtWhen(Q.at) : '')}.${locked ? ` ${esc(ymLabel(k))} was ${esc(finalBy(k))}; nothing here can change.` : ' Changes count straight away in every scorecard.'}</div></div>`
     + (qFixed(k) ? `<div class="banner info">${esc(ymLabel(k))}'s results came from the incentive file, so its scorecards are fixed: these numbers show on each agent's page but do not change the final %.${can ? ` If this EVAL is for another month, choose it: <select class="cell" data-qmove aria-label="Count it for">${qMonths().filter(x => x !== k && !monthLocked(x)).reverse().map(x => `<option value="${x}"${x === qMoveTo ? ' selected' : ''}>${esc(ymLabel(x))}${qFixed(x) ? '' : ' · built by the tool'}</option>`).join('')}</select> <button class="btn sm" data-qmovego>Count it for that month</button>` : ''}</div>` : '')
@@ -32136,13 +32184,53 @@ async function evalTemplate(k) {
   const [y, m] = k.split('-').map(Number);
   await xlBook(`Final EVAL - ${MONTH_LONG[m - 1]} ${y} - with IDs.xlsx`, sheets);
 }
+/** who the Quality results workbook lists for a month: everyone of the month whose scorecard has a KPI the quality team owns
+    (Quality Observations, Empowerment Utilization, Call Reason & FCR Accuracy, QA Evaluation, DRC-CSAT), and everyone in the Final
+    EVAL, each with their department (the roster's team) */
+function qExportPeople(k) {
+  const Q = state.quality[k] || {}, R = rosterRows(), by = new Map(R.map(p => [p._id, p]));
+  const hasQ = p => { const c = cardOf(p, k); return !!(c && (c.kpis || []).some(x => x.src === 'file' && ownerOf(x) === 'quality')); };   // a KPI the quality team owns on that card
+  const month = k ? rowsByPid(k) : new Map(), pids = new Set();
+  for (const pid of month.keys()) { const p = by.get(pid); if (p && !Core.notAPerson(p.name) && hasQ(p)) pids.add(pid); }
+  for (const pid of Object.keys(Q.rows || {})) if (by.has(pid)) pids.add(pid);
+  return [...pids].map(pid => { const p = by.get(pid); return { pid, p, dep: normSpace(p.team).toUpperCase() || '–', x: (Q.rows || {})[pid] ? qUp(Q.rows[pid], k) : null, q: hasQ(p) }; });
+}
+/** The Quality results workbook (Quality › Excel): one sheet per department, in the departments' usual order, listing every
+    employee of the month whose scorecard has a quality KPI and everyone the Final EVAL has. Each row: the EVAL's scores as the
+    quality team's template has them and every quality KPI on that department's scorecards as it counts; someone the EVAL does not
+    have is listed too, with "No evaluation", so a missing evaluation shows. The team leads' quality items keep their own sheet. */
 async function exportQuality() {
-  const k = qMonthNow(), Q = state.quality[k]; if (!Q) return; const KP = qualityKpis(), R = rosterRows();
-  const rows = Object.entries(Q.rows || {}).map(([pid, x0]) => { const x = qUp(x0, k), p = R.find(y => y._id === pid) || {}; return [gname(effP(pid) || p) || x.n, Core.cleanId((effP(pid) || p).nid) || '', p.brand || '', p.team || '', x.eval ? x.eval.callqa : null, x.eval ? x.eval.ticketqa : null, x.eval ? x.eval.cr : null, x.eval ? x.eval.final ?? null : null, ...KP.map(kk => (x.kpi ? x.kpi[kk.id] ?? null : null)), (x.crit || []).map(c => c.type).join('; '), x.status || '']; });
-  await xlBook(`Quality results - ${ymLabel(k)}.xlsx`, [
-    { name: 'Agents', title: `Quality results - ${ymLabel(k)}`, sub: `${Q.src || ''} · ${stamp(k)}`, cols: [{ h: 'Agent', t: 'text', w: 30 }, { h: 'National ID', t: 'text', w: 13 }, { h: 'Brand', t: 'text', w: 11 }, { h: 'Team', t: 'text', w: 8 }, { h: 'Call QA', t: 'pct' }, { h: 'Ticket QA', t: 'pct' }, { h: 'CR', t: 'pct' }, { h: 'Final Score', t: 'pct' }, ...KP.map(x => ({ h: x.name, t: 'pct' })), { h: 'Critical errors', t: 'text', w: 30 }, { h: 'Note', t: 'text', w: 12 }], rows },
-    { name: 'Team leads', title: `Team leads - ${ymLabel(k)}`, sub: stamp(k), cols: [{ h: 'Team lead', t: 'text', w: 30 }, ...LEADER_ITEMS.map(([, l]) => ({ h: l, t: 'pct' })), { h: 'Total', t: 'pct' }],
-      rows: Object.entries(Q.leaders || {}).map(([pid, x]) => [supName(pid) || x.n, ...LEADER_ITEMS.map(([id]) => x.items[id] ?? null), sum(Object.values(x.items || {}))]) }]);
+  const k = qMonthNow(), Q = state.quality[k] || {}; if (!k) return;
+  const P = qExportPeople(k); if (!P.length && !Object.keys(Q.leaders || {}).length) { toast(`Nobody in ${ymLabel(k)} has a quality KPI yet.`); return; }
+  const KP = qualityKpis(), csat = csatAll(k), leads = new Set(supervisors().map(s => s.pid));
+  const nm = o => gname(effP(o.pid) || o.p) || (o.x && o.x.n) || o.p.name;
+  const kpiIds = L => new Set(L.flatMap(o => ((cardOf(o.p, k) || {}).kpis || []).map(x => x.id)));
+  const brandRank = b => ['Virgin', 'Friendi', 'Friendi Pay'].indexOf(normBrand(b)) + 1 || 9;
+  const deps = [...new Set(P.map(o => o.dep))].sort((a, b) => (DEP_ORDER.indexOf(a) + 1 || 99) - (DEP_ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b));
+  const used = new Set(['Team leads']), sheetName = d => { let s = d.replace(/[\\/?*[\]:]/g, ' ').slice(0, 28) || 'Other', n = s, i = 2; while (used.has(n)) n = `${s} ${i++}`; used.add(n); return n; };
+  const sheets = deps.map(d => {
+    const L = P.filter(o => o.dep === d).sort((a, b) => brandRank(a.p.brand) - brandRank(b.p.brand) || nm(a).localeCompare(nm(b)));
+    const ids = kpiIds(L), ct = L.some(o => qTplOf(o.p, k) === 'ct'), main = L.some(o => qTplOf(o.p, k) !== 'ct');
+    // the quality team's template, as on the page (CT scores an Evaluation score), with the values as corrected by hand; then any
+    // other quality KPI the department's scorecards have, and DRC-CSAT (one score for the month) when they have it
+    const C = [...(main ? Q_TPL.main.filter(([f]) => f !== 'final') : []), ...(ct ? Q_TPL.ct.filter(([f]) => f !== 'final') : []), ['final', ct && !main ? 'Final Score' : 'Final Score (Average of Call QA, Ticket QA & CR)'],
+      ...KP.filter(x => !['qobs', 'emp', 'fcr', 'qa', 'csat'].includes(x.id) && ids.has(x.id)).map(x => [x.id, x.name]), ...(ids.has('csat') ? [['csat', 'DRC-CSAT']] : [])];
+    const cols = [{ h: 'Employee', t: 'text', w: 30 }, { h: 'National ID', t: 'text', w: 13 }, { h: 'Brand', t: 'text', w: 11 }, { h: 'Team', t: 'text', w: 8 }, { h: 'Supervisor', t: 'text', w: 22 },
+      ...C.map(([, l]) => ({ h: l, t: 'pct', w: Math.min(24, Math.max(11, Math.round(l.length * 0.6))) })), { h: 'Critical errors', t: 'text', w: 30 }, { h: 'Number of critical errors', t: 'int', w: 12 }, { h: 'Note', t: 'text', w: 24 }];
+    const rows = L.map(o => {
+      const x = o.x, mine = new Set(((cardOf(o.p, k) || {}).kpis || []).map(z => z.id)), tpl = qTplOf(o.p, k);
+      const own = f => (f === 'callqa' || f === 'emp' || f === 'fcr' ? tpl !== 'ct' : f === 'qa' ? tpl === 'ct' : f === 'final' ? true : mine.has(f));   // a column that is not this person's stays empty
+      const val = f => { if (!own(f) || (x && x.status)) return null; const v = x ? qVal(x, f) : null; return v != null ? v : f === 'csat' && mine.has('csat') ? csat : null; };
+      const note = x && x.status ? x.status : x ? '' : leads.has(o.pid) ? 'Team lead: items on the Team leads sheet' : [...mine].some(id => ['qobs', 'emp', 'fcr', 'qa'].includes(id)) ? 'No evaluation' : '';
+      const n = ((x && x.crit) || []).reduce((a, c) => a + (+c.n || 1), 0);
+      return [nm(o), Core.cleanId((effP(o.pid) || o.p).nid) || '', o.p.brand || '', o.p.team || '', spvOf(o.pid).map(a => a.name).join(', '),
+        ...C.map(([f]) => val(f)), ((x && x.crit) || []).map(c => c.type).join('; '), n || null, note];
+    });
+    return { name: sheetName(d), title: `Quality results - ${d}${DEP_NAMES[d] ? ` · ${DEP_NAMES[d]}` : ''} - ${ymLabel(k)}`, sub: `${Q.src ? `${Q.src} · ` : ''}${plural(L.length, 'employee')} · ${stamp(k)}`, cols, rows };
+  });
+  sheets.push({ name: 'Team leads', title: `Team leads - ${ymLabel(k)}`, sub: stamp(k), cols: [{ h: 'Team lead', t: 'text', w: 30 }, ...LEADER_ITEMS.map(([, l]) => ({ h: l, t: 'pct' })), { h: 'Total', t: 'pct' }],
+    rows: Object.entries(Q.leaders || {}).map(([pid, x]) => [supName(pid) || x.n, ...LEADER_ITEMS.map(([id]) => x.items[id] ?? null), sum(Object.values(x.items || {}))]) });
+  await xlBook(`Quality results - ${ymLabel(k)}.xlsx`, sheets);
 }
 // events
 $('qualityBar').addEventListener('change', e => { if (e.target.matches('[data-qmonth]')) { state.qMonth = e.target.value; renderWs(); } });
@@ -37561,7 +37649,11 @@ $('coverNote').addEventListener('click', e => { if (e.target.closest('[data-cove
 // in Build by itself. WFM team › Import lists them by month: load a month into Build, move a file to another month, replace
 // it with a newer one, or delete it. A file taken out of Build (or replaced by a newer export of its kind) is deleted with it.
 // Two records per file: upmeta/<id> (name, month, kind, who, when: small, for the list) and upfile/<id> (the bytes).
-const UP = { list: [], loaded: false, restored: false, watching: false, cache: new Map(), month: '', confirm: '', err: '', gone: new Map(), deleting: new Map() };
+// A month chosen on any page is counted from its saved files when the history does not have it from them yet (monthFromUploads),
+// so what was uploaded for a month shows on Results without loading it by hand. The list itself is folded away on Import.
+// built: the saved files of month k that Build read in its last load of that month (and the drops since), so the month's record
+// in the history can say which files it was counted from (ups, a short mark of them: upSig).
+const UP = { list: [], loaded: false, restored: false, watching: false, cache: new Map(), month: '', confirm: '', err: '', gone: new Map(), deleting: new Map(), built: null, counting: '', open: null, loading: false };
 const UP_MAX_ONLINE = 1.5 * 1024 * 1024;   // the online page's data keeps smaller records than a data folder
 const upMode = () => (state.db && !state.db.local ? 'db' : 'idb');
 const upNewId = () => 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -37615,6 +37707,23 @@ function upWatch() {
 }
 // ---- which saved files Build uses now
 const upInBuild = () => new Set([...Object.values(state.slots).map(v => v && v.upId), ...state.attFiles.map(f => f.upId)].filter(Boolean));
+/** a month's saved files */
+const upOf = k => UP.list.filter(m => m.k === k);
+/** Build is between two months (a month's saved files being read into it): nothing is saved to the history meanwhile */
+function upLoading() { return !!UP.loading; }
+/** the months that have saved files, for the WFM team (the reporting period offers them too) */
+function upMonths() { try { return isBuilder() && !viewing() ? [...new Set(UP.list.map(m => m.k))].sort() : []; } catch (e) { return []; } }
+/** a short mark of a month's saved files: which files, and when each was saved or moved (a new, moved, replaced or deleted file
+    changes it). The month's record in the history keeps the mark of the files it was counted from. */
+function upSig(k) {
+  const L = upOf(k).map(m => `${m.id}|${m.at || ''}|${m.moved || ''}`).sort(); if (!L.length) return '';
+  let h = 5381; for (const s of L) for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return `${L.length}:${h.toString(36)}`;
+}
+/** Build holds the whole of month k: every saved file of the month was read by its last load (or is in it now) */
+function upHolds(k) { const B = UP.built; return !!k && monthKey() === k && !!B && B.k === k && upOf(k).length > 0 && upOf(k).every(m => B.ids.has(m.id) || upInBuild().has(m.id)); }
+/** Build's files that are not kept in Saved uploads (too big for the online page's data): loading another month would lose them */
+const upUnkept = () => Object.values(state.slots).filter(v => v && !v.upId).length + state.attFiles.filter(f => !f.upId).length;
 const upKindsOf = fid => Object.entries(state.slots).filter(([, v]) => v && v.fid === fid).map(([k]) => k);
 const upMetaOf = id => UP.list.find(m => m.id === id) || UP.gone.get(id) || null;
 /** the month a dropped file is for, from its own rows (the export's month, the attendance dates, the shifts), else Build's month */
@@ -37634,10 +37743,19 @@ function upMonthOf(fid) {
 const upSnap = () => ({ ids: upInBuild(), kinds: Object.fromEntries(Object.entries(state.slots).filter(([, v]) => v && v.upId).map(([k, v]) => [k, v.upId])), att: state.attFiles.filter(f => f.upId).map(f => ({ name: f.name, upId: f.upId })) });
 /** after a drop: each new export or attendance sheet is kept. A saved file replaced by a newer one of the same kind and the same
     month is deleted; one of another month stays saved under its month, and leaves Build when Build has moved on to a new month */
-async function upAfterDrop(items, before) {
+async function upAfterDrop(items, before, routed) {
   if (!isBuilder()) return;
   upWatch();
   const who = whoNow(), fresh = [];
+  // a Genesys export of another month than Build's went to that month's history: it is kept too, under its own month, so the month
+  // can be counted from it later (choosing the month on any page) without dropping it again
+  for (const it of items) {
+    const r = routed && routed.get(it.fid); if (!r || !r.k || (it.file && it.file.__up) || upKindsOf(it.fid).length || state.attFiles.some(f => f.fid === it.fid)) continue;
+    if (UP.list.some(m => m.k === r.k && m.name === it.name && m.size === it.size)) continue;   // the same file, kept already
+    const meta = { id: upNewId(), k: r.k, name: it.name, size: it.size, type: (it.file && it.file.type) || '', kinds: r.kinds, att: false, at: new Date().toISOString(), by: who };
+    try { const bytes = new Uint8Array(await it.file.arrayBuffer()); UP.cache.set(meta.id, bytes); await upPut(meta, bytes); UP.list = UP.list.filter(m => m.id !== meta.id).concat(meta); fresh.push(meta); }
+    catch (e) { UP.err = e && e.code === 'too-big' ? `${it.name} is too big to keep in the online page's data.` : `${it.name} could not be kept (${errText(e)}).`; }
+  }
   for (const it of items) {
     const kinds = upKindsOf(it.fid), att = state.attFiles.find(f => f.fid === it.fid);
     if (!kinds.length && !att) continue;
@@ -37649,6 +37767,7 @@ async function upAfterDrop(items, before) {
     try { const bytes = new Uint8Array(await it.file.arrayBuffer()); UP.cache.set(meta.id, bytes); await upPut(meta, bytes); UP.list = UP.list.filter(m => m.id !== meta.id).concat(meta); }
     catch (e) { UP.err = e && e.code === 'too-big' ? `${it.name} is too big to keep in the online page's data; it stays in Build until you close the page.` : `${it.name} could not be kept (${errText(e)}).`; kinds.forEach(x => { delete state.slots[x].upId; }); if (att) delete att.upId; }
   }
+  upBuiltAfter(fresh);
   if (!before || !before.ids) { renderUploads(); return; }
   // replaced in this drop: deleted only when the newer file is for the same month (an older month's file stays saved)
   const now = upInBuild();
@@ -37664,7 +37783,17 @@ async function upAfterDrop(items, before) {
     state.attFiles = state.attFiles.filter(f => !stale.has(f.upId));
     impLogAdd('removed', `${plural(stale.size, 'file')} of another month left Build, which holds ${ymLabel(k)} now (still in Saved uploads)`); refresh();
   }
+  upBuiltAfter([]);
   renderUploads();
+}
+/** after a drop: what Build holds of its month. A drop for the month Build was loaded with adds to it; a drop that moved Build to
+    another month leaves only what is in Build; a month whose every saved file is in Build is held whole. */
+function upBuiltAfter(fresh) {
+  const k = monthKey();
+  if (UP.built && UP.built.k !== k) UP.built = null;
+  if (UP.built) for (const m of fresh) if (m.k === k) UP.built.ids.add(m.id);
+  const L = upOf(k), inB = upInBuild();
+  if (!UP.built && L.length && L.every(m => inB.has(m.id))) UP.built = { k, ids: new Set(L.map(m => m.id)) };
 }
 /** a file taken out of Build: its saved copy is deleted when it is the month Build holds (Undo brings it back) */
 async function upPrune(before) {
@@ -37682,20 +37811,58 @@ async function upPutBack(upId) {
 }
 /** a month's saved files, read into Build in place of what is there (those files stay saved under their own month) */
 async function upLoadMonth(k, how) {
-  const M = UP.list.filter(m => m.k === k); if (!M.length) return;
-  const files = [];
+  const M = UP.list.filter(m => m.k === k); if (!M.length) return false;
+  const files = [], sel = how === 'select';
   Busy.set('restore', `Opening the saved files of ${ymLabel(k)}…`);
   try { for (const m of M) { const b = await upBytes(m.id).catch(() => null); if (!b) continue; const f = new File([b], m.name, { type: m.type || '' }); f.__up = m; files.push(f); } }
   finally { Busy.set('restore', ''); }
-  if (!files.length) { toast(`The saved files of ${ymLabel(k)} could not be read.`); return; }
-  if (how === 'auto' && (Object.keys(state.slots).length || state.attFiles.length || state.pending.length)) return;   // files were dropped while these were read: they win
-  state.slots = {}; state.attFiles = [];
-  const [y, m] = k.split('-').map(Number); state.y = y; state.m = m;
-  Busy.set('restore', `${how === 'auto' ? 'Putting' : 'Loading'} ${ymLabel(k)} ${how === 'auto' ? 'back in' : 'into'} Build: ${plural(files.length, 'saved file')}…`);
-  try { await addFiles(files, { restore: true }); } finally { Busy.set('restore', ''); }
-  if (monthKey() !== k) { state.y = y; state.m = m; refresh(); }
-  impLogAdd('read', `${how === 'auto' ? 'Put back' : 'Loaded'} ${ymLabel(k)} from the saved uploads: ${plural(files.length, 'file')}`);
-  toast(how === 'auto' ? `${ymLabel(k)} is back in Build: ${plural(files.length, 'saved file')}, as you left it.` : `${ymLabel(k)} loaded into Build: ${plural(files.length, 'file')}.`);
+  if (!files.length) { toast(`The saved files of ${ymLabel(k)} could not be read.`); return false; }
+  if (how === 'auto' && (Object.keys(state.slots).length || state.attFiles.length || state.pending.length)) return false;   // files were dropped while these were read: they win
+  if (sel && state.pending.length) return false;
+  UP.loading = true;   // no saving to the history while Build is between two months (autoSaveMonth waits)
+  try {
+    state.slots = {}; state.attFiles = []; UP.built = null;
+    const [y, m] = k.split('-').map(Number); state.y = y; state.m = m;
+    Busy.set('restore', sel ? `Counting ${ymLabel(k)} from its saved uploads: ${plural(files.length, 'file')}…` : `${how === 'auto' ? 'Putting' : 'Loading'} ${ymLabel(k)} ${how === 'auto' ? 'back in' : 'into'} Build: ${plural(files.length, 'saved file')}…`);
+    try { await addFiles(files, { restore: true }); } finally { Busy.set('restore', ''); }
+    if (monthKey() !== k) { state.y = y; state.m = m; refresh(); }
+    UP.built = { k, ids: new Set(files.map(f => f.__up.id)) };   // the month as Build read it: its record in the history says so (ups)
+  } finally { UP.loading = false; }
+  scheduleAutoSave();
+  renderUploads();
+  impLogAdd('read', `${how === 'auto' ? 'Put back' : sel ? 'Counted' : 'Loaded'} ${ymLabel(k)} from the saved uploads: ${plural(files.length, 'file')}`);
+  toast(how === 'auto' ? `${ymLabel(k)} is back in Build: ${plural(files.length, 'saved file')}, as you left it.` : sel ? `${ymLabel(k)} counted from its ${plural(files.length, 'saved upload')}: the pages show it now, and Build holds it.` : `${ymLabel(k)} loaded into Build: ${plural(files.length, 'file')}.`);
+  return true;
+}
+/** A month chosen on a page (the toolbar's reporting period): for the WFM team, the month is counted from its saved uploads when
+    the history does not have it from exactly those files yet, so the month's pages show what was uploaded for it. Build takes the
+    month (every file in Build is kept in Saved uploads, so nothing is lost) and the month is saved to the history at once. Nothing
+    happens for a final month, in a preview, for anyone outside the WFM team, while files are being read, or when Build holds a
+    file that could not be kept (it would be lost). Returns true when the month was counted again. */
+async function monthFromUploads(k) {
+  if (!k || !isBuilder() || viewing() || monthLocked(k)) return false;
+  if (!UP.loaded) await upRefresh();
+  const sig = upSig(k); if (!sig) return false;
+  const H = state.history[k];
+  if (H && H.ups === sig) return false;                     // the history has the month from these very files
+  if (H && !(H.auto || H.tool || H.daily || H.src === 'Genesys exports')) return false;   // from an incentive file: kept as it is (Build › the note offers to replace it)
+  if (upHolds(k)) { autoSaveMonth(); return !!(state.history[k] && state.history[k].ups === sig); }   // Build has them: saved now
+  if (UP.counting || state.pending.length) return false;
+  if (upUnkept()) { toast(`Build holds ${plural(upUnkept(), 'file')} that could not be kept in Saved uploads. Finish with ${ymLabel(monthKey())} first; then choose ${ymLabel(k)} again.`); return false; }
+  UP.counting = k;
+  try { if (!await upLoadMonth(k, 'select')) return false; } finally { UP.counting = ''; }
+  autoSaveMonth();   // now, not in 2.5 s: the page shows the month counted
+  return true;
+}
+/** the month on a page, when its numbers are not counted from all its saved uploads yet (for the WFM team): '' or a line to show */
+function upStaleNote(k) {
+  try {
+    if (!k || !isBuilder() || viewing() || monthLocked(k)) return '';
+    const L = upOf(k); if (!L.length) return '';
+    const H = state.history[k]; if (H && H.ups === upSig(k)) return '';
+    if (H && !(H.auto || H.tool || H.daily || H.src === 'Genesys exports')) return '';   // the month comes from an incentive file: kept as it is
+    return UP.counting === k ? `Counting ${ymLabel(k)} from its ${plural(L.length, 'saved upload')}…` : `${ymLabel(k)} has ${plural(L.length, 'saved upload')} that ${H ? 'these numbers do not include yet' : 'are not counted yet'}.`;
+  } catch (e) { return ''; }
 }
 /** the first visit after a sign-in: the latest month goes back in Build by itself (only when Build is empty) */
 async function upRestore() {
@@ -37709,22 +37876,31 @@ async function upRestore() {
 }
 // ---- the list on Import: by month, with load, change month, replace and delete
 const upKindLabel = m => [...(m.kinds || []).map(x => (KIND_BY[x] || {}).title || x), ...(m.att ? ['Attendance sheet'] : [])].join(' · ') || 'File';
+/** the list is folded away (Import stays short); opening it is remembered in this browser */
+const upOpenNow = () => { if (UP.open == null) UP.open = lsGet('mc-uploads-open') === '1'; return UP.open; };
 function renderUploads() {
   const el = $('upCard'); if (!el) return;
   if (!isBuilder() || (!UP.list.length && !UP.err)) { el.hidden = true; el.innerHTML = ''; return; }
   el.hidden = false;
   const months = [...new Set(UP.list.map(m => m.k))].sort().reverse(), sel = months.includes(UP.month) ? UP.month : '', inB = upInBuild();
+  const bk = monthKey(), held = upHolds(bk), nB = upOf(bk).filter(m => inB.has(m.id) || (UP.built && UP.built.k === bk && UP.built.ids.has(m.id))).length;
+  const sumTxt = `${plural(UP.list.length, 'file')} in ${plural(months.length, 'month')}${upOf(bk).length ? ` · Build holds ${ymLabel(bk)}${held ? '' : `: ${nB} of ${upOf(bk).length}`}` : ''}`;
   const shown = sel ? [sel] : months, mopts = k => { const [y, m] = k.split('-').map(Number), L = []; for (let i = -6; i <= 2; i++) { const d = new Date(y, m - 1 + i, 1); L.push(ymKey(d.getFullYear(), d.getMonth() + 1)); } return [...new Set([...L, ...months])].sort(); };
   const row = m => `<li><span class="upn"><b dir="auto">${esc(m.name)}</b><small>${esc(upKindLabel(m))} · ${esc(fmtSize(m.size || 0))} · ${esc(m.by || 'someone')}, ${esc(fmtWhen(m.at))}</small></span>
     <span class="upa"><label class="sr" for="upk-${esc(m.id)}">Month of ${esc(m.name)}</label><select class="cell" id="upk-${esc(m.id)}" data-upk="${esc(m.id)}" aria-label="Month of ${esc(m.name)}">${mopts(m.k).map(k => `<option value="${k}"${k === m.k ? ' selected' : ''}>${esc(ymLabel(k))}</option>`).join('')}</select>
     <button class="btn sm" data-uprep="${esc(m.id)}">Replace</button><button class="btn sm ${UP.confirm === m.id ? 'danger' : 'ghost'}" data-updel="${esc(m.id)}">${UP.confirm === m.id ? 'Delete it?' : 'Delete'}</button></span></li>`;
-  el.innerHTML = `<div class="cardhead"><div><h2 id="h-up">Saved uploads</h2><p class="cap">Every export and attendance sheet you drop is kept ${state.db && state.db.folder ? `in the data folder ${esc(state.db.name)}, locked like the rest of the data` : upMode() === 'db' ? 'with the shared data' : 'in this browser'}, so the month is still here after you sign out. Taking a file out of Build deletes it here too.</p></div>
+  const keepFocus = el.contains(document.activeElement) && document.activeElement.matches('summary');
+  el.innerHTML = `<details class="updet" data-updet${upOpenNow() ? ' open' : ''}><summary><span class="upsum"><span id="h-up">Saved uploads</span> <small>${esc(sumTxt)}</small></span></summary>
+    <div class="cardhead"><div><p class="cap">Every export and attendance sheet you drop is kept ${state.db && state.db.folder ? `in the data folder ${esc(state.db.name)}, locked like the rest of the data` : upMode() === 'db' ? 'with the shared data' : 'in this browser'}, so the month is still here after you sign out. Choosing a month on any page counts it from these files. Taking a file out of Build deletes it here too.</p></div>
     <label class="wsfield"><span>Month</span><select class="cell" data-upmonth aria-label="Show the uploads of"><option value="">All months · ${UP.list.length}</option>${months.map(k => `<option value="${k}"${k === sel ? ' selected' : ''}>${esc(ymLabel(k))} · ${UP.list.filter(m => m.k === k).length}</option>`).join('')}</select></label></div>
     ${UP.err ? `<p class="banner warn">${esc(UP.err)}</p>` : ''}
-    ${shown.map(k => { const L = UP.list.filter(m => m.k === k).sort((a, b) => String(a.name).localeCompare(String(b.name))), here = L.some(m => inB.has(m.id));
-      return `<section class="upmonth" aria-label="${esc(ymLabel(k))}"><div class="uph"><b>${esc(ymLabel(k))}</b><small>${plural(L.length, 'file')}${here ? ' · in Build now' : ''}</small>${here ? '' : `<button class="btn sm" data-upload="${k}">Load into Build</button>`}</div><ul class="uplist">${L.map(row).join('')}</ul></section>`; }).join('')}
-`;
+    ${shown.map(k => { const L = UP.list.filter(m => m.k === k).sort((a, b) => String(a.name).localeCompare(String(b.name))), whole = upHolds(k), some = !whole && monthKey() === k && L.some(m => inB.has(m.id));
+      // "in Build now" only when Build has every file of the month; part of it: Load all into Build brings the rest
+      return `<section class="upmonth" aria-label="${esc(ymLabel(k))}"><div class="uph"><b>${esc(ymLabel(k))}</b><small>${plural(L.length, 'file')}${whole ? ' · in Build now' : some ? ` · ${L.filter(m => inB.has(m.id)).length} of them in Build` : ''}</small>${whole ? '' : `<button class="btn sm" data-upload="${k}">${some ? 'Load all into Build' : 'Load into Build'}</button>`}</div><ul class="uplist">${L.map(row).join('')}</ul></section>`; }).join('')}
+    </details>`;
+  if (keepFocus) { const s = el.querySelector('summary'); if (s) s.focus(); }
 }
+$('upCard').addEventListener('toggle', e => { if (!e.target.matches || !e.target.matches('[data-updet]')) return; UP.open = e.target.open; lsSet('mc-uploads-open', UP.open ? '1' : '0'); }, true);
 $('upCard').addEventListener('change', async e => {
   const t = e.target;
   if (t.matches('[data-upmonth]')) { UP.month = t.value; renderUploads(); return; }
@@ -40338,7 +40514,7 @@ function periodList() {
   if (own === 'inter') return Object.keys(state.inter || {}).sort();
   if (own === 'daily') return dailyKs();
   if (own === 'ded') return dedMonths();
-  return wsMonths();
+  return [...new Set([...wsMonths(), ...upMonths()])].sort();   // the WFM team: a month with saved uploads too, counted when chosen
 }
 function periodNow() {
   const r = roleNow(), own = wfmOwnTab();
@@ -40372,11 +40548,12 @@ function setPeriod(k) {
   if (r === 'agent') state.meMonth = k;
   else {
     if (wfmOwnTab() === 'ded') { state.dedMonth = k; state.updRes = null; renderWs(); return; }   // the deduction email's own month
-    if (wsMonths().includes(k)) state.wsMonth = k; if (typeof qMonths === 'function' && qMonths().includes(k)) state.qMonth = k;
+    if (wsMonths().includes(k) || upMonths().includes(k)) state.wsMonth = k; if (typeof qMonths === 'function' && qMonths().includes(k)) state.qMonth = k;
     if (Object.keys(state.inter || {}).includes(k)) state.interK = k;   // the same month on every page that has it
     if (dailyKs().includes(k)) { state.dailyK = k; state.dailyKPicked = true; }
   }
   renderWs();
+  if (r !== 'agent' && !wfmOwnTab()) wsMonthCount(k);   // its saved uploads, when its numbers do not include them yet
 }
 // ---- menus in the toolbar (the period): open below their button, arrows move, Escape closes and returns the focus
 let menuOpen = null;
@@ -41752,9 +41929,27 @@ $('dupPanel').addEventListener('change', e => {
 //   To check  one at a time, the person's choice: a likely match, a name nobody matches, two spellings of one person, a missing
 //             or odd National ID, a status the exports contradict, a system name no export has, the IDs file's questions.
 //   For information, fixed elsewhere: joining dates the incentive's rule needs, agents with no supervisor.
-// Nothing changes until the person chooses. Every fix is a change in the history (Undo, Redo). "Not now" lasts for this visit
-// and nothing new is kept in the data. People › Fix the roster; Review › Checks says how many there are.
-Object.assign(state, { rfSkip: new Set() });
+// Nothing changes until the person chooses. Every fix is a change in the history (Undo, Redo). "Not now", and a choice that opens
+// another place (Match, a person, Duplicates), puts the question aside for the month in Build: kept in this browser for the person
+// signed in, so it does not come back after another page, a reload or the next sign-in; Show again brings them all back. Nothing new
+// is kept in the shared data. People › Fix the roster; Review › Checks says how many there are.
+Object.assign(state, { rfSkip: new Set(), rfAdding: '', asideKey: '' });
+/** where the questions put aside are kept: this browser, the person signed in, the month Build holds */
+const asideKey = () => { let u = null; try { u = Auth.user(); } catch (e) { u = null; } return `mc-aside:${(u && (u.id || u.username)) || '-'}:${monthKey()}`; };
+/** the questions put aside for the month Build holds (read again when the month or the person changes) */
+function asideSync() {
+  const key = asideKey(); if (state.asideKey === key) return;
+  let o = {}; try { o = JSON.parse(lsGet(key) || '{}') || {}; } catch (e) { o = {}; }
+  const ids = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.length < 300).slice(0, 3000) : []);
+  state.asideKey = key; state.rfSkip = new Set(ids(o.rf)); state.rsvSkip = new Set(ids(o.chk));
+}
+function asideSave() {
+  if (!state.asideKey) return; const rf = [...state.rfSkip], chk = [...(state.rsvSkip || [])];
+  try { if (rf.length || chk.length) localStorage.setItem(state.asideKey, JSON.stringify({ rf, chk })); else localStorage.removeItem(state.asideKey); } catch (e) { /* kept for this visit only */ }
+}
+/** one question put aside: rf, a roster finding; chk, a check that waits for a decision */
+function asidePut(src, id) { asideSync(); (src === 'rf' ? state.rfSkip : state.rsvSkip).add(id); asideSave(); }
+function asideClear() { asideSync(); state.rfSkip = new Set(); state.rsvSkip = new Set(); asideSave(); }
 const RF_GROUPS = [
   ['sure', 'Sure', 'The evidence leaves no doubt. Fix them one at a time, or all together.'],
   ['check', 'To check', 'Each one is your choice: its evidence is with it.'],
@@ -41781,9 +41976,11 @@ function rfIdIndex() {
 let rfMemo = null;
 function rosterScan() {
   if (!isBuilder() || !state.rosterReady) return [];
-  const sig = [state.model, state.ctx, state.history, state.histVer, state.idSync, state.idsFile, state.dups, state.memoVer, state.roster.length, state.ver, state.rfSkip.size, state.matchAsName, state.attRes];
+  asideSync();
+  const sig = [state.model, state.ctx, state.history, state.histVer, state.idSync, state.idsFile, state.dups, state.memoVer, state.roster.length, state.ver, state.rfSkip, state.rfSkip.size, state.matchAsName, state.attRes];
   if (rfMemo && rfMemo.sig.every((x, i) => x === sig[i])) return rfMemo.F;
-  const F = [], R = rosterRows().filter(p => !Core.notAPerson(p.name)), add = f => { if (!state.rfSkip.has(f.id)) F.push(f); };
+  let aside = 0;   // the findings put aside that are still true (the count under the list)
+  const F = [], R = rosterRows().filter(p => !Core.notAPerson(p.name)), add = f => { if (!state.rfSkip.has(f.id)) F.push(f); else if (f.g !== 'info') aside++; };
   const open = p => ({ l: `Open ${p.name}`, go: () => openPerson(p._id) });
   // ---- rows that are not people (day codes or headings from an attendance sheet's legend, once read as people)
   const np = rosterRows().filter(p => Core.notAPerson(p.name));
@@ -41814,7 +42011,7 @@ function rosterScan() {
           acts: [{ l: `Yes, ${nameOfPid(r.pid)}`, run: () => applySysMatches([{ pid: r.pid, name: r.name }]) }, { l: 'Not this person', run: () => rfSayNo(r.name, r.pid) }, { l: 'Someone else (Match)', go: () => openMatch(null) }] });
       } else {
         add({ id: 'sys:' + r.key, g: 'check', title: `"${r.name}" in the exports matches nobody on the roster`, who: '', why: [inEx, r.why || 'Nobody on the roster is close: a new joiner, or someone under another name.'].filter(Boolean),
-          acts: [{ l: 'Add as a new person', run: () => rfAdd(r.name) }, { l: 'Find who it is (Match)', go: () => openMatch(null) }] });
+          acts: [{ l: 'Add as a new person', add: r.name }, { l: 'Find who it is (Match)', go: () => openMatch(null) }] });   // add: the card asks the brand, team and National ID first
       }
     }
     for (const x of S.stale) {
@@ -41889,8 +42086,10 @@ function rosterScan() {
     why: ['Their supervisor gets no one-to-one or attendance for them. The Teams Distribution email sets every supervisor at once.'], acts: [{ l: 'Supervisors…', go: () => { setStep('review'); setTab('people', false); $('distBtn').click(); } }] });
   const order = { sure: 0, check: 1, info: 2 };
   F.sort((a, b) => order[a.g] - order[b.g]);
-  rfMemo = { sig, F }; return F;
+  rfMemo = { sig, F, aside }; return F;
 }
+/** how many findings are put aside and still true */
+function rfAsideN() { const F = rosterScan(); return rfMemo && rfMemo.F === F ? rfMemo.aside : 0; }
 // ---- the fixes: each is one change in the history, made the way the rest of the page makes it
 function rfRemove(ids) { const here = ids.filter(id => state.roster.some(p => p._id === id)); if (!here.length) return; const gone = removePeople(here); undoable(`Removed ${plural(gone.length, 'entry', 'entries')} that ${gone.length === 1 ? 'is' : 'are'} not a person`, uhRemoved(gone)); }
 function rfPatch(id, patch, label) {
@@ -41898,7 +42097,36 @@ function rfPatch(id, patch, label) {
   const before = {}; for (const k of Object.keys(patch)) before[k] = p[k] ?? '';
   updatePerson(id, patch); undoable(label, uhPatch(id, before, patch));
 }
-function rfAdd(name) { const id = addPerson({ name: normSpace(name) }); undoable(`Added ${normSpace(name)}. Set the brand, team and ID in People.`, { ...uhAdded(id), label: `Added ${normSpace(name)}` }); }
+/** a new person from a name nobody matches, with the brand, team and National ID asked on the card (one change in the history) */
+function rfAdd(name, more) {
+  const nm = normSpace(name), o = more || {}, nid = Core.cleanId(o.nid || '');
+  const body = { name: nm, ...(o.brand ? { brand: o.brand } : {}), ...(o.team ? { team: o.team } : {}), ...(nid ? { nid } : {}) };
+  const id = addPerson(body), where = `${body.brand || 'Virgin'} · ${body.team || 'CC'}`;
+  undoable(nid ? `Added ${nm} (${where}, ID ${nid})` : `Added ${nm} (${where}). Their National ID is still to add in People.`, { ...uhAdded(id), label: `Added ${nm}` });
+}
+/** the card's small form for "Add as a new person": brand, team and National ID, then Add (Enter) or Cancel (Escape) */
+function rfAddFormHtml(name, tag) {
+  const brands = [...new Set(['Virgin', 'Friendi', 'Friendi Pay', ...state.roster.map(p => normBrand(p.brand)).filter(b => b && b !== '–')])];
+  const teams = [...new Set([...DEP_ORDER, ...state.roster.map(p => normSpace(p.team).toUpperCase()).filter(Boolean)])];
+  const h = `${tag}-${normName(name).replace(/[^a-z0-9]+/g, '-').slice(0, 40)}`;
+  return `<form class="rfadd" data-rfaddform data-name="${esc(name)}" aria-label="Add ${esc(name)} as a new person" novalidate>
+    <label for="${h}-b"><span>Brand</span><select class="cell" id="${h}-b" name="brand">${brands.map(b => `<option${b === 'Virgin' ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></label>
+    <label for="${h}-t"><span>Team</span><select class="cell" id="${h}-t" name="team">${teams.map(t => `<option value="${esc(t)}"${t === 'CC' ? ' selected' : ''}>${esc(t)}${DEP_NAMES[t] ? ` · ${esc(DEP_NAMES[t])}` : ''}</option>`).join('')}</select></label>
+    <label for="${h}-n"><span>National ID</span><input class="cell" id="${h}-n" name="nid" inputmode="numeric" autocomplete="off" placeholder="10 digits" aria-describedby="${h}-e ${h}-h"></label>
+    <span class="rfaddbtns"><button type="submit" class="btn sm primary">Add</button><button type="button" class="btn sm ghost" data-rfaddno>Cancel</button></span>
+    <p class="rfadderr" id="${h}-e" data-rfadderr role="alert" hidden></p>
+    <small class="hint" id="${h}-h">The emails and the incentive file need the National ID: type it now, or leave it empty and add it in People later.</small></form>`;
+}
+/** the form sent: a National ID is checked (digits, nobody else on the roster has it), then the person is added */
+function rfAddSubmit(form) {
+  const fd = new FormData(form), raw = normSpace(fd.get('nid') || ''), nid = Core.cleanId(raw), err = form.querySelector('[data-rfadderr]'), inp = form.querySelector('[name="nid"]');
+  const say = t => { if (err) { err.textContent = t; err.hidden = !t; } if (inp) { inp.setAttribute('aria-invalid', t ? 'true' : 'false'); if (t) inp.focus(); } };
+  if (raw && !nid) { say('That is not a National ID: it needs at least 6 digits (a Saudi ID or Iqama has 10).'); return false; }
+  const other = nid && state.roster.find(p => rfIdOf(p) === nid);
+  if (other) { say(`${other.name} has this National ID already. The same person under another name? Cancel and use Find who it is (Match).`); return false; }
+  rfAdd(form.dataset.name, { brand: String(fd.get('brand') || ''), team: String(fd.get('team') || ''), nid });
+  return true;
+}
 function rfSayNo(name, pid) {
   sayNo(name, pid); refresh({ noAuto: true });
   const run = f => () => { f(name, pid); refresh({ noAuto: true }); };
@@ -41932,12 +42160,12 @@ function renderRosterFix() {
   const F = rosterScan(), by = g => F.filter(f => f.g === g), sure = by('sure').length, chk = by('check').length, inf = by('info').length;
   $('rfSub').textContent = F.length ? `${plural(sure + chk, 'thing')} to fix: ${sure} sure, ${chk} to check${inf ? `; ${inf} for information` : ''}. Nothing changes until you choose; each fix can be undone.` : 'Nothing to fix: the roster agrees with the exports, the incentive files and the IDs file.';
   let n = 0;   // each button names its finding to a screen reader (the same words, "Not now", are on every one)
-  const card = f => { const t = `rft-${++n}`; return `<li class="rfitem" data-rfid="${esc(f.id)}"><div class="rfwhat"><b id="${t}" dir="auto">${esc(f.title)}</b>${f.who ? `<small dir="auto">${esc(f.who)}</small>` : ''}${f.why.length ? `<ul class="rfwhy">${f.why.map(w => `<li dir="auto">${esc(w)}</li>`).join('')}</ul>` : ''}</div>
-    <div class="rfacts">${f.acts.map((a, i) => `<button type="button" class="btn sm${a.main || (i === 0 && f.g !== 'info') ? ' primary' : a.go ? ' ghost' : ''}" data-rfdo="${i}" aria-describedby="${t}">${esc(a.l)}</button>`).join('')}${f.g !== 'info' ? `<button type="button" class="btn sm ghost" data-rfskip aria-describedby="${t}">Not now</button>` : ''}</div></li>`; };
+  const card = f => { const t = `rft-${++n}`, adding = state.rfAdding === f.id && f.acts.some(a => a.add); return `<li class="rfitem" data-rfid="${esc(f.id)}"><div class="rfwhat"><b id="${t}" dir="auto">${esc(f.title)}</b>${f.who ? `<small dir="auto">${esc(f.who)}</small>` : ''}${f.why.length ? `<ul class="rfwhy">${f.why.map(w => `<li dir="auto">${esc(w)}</li>`).join('')}</ul>` : ''}</div>
+    ${adding ? `<div class="rfaddwrap">${rfAddFormHtml(f.acts.find(a => a.add).add, 'rfa')}</div>` : `<div class="rfacts">${f.acts.map((a, i) => `<button type="button" class="btn sm${a.main || (i === 0 && f.g !== 'info') ? ' primary' : a.go ? ' ghost' : ''}" data-rfdo="${i}" aria-describedby="${t}">${esc(a.l)}</button>`).join('')}${f.g !== 'info' ? `<button type="button" class="btn sm ghost" data-rfskip aria-describedby="${t}">Not now</button>` : ''}</div>`}</li>`; };
   body.innerHTML = !F.length ? emptyCard('Nothing to fix', 'The roster agrees with this month\'s exports, the incentive files and the IDs file.')
     : `${sure ? `<div class="rfall"><p>${plural(sure, 'sure fix', 'sure fixes')}: ${esc(rfList([...new Set(by('sure').map(f => f.id.startsWith('np') ? 'rows that are not people' : f.id.startsWith('dup:') ? 'duplicates' : f.id.startsWith('sys:') ? 'Genesys names' : 'National IDs'))]))}. One click fixes them all, and one Undo puts them all back.</p><button type="button" class="btn primary" data-rfall>Fix the ${plural(sure, 'sure one', 'sure ones')}</button></div>` : ''}
       ${RF_GROUPS.map(([g, label, hint]) => { const L = by(g); return L.length ? `<section class="rfgrp" aria-labelledby="rf-h-${g}"><h3 id="rf-h-${g}">${esc(label)} <span class="badge">${L.length}</span></h3><p class="hint">${esc(hint)}</p><ul class="rflist">${L.map(card).join('')}</ul></section>` : ''; }).join('')}
-      ${state.rfSkip.size ? `<p class="hint">${plural(state.rfSkip.size, 'finding')} put aside for now. <button type="button" class="linkbtn" data-rfunskip>Show again</button></p>` : ''}`;
+      ${rfAsideN() ? `<p class="hint">${plural(rfAsideN(), 'finding')} put aside for ${esc(ymLabel(monthKey()))}. <button type="button" class="linkbtn" data-rfunskip>Show again</button></p>` : ''}`;
 }
 function renderRosterFixBadge() {
   const b = $('bRosterFix'); if (!b) return;
@@ -41947,15 +42175,30 @@ function renderRosterFixBadge() {
 $('rosterFix').addEventListener('click', openRosterFix);
 $('rfBody').addEventListener('click', e => {
   if (e.target.closest('[data-rfall]')) { rfFixSure(); return; }
-  if (e.target.closest('[data-rfunskip]')) { state.rfSkip = new Set(); renderRosterFix(); renderRosterFixBadge(); return; }
+  if (e.target.closest('[data-rfunskip]')) { asideClear(); renderRosterFix(); renderRosterFixBadge(); try { renderResolve(); } catch (er) { /* drawn with Import */ } return; }
   const li = e.target.closest('[data-rfid]'); if (!li) return;
+  if (e.target.closest('[data-rfaddno]')) { state.rfAdding = ''; renderRosterFix(); const b0 = $('rfBody').querySelector(`[data-rfid="${CSS.escape(li.dataset.rfid)}"] [data-rfdo="0"]`); if (b0) b0.focus(); return; }
+  if (e.target.closest('[data-rfaddform]')) return;   // the form's own fields and buttons
   const f = rosterScan().find(x => x.id === li.dataset.rfid); if (!f) { renderRosterFix(); return; }
-  if (e.target.closest('[data-rfskip]')) { state.rfSkip.add(f.id); renderRosterFix(); renderRosterFixBadge(); const n = $('rfBody').querySelector('[data-rfid] button'); if (n) n.focus(); return; }
+  if (e.target.closest('[data-rfskip]')) { asidePut('rf', f.id); renderRosterFix(); renderRosterFixBadge(); const n = $('rfBody').querySelector('[data-rfid] button'); if (n) n.focus(); return; }
   const b = e.target.closest('[data-rfdo]'); if (!b) return;
   const a = f.acts[+b.dataset.rfdo]; if (!a) return;
-  if (a.go) { closeDrawer(); a.go(); return; }
+  if (a.add) { state.rfAdding = f.id; renderRosterFix(); const s = $('rfBody').querySelector('[data-rfaddform] select'); if (s) s.focus(); return; }
+  if (a.go) { if (f.g !== 'info') { asidePut('rf', f.id); renderRosterFixBadge(); try { renderResolve(); } catch (er) { /* drawn with Import */ } } closeDrawer(); a.go(); return; }   // answered elsewhere: it is not asked again here
   a.run(); renderRosterFix(); renderRosterFixBadge();
   const next = $('rfBody').querySelector('.rfitem .btn.primary, [data-rfall]'); if (next) next.focus();
+});
+// "Add as a new person": the card's form (Enter adds, Escape goes back to the choices)
+$('rfBody').addEventListener('submit', e => {
+  const form = e.target.closest('[data-rfaddform]'); if (!form) return; e.preventDefault();
+  if (!rfAddSubmit(form)) return;
+  state.rfAdding = ''; renderRosterFix(); renderRosterFixBadge(); try { renderResolve(); } catch (er) { /* drawn with Import */ }
+  const next = $('rfBody').querySelector('.rfitem .btn.primary, [data-rfall]'); if (next) next.focus();
+});
+$('rfBody').addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !e.target.closest('[data-rfaddform]')) return;
+  e.preventDefault(); e.stopPropagation(); const id = state.rfAdding; state.rfAdding = ''; renderRosterFix();
+  const b0 = $('rfBody').querySelector(`[data-rfid="${CSS.escape(id)}"] [data-rfdo="0"]`); if (b0) b0.focus();
 });
 
 // ---------------------------------------------------------------- Import › Resolve (Edition 2.0)
@@ -41966,8 +42209,11 @@ $('rfBody').addEventListener('click', e => {
 // The cards are the roster scan's findings to check (Fix the roster: names nobody matches, one person under two spellings, a
 // missing or odd National ID, a status the exports contradict, the IDs file's questions) and the checks that wait for a decision
 // (Review › Checks). Each answer runs the same code as there, so it is kept in the same records and is in Undo, and the queue
-// counts the month again after it. Nothing new is stored: Not now is for this session, as in Fix the roster.
-Object.assign(state, { rsvKind: 'all', rsvSkip: new Set() });
+// counts the month again after it. Not now, and a choice that opens another place (Match, KPI results, Checks), puts the question
+// aside for the month, as in Fix the roster: kept in this browser for the person signed in, so another page, a reload or the next
+// sign-in does not ask it again; Show again brings them back. Add as a new person asks the brand, team and National ID on the card,
+// so the new person is not asked about again for a missing ID. Nothing new is kept in the shared data.
+Object.assign(state, { rsvKind: 'all', rsvSkip: new Set(), rsvAdding: '' });
 const RSV_KINDS = [['all', 'All'], ['names', 'Names'], ['dups', 'Duplicates'], ['ids', 'IDs'], ['status', 'Status'], ['values', 'Values'], ['other', 'Other']];
 const RSV_ORDER = { names: 0, dups: 1, ids: 2, status: 3, values: 4, other: 5 };   // the most blocking first: a name nobody matches is left out of every sheet
 const RSV_LABEL = { names: 'Name', dups: 'Duplicate', ids: 'National ID', status: 'Status', values: 'Value', other: 'Check' };
@@ -41978,13 +42224,16 @@ function rsvKindOf(id) {
 /** the queue now: { sure: the roster scan's sure fixes, cards: [{ id, kind, src: rf | chk, title, who, why, acts }], info } */
 function rsvQueue() {
   let F = []; try { F = rosterScan(); } catch (e) { F = []; }
+  asideSync();
   const seen = new Set(F.map(f => f.id)), cards = F.filter(f => f.g === 'check').map(f => ({ ...f, kind: rsvKindOf(f.id), src: 'rf' }));
-  let N = []; try { N = state.ctx ? checkNotes().filter(n => (n.sev === 'decide' || n.id === 'kpi:miss') && !seen.has(n.id) && !state.rsvSkip.has(n.id)) : []; } catch (e) { N = []; }
+  let N = [], aside = 0;
+  try { N = state.ctx ? checkNotes().filter(n => (n.sev === 'decide' || n.id === 'kpi:miss') && !seen.has(n.id)) : []; } catch (e) { N = []; }
+  aside = N.filter(n => state.rsvSkip.has(n.id)).length; N = N.filter(n => !state.rsvSkip.has(n.id));
   for (const n of N) cards.push(n.id === 'kpi:miss'   // a KPI with no value: the month's figures and one person's values are typed in KPI results (6.4, 6.5)
     ? { id: n.id, kind: 'values', src: 'chk', title: n.title, who: (n.list || []).slice(0, 3).join(' · '), why: ['The month\'s figures (one per brand) and a person\'s value no file carries are typed from the senior manager\'s results email, or NA where it does not apply.'], acts: [{ l: 'Type them in KPI results', go: () => { state.wfmAt = 'build'; setStep('kpi'); } }] }
     : { id: n.id, kind: rsvKindOf(n.id), src: 'chk', title: n.title, who: '', why: n.body ? [n.body] : [], acts: [{ l: 'Decide in Checks', go: () => rsvOpenCheck(n.id) }] });
   cards.sort((a, b) => RSV_ORDER[a.kind] - RSV_ORDER[b.kind]);   // stable: the scan's own order inside a kind
-  return { sure: F.filter(f => f.g === 'sure'), cards, info: F.filter(f => f.g === 'info').length };
+  return { sure: F.filter(f => f.g === 'sure'), cards, info: F.filter(f => f.g === 'info').length, aside: aside + rfAsideN() };   // aside: put aside and still true
 }
 /** how many decisions wait and how many sure fixes are ready (My work, the Import tab) */
 function rsvCounts() { if (!isBuilder() || !state.rosterReady) return { dec: 0, sure: 0 }; const Q = rsvQueue(); return { dec: Q.cards.length, sure: Q.sure.length }; }
@@ -41992,7 +42241,8 @@ function rsvOpenCheck(id) { state.chkOpen.add(id); state.chkFilter = ''; state.w
 function renderResolve() {
   const el = $('rsvCard'); if (!el) return;
   if (!isBuilder() || !state.rosterReady) { el.hidden = true; el.innerHTML = ''; return; }
-  const Q = rsvQueue(), n = Q.cards.length, s = Q.sure.length, skipped = state.rfSkip.size + state.rsvSkip.size;
+  const Q = rsvQueue(), n = Q.cards.length, s = Q.sure.length, skipped = Q.aside;
+  if (state.rsvAdding && !Q.cards.some(c => c.id === state.rsvAdding)) state.rsvAdding = '';   // its question is gone (answered elsewhere, Undo)
   if (!n && !s && !skipped) { el.hidden = !state.ctx; el.innerHTML = state.ctx ? `<div class="rsvhead"><h2 id="h-rsv">Resolve</h2><span class="cnt good" aria-label="No decision waiting">0</span></div><p class="hint rsvnone">No open question: the month's files agree with the roster.</p>` : ''; return; }
   el.hidden = false;
   const kinds = RSV_KINDS.filter(([k]) => k === 'all' || Q.cards.some(c => c.kind === k));
@@ -42001,15 +42251,15 @@ function renderResolve() {
   const what = [...new Set(Q.sure.map(f => f.id === 'np' ? 'rows that are not people' : f.id.startsWith('dup:') ? 'duplicates' : f.id.startsWith('sys:') ? 'Genesys names' : f.id.startsWith('idfill:') ? 'National IDs' : 'other fixes'))];
   let i = 0;
   const card = c => {
-    const t = `rsv-t-${++i}`, first = i === 1;
+    const t = `rsv-t-${++i}`, first = i === 1, add = state.rsvAdding === c.id && c.acts.find(a => a.add);
     return `<li class="rsvitem" tabindex="${first ? 0 : -1}" data-rsvid="${esc(c.id)}" aria-labelledby="${t}"><div class="rsvq"><span class="rsvkind">${esc(RSV_LABEL[c.kind])}</span><b id="${t}" dir="auto">${esc(c.title)}</b>${c.who ? `<small dir="auto">${esc(c.who)}</small>` : ''}${c.why.length ? `<ul class="rsvwhy">${c.why.map(w => `<li dir="auto">${esc(w)}</li>`).join('')}</ul>` : ''}</div>
-      <div class="rsvacts">${c.acts.slice(0, 4).map((a, j) => `<button type="button" class="btn sm${j === 0 ? ' primary' : a.go ? ' ghost' : ''}" data-rsvdo="${j}" aria-describedby="${t}"><kbd aria-hidden="true">${j + 1}</kbd>${esc(a.l)}</button>`).join('')}<button type="button" class="btn sm ghost" data-rsvskip aria-describedby="${t}"><kbd aria-hidden="true">S</kbd>Not now</button></div></li>`;
+      ${add ? `<div class="rsvform">${rfAddFormHtml(add.add, 'rsva')}</div>` : `<div class="rsvacts">${c.acts.slice(0, 4).map((a, j) => `<button type="button" class="btn sm${j === 0 ? ' primary' : a.go ? ' ghost' : ''}" data-rsvdo="${j}" aria-describedby="${t}"><kbd aria-hidden="true">${j + 1}</kbd>${esc(a.l)}</button>`).join('')}<button type="button" class="btn sm ghost" data-rsvskip aria-describedby="${t}"><kbd aria-hidden="true">S</kbd>Not now</button></div>`}</li>`;
   };
   el.innerHTML = `<div class="rsvhead"><h2 id="h-rsv">Resolve</h2><span class="cnt${n ? ' warn' : ' good'}" aria-label="${plural(n, 'decision')} waiting">${n}</span><span class="spacer"></span>${n ? '<span class="hint rsvkeys">J and K move · 1 to 4 choose · S is Not now</span>' : ''}</div>
     ${s ? `<div class="rsvsure"><p><b>${plural(s, 'sure fix', 'sure fixes')} ready</b>${what.length ? `: ${esc(what.join(', '))}` : ''}. One click, one Undo.</p><button type="button" class="btn primary sm" data-rsvall>Apply sure fixes</button></div>` : ''}
     ${n ? `${kinds.length > 2 ? `<div class="seg rsvkinds" role="group" aria-label="Show one kind of question">${kinds.map(([k, l]) => `<button type="button" data-rsvk="${k}" aria-pressed="${K === k}">${esc(l)} <span class="cnt">${k === 'all' ? n : Q.cards.filter(c => c.kind === k).length}</span></button>`).join('')}</div>` : ''}
       <ol class="rsvlist">${L.map(card).join('')}</ol>` : `<p class="hint rsvnone">No question left${s ? ' but the sure fixes above' : ''}.</p>`}
-    ${skipped ? `<p class="hint">${plural(skipped, 'question')} put aside for now. <button type="button" class="linkbtn" data-rsvunskip>Show again</button></p>` : ''}`;
+    ${skipped ? `<p class="hint">${plural(skipped, 'question')} put aside for ${esc(ymLabel(monthKey()))}. <button type="button" class="linkbtn" data-rsvunskip>Show again</button></p>` : ''}`;
 }
 function rsvRefresh() { renderResolve(); try { renderRosterFixBadge(); renderWfmHead(); } catch (e) { /* drawn with the page */ } }
 function rsvFocus(at) {
@@ -42021,21 +42271,33 @@ function rsvFocus(at) {
 function rsvAnswer(li, what) {
   const at = [...$('rsvCard').querySelectorAll('[data-rsvid]')].indexOf(li), id = li.dataset.rsvid;
   const c = rsvQueue().cards.find(x => x.id === id); if (!c) { rsvRefresh(); rsvFocus(at); return; }
-  if (what === 'skip') { (c.src === 'rf' ? state.rfSkip : state.rsvSkip).add(id); rsvRefresh(); rsvFocus(at); return; }
+  const src = c.src === 'rf' ? 'rf' : 'chk';
+  if (what === 'skip') { asidePut(src, id); rsvRefresh(); rsvFocus(at); return; }
   const a = c.acts[what]; if (!a) return;
-  if (a.go) { a.go(); return; }
+  if (a.add) { state.rsvAdding = id; renderResolve(); const s = $('rsvCard').querySelector('[data-rfaddform] select'); if (s) s.focus(); return; }   // brand, team and ID first
+  if (a.go) { asidePut(src, id); rsvRefresh(); a.go(); return; }   // answered in another place: not asked again here (Show again brings it back)
   a.run(); rsvRefresh(); rsvFocus(at);
 }
 $('rsvCard').addEventListener('click', e => {
   if (e.target.closest('[data-rsvall]')) { rfFixSure(); rsvRefresh(); rsvFocus(0); return; }
   const k = e.target.closest('[data-rsvk]');
   if (k) { state.rsvKind = k.dataset.rsvk; renderResolve(); const b = $('rsvCard').querySelector(`[data-rsvk="${state.rsvKind}"]`); if (b) b.focus(); return; }
-  if (e.target.closest('[data-rsvunskip]')) { state.rfSkip = new Set(); state.rsvSkip = new Set(); rsvRefresh(); rsvFocus(0); return; }
+  if (e.target.closest('[data-rsvunskip]')) { asideClear(); rsvRefresh(); rsvFocus(0); return; }
+  if (e.target.closest('[data-rfaddno]')) { const li0 = e.target.closest('[data-rsvid]'); rsvAddCancel(li0 && li0.dataset.rsvid); return; }
   const li = e.target.closest('[data-rsvid]'), b = e.target.closest('[data-rsvdo], [data-rsvskip]'); if (!li || !b) return;
   rsvAnswer(li, b.hasAttribute('data-rsvskip') ? 'skip' : +b.dataset.rsvdo);
 });
+/** the card's "Add as a new person" form: sent (Enter or Add) adds the person, Cancel or Escape goes back to the choices */
+function rsvAddCancel(id) { state.rsvAdding = ''; renderResolve(); const li = id && $('rsvCard').querySelector(`[data-rsvid="${CSS.escape(id)}"]`); if (li) { const b = li.querySelector('[data-rsvdo="0"]'); (b || li).focus(); } }
+$('rsvCard').addEventListener('submit', e => {
+  const form = e.target.closest('[data-rfaddform]'); if (!form) return; e.preventDefault();
+  const li = form.closest('[data-rsvid]'), at = [...$('rsvCard').querySelectorAll('[data-rsvid]')].indexOf(li);
+  if (!rfAddSubmit(form)) return;
+  state.rsvAdding = ''; rsvRefresh(); rsvFocus(Math.max(0, at));
+});
 $('rsvCard').addEventListener('keydown', e => {
-  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, textarea')) return;
+  if (e.key === 'Escape' && e.target.closest('[data-rfaddform]')) { e.preventDefault(); e.stopPropagation(); const li = e.target.closest('[data-rsvid]'); rsvAddCancel(li && li.dataset.rsvid); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, textarea, button[type="submit"], [data-rfaddform]')) return;
   const L = [...$('rsvCard').querySelectorAll('[data-rsvid]')]; if (!L.length) return;
   const li = e.target.closest('[data-rsvid]'), i = L.indexOf(li), k = e.key.toLowerCase();
   if (k === 'j' || k === 'k') { e.preventDefault(); rsvFocus(i < 0 ? 0 : Math.max(0, Math.min(L.length - 1, i + (k === 'j' ? 1 : -1)))); const f = document.activeElement; if (f && f.scrollIntoView) f.scrollIntoView({ block: 'nearest' }); return; }
@@ -43942,6 +44204,7 @@ Object.assign(window.__mc, { howHtml });   // How this was counted: for testing
 Object.assign(window.__mc, { watchDaily });   // the daily watch on a store (what connecting one does): for testing
 Object.assign(window.__mc, { recogFiles, recogOpen, recogUse, recogForget, recog: (name, tables) => Recog.recognise(name, tables, recogOpts()) });   // recognise: for testing
 Object.assign(window.__mc, { sysPropose, openMatch, applySysMatches, undoSysMatches, dupGroups, combinePlan, combineApply, dupSure, mergePeople, useSysNames, genesysNames, idRegistry, fillSysList, openDups, persistNameMemo, loadNameMemo, linkPeople, autoLinkNames, addPerson, updatePerson, removePeople, restorePeople });   // names: for testing
+Object.assign(window.__mc, { ups: () => ({ UP, sig: upSig, holds: upHolds, count: monthFromUploads, stale: upStaleNote, monthKey, setPeriod, wsMonths, quality: qExportPeople }) });   // the month from its saved uploads: for testing
 })();
 </script>
 <i id="mcEnd" hidden></i>

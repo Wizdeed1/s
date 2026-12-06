@@ -300,7 +300,7 @@ function qTablesHtml(people, k, can, fixed, map) {
 function renderQuality() {
   const k = qMonthNow(), Q = state.quality[k] || null, locked = monthLocked(k), can = canQuality() && !locked, KP = qualityKpis();
   $('qualityBar').innerHTML = `<label class="wsfield"><span>Month</span><select class="cell" data-qmonth aria-label="Month">${qMonths().slice().reverse().map(x => `<option value="${x}"${x === k ? ' selected' : ''}>${esc(ymLabel(x))}${monthLocked(x) ? ' · final' : ''}</option>`).join('')}</select></label>
-    <div class="wsacts"><button class="btn sm" data-x="quality"${Q ? '' : ' disabled'}><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Excel</button></div>`;
+    <div class="wsacts"><button class="btn sm" data-x="quality"${Q || (monthData(k) || { rows: [] }).rows.length ? '' : ' disabled'} title="Quality results: a sheet per department, everyone with a quality KPI"><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Excel</button></div>`;
   const body = $('qualityBody');
   const head = Q ? `<div class="wsstatus ${locked ? 'final' : 'draft'}"><span class="dot"></span><div><b>${locked ? 'Final' : 'Open'}</b> · Final EVAL <b>${esc(Q.src || 'typed by hand')}</b>, ${esc(Q.by || '')} ${esc(Q.at ? fmtWhen(Q.at) : '')}.${locked ? ` ${esc(ymLabel(k))} was ${esc(finalBy(k))}; nothing here can change.` : ' Changes count straight away in every scorecard.'}</div></div>`
     + (qFixed(k) ? `<div class="banner info">${esc(ymLabel(k))}'s results came from the incentive file, so its scorecards are fixed: these numbers show on each agent's page but do not change the final %.${can ? ` If this EVAL is for another month, choose it: <select class="cell" data-qmove aria-label="Count it for">${qMonths().filter(x => x !== k && !monthLocked(x)).reverse().map(x => `<option value="${x}"${x === qMoveTo ? ' selected' : ''}>${esc(ymLabel(x))}${qFixed(x) ? '' : ' · built by the tool'}</option>`).join('')}</select> <button class="btn sm" data-qmovego>Count it for that month</button>` : ''}</div>` : '')
@@ -414,13 +414,53 @@ async function evalTemplate(k) {
   const [y, m] = k.split('-').map(Number);
   await xlBook(`Final EVAL - ${MONTH_LONG[m - 1]} ${y} - with IDs.xlsx`, sheets);
 }
+/** who the Quality results workbook lists for a month: everyone of the month whose scorecard has a KPI the quality team owns
+    (Quality Observations, Empowerment Utilization, Call Reason & FCR Accuracy, QA Evaluation, DRC-CSAT), and everyone in the Final
+    EVAL, each with their department (the roster's team) */
+function qExportPeople(k) {
+  const Q = state.quality[k] || {}, R = rosterRows(), by = new Map(R.map(p => [p._id, p]));
+  const hasQ = p => { const c = cardOf(p, k); return !!(c && (c.kpis || []).some(x => x.src === 'file' && ownerOf(x) === 'quality')); };   // a KPI the quality team owns on that card
+  const month = k ? rowsByPid(k) : new Map(), pids = new Set();
+  for (const pid of month.keys()) { const p = by.get(pid); if (p && !Core.notAPerson(p.name) && hasQ(p)) pids.add(pid); }
+  for (const pid of Object.keys(Q.rows || {})) if (by.has(pid)) pids.add(pid);
+  return [...pids].map(pid => { const p = by.get(pid); return { pid, p, dep: normSpace(p.team).toUpperCase() || '–', x: (Q.rows || {})[pid] ? qUp(Q.rows[pid], k) : null, q: hasQ(p) }; });
+}
+/** The Quality results workbook (Quality › Excel): one sheet per department, in the departments' usual order, listing every
+    employee of the month whose scorecard has a quality KPI and everyone the Final EVAL has. Each row: the EVAL's scores as the
+    quality team's template has them and every quality KPI on that department's scorecards as it counts; someone the EVAL does not
+    have is listed too, with "No evaluation", so a missing evaluation shows. The team leads' quality items keep their own sheet. */
 async function exportQuality() {
-  const k = qMonthNow(), Q = state.quality[k]; if (!Q) return; const KP = qualityKpis(), R = rosterRows();
-  const rows = Object.entries(Q.rows || {}).map(([pid, x0]) => { const x = qUp(x0, k), p = R.find(y => y._id === pid) || {}; return [gname(effP(pid) || p) || x.n, Core.cleanId((effP(pid) || p).nid) || '', p.brand || '', p.team || '', x.eval ? x.eval.callqa : null, x.eval ? x.eval.ticketqa : null, x.eval ? x.eval.cr : null, x.eval ? x.eval.final ?? null : null, ...KP.map(kk => (x.kpi ? x.kpi[kk.id] ?? null : null)), (x.crit || []).map(c => c.type).join('; '), x.status || '']; });
-  await xlBook(`Quality results - ${ymLabel(k)}.xlsx`, [
-    { name: 'Agents', title: `Quality results - ${ymLabel(k)}`, sub: `${Q.src || ''} · ${stamp(k)}`, cols: [{ h: 'Agent', t: 'text', w: 30 }, { h: 'National ID', t: 'text', w: 13 }, { h: 'Brand', t: 'text', w: 11 }, { h: 'Team', t: 'text', w: 8 }, { h: 'Call QA', t: 'pct' }, { h: 'Ticket QA', t: 'pct' }, { h: 'CR', t: 'pct' }, { h: 'Final Score', t: 'pct' }, ...KP.map(x => ({ h: x.name, t: 'pct' })), { h: 'Critical errors', t: 'text', w: 30 }, { h: 'Note', t: 'text', w: 12 }], rows },
-    { name: 'Team leads', title: `Team leads - ${ymLabel(k)}`, sub: stamp(k), cols: [{ h: 'Team lead', t: 'text', w: 30 }, ...LEADER_ITEMS.map(([, l]) => ({ h: l, t: 'pct' })), { h: 'Total', t: 'pct' }],
-      rows: Object.entries(Q.leaders || {}).map(([pid, x]) => [supName(pid) || x.n, ...LEADER_ITEMS.map(([id]) => x.items[id] ?? null), sum(Object.values(x.items || {}))]) }]);
+  const k = qMonthNow(), Q = state.quality[k] || {}; if (!k) return;
+  const P = qExportPeople(k); if (!P.length && !Object.keys(Q.leaders || {}).length) { toast(`Nobody in ${ymLabel(k)} has a quality KPI yet.`); return; }
+  const KP = qualityKpis(), csat = csatAll(k), leads = new Set(supervisors().map(s => s.pid));
+  const nm = o => gname(effP(o.pid) || o.p) || (o.x && o.x.n) || o.p.name;
+  const kpiIds = L => new Set(L.flatMap(o => ((cardOf(o.p, k) || {}).kpis || []).map(x => x.id)));
+  const brandRank = b => ['Virgin', 'Friendi', 'Friendi Pay'].indexOf(normBrand(b)) + 1 || 9;
+  const deps = [...new Set(P.map(o => o.dep))].sort((a, b) => (DEP_ORDER.indexOf(a) + 1 || 99) - (DEP_ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b));
+  const used = new Set(['Team leads']), sheetName = d => { let s = d.replace(/[\\/?*[\]:]/g, ' ').slice(0, 28) || 'Other', n = s, i = 2; while (used.has(n)) n = `${s} ${i++}`; used.add(n); return n; };
+  const sheets = deps.map(d => {
+    const L = P.filter(o => o.dep === d).sort((a, b) => brandRank(a.p.brand) - brandRank(b.p.brand) || nm(a).localeCompare(nm(b)));
+    const ids = kpiIds(L), ct = L.some(o => qTplOf(o.p, k) === 'ct'), main = L.some(o => qTplOf(o.p, k) !== 'ct');
+    // the quality team's template, as on the page (CT scores an Evaluation score), with the values as corrected by hand; then any
+    // other quality KPI the department's scorecards have, and DRC-CSAT (one score for the month) when they have it
+    const C = [...(main ? Q_TPL.main.filter(([f]) => f !== 'final') : []), ...(ct ? Q_TPL.ct.filter(([f]) => f !== 'final') : []), ['final', ct && !main ? 'Final Score' : 'Final Score (Average of Call QA, Ticket QA & CR)'],
+      ...KP.filter(x => !['qobs', 'emp', 'fcr', 'qa', 'csat'].includes(x.id) && ids.has(x.id)).map(x => [x.id, x.name]), ...(ids.has('csat') ? [['csat', 'DRC-CSAT']] : [])];
+    const cols = [{ h: 'Employee', t: 'text', w: 30 }, { h: 'National ID', t: 'text', w: 13 }, { h: 'Brand', t: 'text', w: 11 }, { h: 'Team', t: 'text', w: 8 }, { h: 'Supervisor', t: 'text', w: 22 },
+      ...C.map(([, l]) => ({ h: l, t: 'pct', w: Math.min(24, Math.max(11, Math.round(l.length * 0.6))) })), { h: 'Critical errors', t: 'text', w: 30 }, { h: 'Number of critical errors', t: 'int', w: 12 }, { h: 'Note', t: 'text', w: 24 }];
+    const rows = L.map(o => {
+      const x = o.x, mine = new Set(((cardOf(o.p, k) || {}).kpis || []).map(z => z.id)), tpl = qTplOf(o.p, k);
+      const own = f => (f === 'callqa' || f === 'emp' || f === 'fcr' ? tpl !== 'ct' : f === 'qa' ? tpl === 'ct' : f === 'final' ? true : mine.has(f));   // a column that is not this person's stays empty
+      const val = f => { if (!own(f) || (x && x.status)) return null; const v = x ? qVal(x, f) : null; return v != null ? v : f === 'csat' && mine.has('csat') ? csat : null; };
+      const note = x && x.status ? x.status : x ? '' : leads.has(o.pid) ? 'Team lead: items on the Team leads sheet' : [...mine].some(id => ['qobs', 'emp', 'fcr', 'qa'].includes(id)) ? 'No evaluation' : '';
+      const n = ((x && x.crit) || []).reduce((a, c) => a + (+c.n || 1), 0);
+      return [nm(o), Core.cleanId((effP(o.pid) || o.p).nid) || '', o.p.brand || '', o.p.team || '', spvOf(o.pid).map(a => a.name).join(', '),
+        ...C.map(([f]) => val(f)), ((x && x.crit) || []).map(c => c.type).join('; '), n || null, note];
+    });
+    return { name: sheetName(d), title: `Quality results - ${d}${DEP_NAMES[d] ? ` · ${DEP_NAMES[d]}` : ''} - ${ymLabel(k)}`, sub: `${Q.src ? `${Q.src} · ` : ''}${plural(L.length, 'employee')} · ${stamp(k)}`, cols, rows };
+  });
+  sheets.push({ name: 'Team leads', title: `Team leads - ${ymLabel(k)}`, sub: stamp(k), cols: [{ h: 'Team lead', t: 'text', w: 30 }, ...LEADER_ITEMS.map(([, l]) => ({ h: l, t: 'pct' })), { h: 'Total', t: 'pct' }],
+    rows: Object.entries(Q.leaders || {}).map(([pid, x]) => [supName(pid) || x.n, ...LEADER_ITEMS.map(([id]) => x.items[id] ?? null), sum(Object.values(x.items || {}))]) });
+  await xlBook(`Quality results - ${ymLabel(k)}.xlsx`, sheets);
 }
 // events
 $('qualityBar').addEventListener('change', e => { if (e.target.matches('[data-qmonth]')) { state.qMonth = e.target.value; renderWs(); } });

@@ -59,6 +59,7 @@ rosterfix|$PAGE|$EX|$OUT
 mywork|$PAGE|$OUT
 dailyrun|$PAGE|$OUT
 resolve|$PAGE|$EX|$OUT
+monthups|$PAGE|$OUT
 monthpage|$PAGE|$EX|$OUT
 spvagent|$PAGE|$OUT
 getin|$PAGE|$OUT

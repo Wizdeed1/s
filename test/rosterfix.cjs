@@ -70,8 +70,19 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? 'âœ“ ' : 'âœ
   await open(); await btn(`on:${inact}`, 0); let r = await zy(() => stat(inact));
   ok(r[0] === 'Active' && r[1] === 'Inactive' && r[2] === 'Active', `Set Active (Inactive, but in the exports): ${r.join(' / ')}`);
   const nour = () => p.evaluate(() => window.__mc.state.roster.some(x => x.name === 'Nour X.'));
-  await open(); await btn('sys:nour x.', 0); r = await zy(nour);
+  await open(); await btn('sys:nour x.', 0);
+  // the card asks the brand, team and National ID first (a wrong ID is refused on the card), then adds the person in one change
+  const form = await p.evaluate(() => { const f = document.querySelector('#rfBody [data-rfid="sys:nour x."] [data-rfaddform]'); return f ? [...f.querySelectorAll('select, input')].map(x => x.name).join(',') + '|' + (document.activeElement && document.activeElement.name) : ''; });
+  await p.selectOption('#rfBody [data-rfaddform] [name="brand"]', 'Friendi'); await p.selectOption('#rfBody [data-rfaddform] [name="team"]', 'SM');
+  await p.fill('#rfBody [data-rfaddform] [name="nid"]', '12a'); await p.press('#rfBody [data-rfaddform] [name="nid"]', 'Enter'); await p.waitForTimeout(300);
+  const refused = await p.evaluate(() => { const e = document.querySelector('#rfBody [data-rfadderr]'); return !!e && !e.hidden && /not a National ID/.test(e.textContent) && !window.__mc.state.roster.some(x => x.name === 'Nour X.'); });
+  await p.fill('#rfBody [data-rfaddform] [name="nid"]', '1999000444'); await p.press('#rfBody [data-rfaddform] [name="nid"]', 'Enter'); await p.waitForTimeout(800);
+  const added = await p.evaluate(() => { const x = window.__mc.state.roster.find(y => y.name === 'Nour X.'); return x ? `${x.brand}|${x.team}|${x.nid}` : ''; });
+  ok(form === 'brand,team,nid|brand' && refused && added === 'Friendi|SM|1999000444', `Add as a new person asks the brand, team and National ID on the card (${form}); "12a" is refused there; added as ${added}`);
+  r = await zy(nour);
   ok(r[0] && !r[1] && r[2], 'Add as a new person (a name nobody matches): added; Ctrl Z, Ctrl Y');
+  const np = await p.evaluate(() => (window.__mc.state.roster.find(x => x.name === 'Nour X.') || {})._id || ''); await open();
+  ok(!!np && !(await ids()).some(x => x.endsWith(`:idnone:${np}`) || x.endsWith(`:sys:nour x.`)), 'and nothing more is asked about the new person (no "has no National ID" card)');
   const nid27 = () => p.evaluate(() => window.__mc.state.roster.find(x => x._id === 'p27').nid || '');
   await open(); await btn('idfill:p27', 0); r = await zy(nid27);
   ok(r[0] === P.cId && r[1] === '' && r[2] === P.cId, 'Fill the ID found next to the name only (checked first): filled; Ctrl Z, Ctrl Y');

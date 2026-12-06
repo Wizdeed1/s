@@ -302,7 +302,7 @@ const JOBS = [
     setup: async p => { await p.evaluate(() => window.__mc.setStep('import')); },
     async run(H) {
       const { p } = H, files = EXPORTS.filter(f => /\.(csv|xlsx)$/i.test(f) && !/Book1/.test(f));
-      await p.setInputFiles('#picker', files); await H.waitFor('#upCard .uplist li:nth-child(4)', 'reading and keeping the four exports', { timeout: 30000 });
+      await p.setInputFiles('#picker', files); await H.waitUntil(() => document.querySelectorAll('#upCard .uplist li').length >= 4, 'reading and keeping the four exports');
       const slots = () => H.look(() => p.evaluate(() => Object.entries(window.__mc.state.slots).filter(([, v]) => v && v.upId).length));
       H.check((await slots()) === 4, 'the four exports are kept as they are dropped');
       await H.reload(); await H.waitUntil(() => Object.keys(window.__mc.state.slots).length >= 4 && window.__mc.state.ctx, 'the page opened again: the month is put back in Build');
@@ -310,6 +310,8 @@ const JOBS = [
       H.check(await H.look(() => p.evaluate(() => /back in Build/.test(document.getElementById('toastMsg').textContent))), 'a message says so');
       await p.click('#wsSeg [data-ws="wfm"]'); await p.waitForTimeout(250);
       if (!(await p.$('#wfmTabs [data-wt="import"][aria-current="page"]'))) { await p.click('#wfmTabs [data-wt="import"]'); await p.waitForTimeout(250); }
+      await H.waitFor('#upCard summary', 'the saved uploads line (the list is folded away)');
+      if (!(await p.$('#upCard details[open]'))) { await p.click('#upCard summary'); await p.waitForTimeout(200); }
       await H.waitFor('#upCard .uplist li:nth-child(4)', 'the saved uploads list');
       const sel = await p.$('#upCard [data-upk]'), other = sel ? await sel.evaluate(el => [...el.options].map(o => o.value).find(v => v !== el.value)) : '';
       H.decide('one file belongs to another month: move it there');

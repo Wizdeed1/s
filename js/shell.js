@@ -74,7 +74,7 @@ function periodList() {
   if (own === 'inter') return Object.keys(state.inter || {}).sort();
   if (own === 'daily') return dailyKs();
   if (own === 'ded') return dedMonths();
-  return wsMonths();
+  return [...new Set([...wsMonths(), ...upMonths()])].sort();   // the WFM team: a month with saved uploads too, counted when chosen
 }
 function periodNow() {
   const r = roleNow(), own = wfmOwnTab();
@@ -108,11 +108,12 @@ function setPeriod(k) {
   if (r === 'agent') state.meMonth = k;
   else {
     if (wfmOwnTab() === 'ded') { state.dedMonth = k; state.updRes = null; renderWs(); return; }   // the deduction email's own month
-    if (wsMonths().includes(k)) state.wsMonth = k; if (typeof qMonths === 'function' && qMonths().includes(k)) state.qMonth = k;
+    if (wsMonths().includes(k) || upMonths().includes(k)) state.wsMonth = k; if (typeof qMonths === 'function' && qMonths().includes(k)) state.qMonth = k;
     if (Object.keys(state.inter || {}).includes(k)) state.interK = k;   // the same month on every page that has it
     if (dailyKs().includes(k)) { state.dailyK = k; state.dailyKPicked = true; }
   }
   renderWs();
+  if (r !== 'agent' && !wfmOwnTab()) wsMonthCount(k);   // its saved uploads, when its numbers do not include them yet
 }
 // ---- menus in the toolbar (the period): open below their button, arrows move, Escape closes and returns the focus
 let menuOpen = null;

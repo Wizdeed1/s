@@ -388,6 +388,72 @@ with the build before Edition 2.0: the same 46 files the same and the same 2 dif
 **Code.** `js/quality.js` (the stages, the exceptions), `js/today.js` (the routed requests, Give all), `js/portal.js` (the waiting
 page), `js/ui3_body.html` (the dialog), `js/ui6/76_ux.css`.
 
+## After the six phases · the month from its saved uploads, answers kept (6 December 2026)
+
+**Delivered.** Four asks of 6 December 2026, with the screenshots of WFM team › Import.
+
+**A month chosen on any page shows what was uploaded for it.** Choosing a month in the toolbar's reporting period (Results, Team,
+Supervisors, Quality, the Dashboard's month tabs, the [ and ] keys) now counts that month from its saved uploads when its numbers
+do not come from them yet. Build takes the month's saved files, counts it and saves it to the history at once, and a message says
+so; nothing is lost, as every file in Build is kept in Saved uploads (a file that could not be kept stops it, with a message). Nothing
+is saved to the history while Build is between two months. A month whose record already comes from exactly those files is
+not counted again: the record keeps a short mark of the files it was counted from. The period also offers a month that has saved
+uploads and no numbers yet. On Results, a month whose numbers miss some of its uploads says so, with **Count it now**. This is for
+the people who build the month (the WFM analysts and the admin); a final month stays as it was finalized, and a month from an
+incentive file is kept as it is.
+
+Three things that kept a month's uploads off Results are fixed with it:
+- An export of another month than Build's went into that month's history with its Genesys numbers only (adherence, AHT), and was
+  not kept in Saved uploads, so the month could only be counted by dropping the file again. It is now kept, under its own month.
+- A month whose history had only those Genesys numbers was kept as it was, as if it came from an incentive file, so building the
+  month later did not replace it. The tool's count now takes its place (what the exports added stays, as before).
+- A Monthly Adherence export has no dates. Dropped with another month's exports, it took the place of Build's own month's
+  adherence (and the saved copy of that month's file was deleted as replaced). It now goes with the month of the files dropped with
+  it; dropped alone, it is Build's month, as before.
+
+**Saved uploads is folded away** on Import: one line says how many files, in how many months, and which month Build holds (or how
+many of its files, when Build has only part of it). One click opens it, and it stays open in that browser. A month that is only
+partly in Build says so and offers **Load all into Build**; it used to say "in Build now" and offer nothing.
+
+**Resolve's answers stay answered**, and Fix the roster's. **Not now**, and a choice that opens another page (Find who it is
+(Match), Type them in KPI results, Decide in Checks, Open a person), put the question aside for the month in Build. It is kept in
+the browser for the person signed in, so another page, a reload or the next sign-in does not ask it again. "N questions put aside
+for <month>" counts only those still true; **Show again** brings them back. **Add as a new person** asks the brand, the team and
+the National ID on the card (Enter adds, Escape goes back). An ID with fewer than 6 digits, or one someone on the roster has, is
+refused there. The person is added in one change (Undo, Redo), and with their ID given nothing more is asked about them; before, the
+next card asked for their National ID.
+
+**The Quality results workbook** (Quality › Excel) has one sheet per department, in the departments' usual order. It lists everyone
+of the month whose scorecard has a quality KPI (Quality Observations, Empowerment Utilization, Call Reason & FCR Accuracy, QA
+Evaluation, DRC-CSAT) and everyone in the Final EVAL. Each row has the quality team's template as on the page (CT's Evaluation
+score), with the values as corrected by hand, then any other quality KPI and DRC-CSAT where the department's scorecards have them,
+the critical errors and a note: "No evaluation" for someone the EVAL does not have, or the EVAL's own status ("Annual leave"). The
+team leads keep their own sheet. The button works before any EVAL is dropped, everyone then showing "No evaluation". It replaces
+the single sheet of the EVAL's people.
+
+**What is stored.** A month's record in the history keeps one new short field, `ups` (how many saved files, and a mark of which),
+when it was counted from the whole of the month's uploads. The browser keeps the questions put aside (`mc-aside:<person>:<month>`)
+and whether Saved uploads is open (`mc-uploads-open`). Every calculation and every other output is the same.
+
+**Proof.** `test/monthups.cjs` (23 checks, new): October and then September dropped, September's files kept under September; the
+folded line; September chosen on Results counted from its uploads, with its message; October not counted again; the line and
+Count it now; the Quality workbook before and after the Final EVAL (a sheet per department, everyone listed once, the EVAL's
+numbers, CT's Evaluation score); Not now and Find who it is (Match) still aside after the page is opened again, kept in this
+browser only; Show again; the add form (1, Escape, Enter) and no question after it. `test/resolve.cjs` (31), `test/rosterfix.cjs`
+(21), `test/uploads.cjs` (15) and the Saved uploads walk follow the new behaviour. `npm test` passes. Of the 56 browser suites,
+every one passes but the three that stop on this container's known browser crash (folder, trust, datafolder; the same on the page
+before this change); mailboard missed a drag once under load and passes run alone. Run with all four at once, the new suite first
+caught a save due while Build was between two months, which wrote the month before without its mark: nothing is saved to the
+history during a load now, nor a model of another month. Every suite run again with its files kept and compared with the page
+before: 69 files the same and 2 zips that differ only in their bytes (their 7 files the same). The privacy check finds none of the
+October file's names, signers or IDs in the repository.
+
+**Code.** `js/uploads.js` (the month from its uploads, the mark, the folded list, Load all), `js/portal.js` (the history's
+replacement rule, the mark, the line on Results), `js/shell.js` (the reporting period), `js/ui3.js` (an export of another month
+kept, the Monthly Adherence's month), `js/resolve.js` and `js/rosterfix.js` (put aside, kept; the add form), `js/quality.js` (the
+workbook), `js/ui6/76_ux.css`. Tests: `test/monthups.cjs` (new); `test/exports.cjs` takes a month; `test/resolve.cjs`,
+`test/rosterfix.cjs`, `test/uploads.cjs` and the Saved uploads walk (`tools/ux/walk_jobs.cjs`) follow the new behaviour.
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the

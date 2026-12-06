@@ -75,6 +75,8 @@ const unzip = async buf => { const z = await Core.readZip(buf), o = {}; for (con
     const kp = await p.evaluate(() => [window.__mc.state.step, window.__mc.state.tab]);
     ok(kp.join() === 'review,kpi', `the Values card ("KPI values missing…") opens KPI results (${kp})`);
     await p.click('#wfmTabs [data-wt="import"]'); await p.waitForSelector('#rsvCard .rsvitem');
+    const back = await p.evaluate(() => [[...document.querySelectorAll('#rsvCard .rsvitem')].some(li => li.dataset.rsvid === 'kpi:miss'), /1 question put aside for [A-Z][a-z]{2} \d{4}/.test(document.getElementById('rsvCard').textContent)]);
+    ok(!back[0] && back[1], 'back on Import, the card is not asked again: a choice that opens another page puts it aside ("1 question put aside", with Show again)');
   } else ok(false, 'a card for the KPI values missing');
   // Apply sure fixes: one change in the history
   const st = () => p.evaluate(() => { const S = window.__mc.state, by = id => S.roster.find(x => x._id === id) || null; return { np: !!(by('pnp1') || by('pnp2')), p22: (by('p22') || {}).nid || '', left: (by('pleft') || {}).status }; });
@@ -94,7 +96,7 @@ const unzip = async buf => { const z = await Core.readZip(buf), o = {}; for (con
   await p.keyboard.press('k'); await p.waitForTimeout(100); const back = (await Q()).focus;
   ok(first === R.cards[0] && second === R.cards[1] && back === first, `J and K move between the cards (${first} → ${second} → ${back})`);
   await p.keyboard.press('s'); await p.waitForTimeout(400);
-  const afterS = await Q(), aside = await p.evaluate(() => /1 question put aside for now/.test(document.getElementById('rsvCard').textContent));
+  const afterS = await Q(), aside = await p.evaluate(() => /2 questions put aside for [A-Z][a-z]{2} \d{4}/.test(document.getElementById('rsvCard').textContent));
   ok(!afterS.cards.includes(first) && afterS.n === R.n - 1 && afterS.focus === afterS.cards[0] && aside, `S is Not now: the card goes, the next takes the focus (${afterS.focus}), "put aside" with Show again`);
   await p.click('#rsvCard [data-rsvunskip]'); await p.waitForTimeout(300);
   ok((await Q()).cards.includes(first), 'Show again brings it back');
@@ -146,7 +148,7 @@ const unzip = async buf => { const z = await Core.readZip(buf), o = {}; for (con
     ok(rd.suggestedFilename() === inc.name, `and the incentive file is built again (${rd.suggestedFilename()})`);
   }
   const ls1 = await p.evaluate(() => Object.keys(localStorage).sort().join('|'));
-  ok(!/rsv|resolve|buildall/i.test(ls1.replace(ls0, '')), 'nothing new is stored for Resolve or Build all');
+  ok(!/rsv|resolve|buildall|mc-aside/i.test(ls1.replace(ls0, '')), 'nothing is left stored for Resolve or Build all once Show again brought the questions back');
   ok(!errs.length, errs.length ? `page errors: ${errs.join(' | ')}` : 'no page errors');
   await b.close();
   console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);

@@ -4,7 +4,11 @@
 // in Build by itself. WFM team › Import lists them by month: load a month into Build, move a file to another month, replace
 // it with a newer one, or delete it. A file taken out of Build (or replaced by a newer export of its kind) is deleted with it.
 // Two records per file: upmeta/<id> (name, month, kind, who, when: small, for the list) and upfile/<id> (the bytes).
-const UP = { list: [], loaded: false, restored: false, watching: false, cache: new Map(), month: '', confirm: '', err: '', gone: new Map(), deleting: new Map() };
+// A month chosen on any page is counted from its saved files when the history does not have it from them yet (monthFromUploads),
+// so what was uploaded for a month shows on Results without loading it by hand. The list itself is folded away on Import.
+// built: the saved files of month k that Build read in its last load of that month (and the drops since), so the month's record
+// in the history can say which files it was counted from (ups, a short mark of them: upSig).
+const UP = { list: [], loaded: false, restored: false, watching: false, cache: new Map(), month: '', confirm: '', err: '', gone: new Map(), deleting: new Map(), built: null, counting: '', open: null, loading: false };
 const UP_MAX_ONLINE = 1.5 * 1024 * 1024;   // the online page's data keeps smaller records than a data folder
 const upMode = () => (state.db && !state.db.local ? 'db' : 'idb');
 const upNewId = () => 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -58,6 +62,23 @@ function upWatch() {
 }
 // ---- which saved files Build uses now
 const upInBuild = () => new Set([...Object.values(state.slots).map(v => v && v.upId), ...state.attFiles.map(f => f.upId)].filter(Boolean));
+/** a month's saved files */
+const upOf = k => UP.list.filter(m => m.k === k);
+/** Build is between two months (a month's saved files being read into it): nothing is saved to the history meanwhile */
+function upLoading() { return !!UP.loading; }
+/** the months that have saved files, for the WFM team (the reporting period offers them too) */
+function upMonths() { try { return isBuilder() && !viewing() ? [...new Set(UP.list.map(m => m.k))].sort() : []; } catch (e) { return []; } }
+/** a short mark of a month's saved files: which files, and when each was saved or moved (a new, moved, replaced or deleted file
+    changes it). The month's record in the history keeps the mark of the files it was counted from. */
+function upSig(k) {
+  const L = upOf(k).map(m => `${m.id}|${m.at || ''}|${m.moved || ''}`).sort(); if (!L.length) return '';
+  let h = 5381; for (const s of L) for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return `${L.length}:${h.toString(36)}`;
+}
+/** Build holds the whole of month k: every saved file of the month was read by its last load (or is in it now) */
+function upHolds(k) { const B = UP.built; return !!k && monthKey() === k && !!B && B.k === k && upOf(k).length > 0 && upOf(k).every(m => B.ids.has(m.id) || upInBuild().has(m.id)); }
+/** Build's files that are not kept in Saved uploads (too big for the online page's data): loading another month would lose them */
+const upUnkept = () => Object.values(state.slots).filter(v => v && !v.upId).length + state.attFiles.filter(f => !f.upId).length;
 const upKindsOf = fid => Object.entries(state.slots).filter(([, v]) => v && v.fid === fid).map(([k]) => k);
 const upMetaOf = id => UP.list.find(m => m.id === id) || UP.gone.get(id) || null;
 /** the month a dropped file is for, from its own rows (the export's month, the attendance dates, the shifts), else Build's month */
@@ -77,10 +98,19 @@ function upMonthOf(fid) {
 const upSnap = () => ({ ids: upInBuild(), kinds: Object.fromEntries(Object.entries(state.slots).filter(([, v]) => v && v.upId).map(([k, v]) => [k, v.upId])), att: state.attFiles.filter(f => f.upId).map(f => ({ name: f.name, upId: f.upId })) });
 /** after a drop: each new export or attendance sheet is kept. A saved file replaced by a newer one of the same kind and the same
     month is deleted; one of another month stays saved under its month, and leaves Build when Build has moved on to a new month */
-async function upAfterDrop(items, before) {
+async function upAfterDrop(items, before, routed) {
   if (!isBuilder()) return;
   upWatch();
   const who = whoNow(), fresh = [];
+  // a Genesys export of another month than Build's went to that month's history: it is kept too, under its own month, so the month
+  // can be counted from it later (choosing the month on any page) without dropping it again
+  for (const it of items) {
+    const r = routed && routed.get(it.fid); if (!r || !r.k || (it.file && it.file.__up) || upKindsOf(it.fid).length || state.attFiles.some(f => f.fid === it.fid)) continue;
+    if (UP.list.some(m => m.k === r.k && m.name === it.name && m.size === it.size)) continue;   // the same file, kept already
+    const meta = { id: upNewId(), k: r.k, name: it.name, size: it.size, type: (it.file && it.file.type) || '', kinds: r.kinds, att: false, at: new Date().toISOString(), by: who };
+    try { const bytes = new Uint8Array(await it.file.arrayBuffer()); UP.cache.set(meta.id, bytes); await upPut(meta, bytes); UP.list = UP.list.filter(m => m.id !== meta.id).concat(meta); fresh.push(meta); }
+    catch (e) { UP.err = e && e.code === 'too-big' ? `${it.name} is too big to keep in the online page's data.` : `${it.name} could not be kept (${errText(e)}).`; }
+  }
   for (const it of items) {
     const kinds = upKindsOf(it.fid), att = state.attFiles.find(f => f.fid === it.fid);
     if (!kinds.length && !att) continue;
@@ -92,6 +122,7 @@ async function upAfterDrop(items, before) {
     try { const bytes = new Uint8Array(await it.file.arrayBuffer()); UP.cache.set(meta.id, bytes); await upPut(meta, bytes); UP.list = UP.list.filter(m => m.id !== meta.id).concat(meta); }
     catch (e) { UP.err = e && e.code === 'too-big' ? `${it.name} is too big to keep in the online page's data; it stays in Build until you close the page.` : `${it.name} could not be kept (${errText(e)}).`; kinds.forEach(x => { delete state.slots[x].upId; }); if (att) delete att.upId; }
   }
+  upBuiltAfter(fresh);
   if (!before || !before.ids) { renderUploads(); return; }
   // replaced in this drop: deleted only when the newer file is for the same month (an older month's file stays saved)
   const now = upInBuild();
@@ -107,7 +138,17 @@ async function upAfterDrop(items, before) {
     state.attFiles = state.attFiles.filter(f => !stale.has(f.upId));
     impLogAdd('removed', `${plural(stale.size, 'file')} of another month left Build, which holds ${ymLabel(k)} now (still in Saved uploads)`); refresh();
   }
+  upBuiltAfter([]);
   renderUploads();
+}
+/** after a drop: what Build holds of its month. A drop for the month Build was loaded with adds to it; a drop that moved Build to
+    another month leaves only what is in Build; a month whose every saved file is in Build is held whole. */
+function upBuiltAfter(fresh) {
+  const k = monthKey();
+  if (UP.built && UP.built.k !== k) UP.built = null;
+  if (UP.built) for (const m of fresh) if (m.k === k) UP.built.ids.add(m.id);
+  const L = upOf(k), inB = upInBuild();
+  if (!UP.built && L.length && L.every(m => inB.has(m.id))) UP.built = { k, ids: new Set(L.map(m => m.id)) };
 }
 /** a file taken out of Build: its saved copy is deleted when it is the month Build holds (Undo brings it back) */
 async function upPrune(before) {
@@ -125,20 +166,58 @@ async function upPutBack(upId) {
 }
 /** a month's saved files, read into Build in place of what is there (those files stay saved under their own month) */
 async function upLoadMonth(k, how) {
-  const M = UP.list.filter(m => m.k === k); if (!M.length) return;
-  const files = [];
+  const M = UP.list.filter(m => m.k === k); if (!M.length) return false;
+  const files = [], sel = how === 'select';
   Busy.set('restore', `Opening the saved files of ${ymLabel(k)}…`);
   try { for (const m of M) { const b = await upBytes(m.id).catch(() => null); if (!b) continue; const f = new File([b], m.name, { type: m.type || '' }); f.__up = m; files.push(f); } }
   finally { Busy.set('restore', ''); }
-  if (!files.length) { toast(`The saved files of ${ymLabel(k)} could not be read.`); return; }
-  if (how === 'auto' && (Object.keys(state.slots).length || state.attFiles.length || state.pending.length)) return;   // files were dropped while these were read: they win
-  state.slots = {}; state.attFiles = [];
-  const [y, m] = k.split('-').map(Number); state.y = y; state.m = m;
-  Busy.set('restore', `${how === 'auto' ? 'Putting' : 'Loading'} ${ymLabel(k)} ${how === 'auto' ? 'back in' : 'into'} Build: ${plural(files.length, 'saved file')}…`);
-  try { await addFiles(files, { restore: true }); } finally { Busy.set('restore', ''); }
-  if (monthKey() !== k) { state.y = y; state.m = m; refresh(); }
-  impLogAdd('read', `${how === 'auto' ? 'Put back' : 'Loaded'} ${ymLabel(k)} from the saved uploads: ${plural(files.length, 'file')}`);
-  toast(how === 'auto' ? `${ymLabel(k)} is back in Build: ${plural(files.length, 'saved file')}, as you left it.` : `${ymLabel(k)} loaded into Build: ${plural(files.length, 'file')}.`);
+  if (!files.length) { toast(`The saved files of ${ymLabel(k)} could not be read.`); return false; }
+  if (how === 'auto' && (Object.keys(state.slots).length || state.attFiles.length || state.pending.length)) return false;   // files were dropped while these were read: they win
+  if (sel && state.pending.length) return false;
+  UP.loading = true;   // no saving to the history while Build is between two months (autoSaveMonth waits)
+  try {
+    state.slots = {}; state.attFiles = []; UP.built = null;
+    const [y, m] = k.split('-').map(Number); state.y = y; state.m = m;
+    Busy.set('restore', sel ? `Counting ${ymLabel(k)} from its saved uploads: ${plural(files.length, 'file')}…` : `${how === 'auto' ? 'Putting' : 'Loading'} ${ymLabel(k)} ${how === 'auto' ? 'back in' : 'into'} Build: ${plural(files.length, 'saved file')}…`);
+    try { await addFiles(files, { restore: true }); } finally { Busy.set('restore', ''); }
+    if (monthKey() !== k) { state.y = y; state.m = m; refresh(); }
+    UP.built = { k, ids: new Set(files.map(f => f.__up.id)) };   // the month as Build read it: its record in the history says so (ups)
+  } finally { UP.loading = false; }
+  scheduleAutoSave();
+  renderUploads();
+  impLogAdd('read', `${how === 'auto' ? 'Put back' : sel ? 'Counted' : 'Loaded'} ${ymLabel(k)} from the saved uploads: ${plural(files.length, 'file')}`);
+  toast(how === 'auto' ? `${ymLabel(k)} is back in Build: ${plural(files.length, 'saved file')}, as you left it.` : sel ? `${ymLabel(k)} counted from its ${plural(files.length, 'saved upload')}: the pages show it now, and Build holds it.` : `${ymLabel(k)} loaded into Build: ${plural(files.length, 'file')}.`);
+  return true;
+}
+/** A month chosen on a page (the toolbar's reporting period): for the WFM team, the month is counted from its saved uploads when
+    the history does not have it from exactly those files yet, so the month's pages show what was uploaded for it. Build takes the
+    month (every file in Build is kept in Saved uploads, so nothing is lost) and the month is saved to the history at once. Nothing
+    happens for a final month, in a preview, for anyone outside the WFM team, while files are being read, or when Build holds a
+    file that could not be kept (it would be lost). Returns true when the month was counted again. */
+async function monthFromUploads(k) {
+  if (!k || !isBuilder() || viewing() || monthLocked(k)) return false;
+  if (!UP.loaded) await upRefresh();
+  const sig = upSig(k); if (!sig) return false;
+  const H = state.history[k];
+  if (H && H.ups === sig) return false;                     // the history has the month from these very files
+  if (H && !(H.auto || H.tool || H.daily || H.src === 'Genesys exports')) return false;   // from an incentive file: kept as it is (Build › the note offers to replace it)
+  if (upHolds(k)) { autoSaveMonth(); return !!(state.history[k] && state.history[k].ups === sig); }   // Build has them: saved now
+  if (UP.counting || state.pending.length) return false;
+  if (upUnkept()) { toast(`Build holds ${plural(upUnkept(), 'file')} that could not be kept in Saved uploads. Finish with ${ymLabel(monthKey())} first; then choose ${ymLabel(k)} again.`); return false; }
+  UP.counting = k;
+  try { if (!await upLoadMonth(k, 'select')) return false; } finally { UP.counting = ''; }
+  autoSaveMonth();   // now, not in 2.5 s: the page shows the month counted
+  return true;
+}
+/** the month on a page, when its numbers are not counted from all its saved uploads yet (for the WFM team): '' or a line to show */
+function upStaleNote(k) {
+  try {
+    if (!k || !isBuilder() || viewing() || monthLocked(k)) return '';
+    const L = upOf(k); if (!L.length) return '';
+    const H = state.history[k]; if (H && H.ups === upSig(k)) return '';
+    if (H && !(H.auto || H.tool || H.daily || H.src === 'Genesys exports')) return '';   // the month comes from an incentive file: kept as it is
+    return UP.counting === k ? `Counting ${ymLabel(k)} from its ${plural(L.length, 'saved upload')}…` : `${ymLabel(k)} has ${plural(L.length, 'saved upload')} that ${H ? 'these numbers do not include yet' : 'are not counted yet'}.`;
+  } catch (e) { return ''; }
 }
 /** the first visit after a sign-in: the latest month goes back in Build by itself (only when Build is empty) */
 async function upRestore() {
@@ -152,22 +231,31 @@ async function upRestore() {
 }
 // ---- the list on Import: by month, with load, change month, replace and delete
 const upKindLabel = m => [...(m.kinds || []).map(x => (KIND_BY[x] || {}).title || x), ...(m.att ? ['Attendance sheet'] : [])].join(' · ') || 'File';
+/** the list is folded away (Import stays short); opening it is remembered in this browser */
+const upOpenNow = () => { if (UP.open == null) UP.open = lsGet('mc-uploads-open') === '1'; return UP.open; };
 function renderUploads() {
   const el = $('upCard'); if (!el) return;
   if (!isBuilder() || (!UP.list.length && !UP.err)) { el.hidden = true; el.innerHTML = ''; return; }
   el.hidden = false;
   const months = [...new Set(UP.list.map(m => m.k))].sort().reverse(), sel = months.includes(UP.month) ? UP.month : '', inB = upInBuild();
+  const bk = monthKey(), held = upHolds(bk), nB = upOf(bk).filter(m => inB.has(m.id) || (UP.built && UP.built.k === bk && UP.built.ids.has(m.id))).length;
+  const sumTxt = `${plural(UP.list.length, 'file')} in ${plural(months.length, 'month')}${upOf(bk).length ? ` · Build holds ${ymLabel(bk)}${held ? '' : `: ${nB} of ${upOf(bk).length}`}` : ''}`;
   const shown = sel ? [sel] : months, mopts = k => { const [y, m] = k.split('-').map(Number), L = []; for (let i = -6; i <= 2; i++) { const d = new Date(y, m - 1 + i, 1); L.push(ymKey(d.getFullYear(), d.getMonth() + 1)); } return [...new Set([...L, ...months])].sort(); };
   const row = m => `<li><span class="upn"><b dir="auto">${esc(m.name)}</b><small>${esc(upKindLabel(m))} · ${esc(fmtSize(m.size || 0))} · ${esc(m.by || 'someone')}, ${esc(fmtWhen(m.at))}</small></span>
     <span class="upa"><label class="sr" for="upk-${esc(m.id)}">Month of ${esc(m.name)}</label><select class="cell" id="upk-${esc(m.id)}" data-upk="${esc(m.id)}" aria-label="Month of ${esc(m.name)}">${mopts(m.k).map(k => `<option value="${k}"${k === m.k ? ' selected' : ''}>${esc(ymLabel(k))}</option>`).join('')}</select>
     <button class="btn sm" data-uprep="${esc(m.id)}">Replace</button><button class="btn sm ${UP.confirm === m.id ? 'danger' : 'ghost'}" data-updel="${esc(m.id)}">${UP.confirm === m.id ? 'Delete it?' : 'Delete'}</button></span></li>`;
-  el.innerHTML = `<div class="cardhead"><div><h2 id="h-up">Saved uploads</h2><p class="cap">Every export and attendance sheet you drop is kept ${state.db && state.db.folder ? `in the data folder ${esc(state.db.name)}, locked like the rest of the data` : upMode() === 'db' ? 'with the shared data' : 'in this browser'}, so the month is still here after you sign out. Taking a file out of Build deletes it here too.</p></div>
+  const keepFocus = el.contains(document.activeElement) && document.activeElement.matches('summary');
+  el.innerHTML = `<details class="updet" data-updet${upOpenNow() ? ' open' : ''}><summary><span class="upsum"><span id="h-up">Saved uploads</span> <small>${esc(sumTxt)}</small></span></summary>
+    <div class="cardhead"><div><p class="cap">Every export and attendance sheet you drop is kept ${state.db && state.db.folder ? `in the data folder ${esc(state.db.name)}, locked like the rest of the data` : upMode() === 'db' ? 'with the shared data' : 'in this browser'}, so the month is still here after you sign out. Choosing a month on any page counts it from these files. Taking a file out of Build deletes it here too.</p></div>
     <label class="wsfield"><span>Month</span><select class="cell" data-upmonth aria-label="Show the uploads of"><option value="">All months · ${UP.list.length}</option>${months.map(k => `<option value="${k}"${k === sel ? ' selected' : ''}>${esc(ymLabel(k))} · ${UP.list.filter(m => m.k === k).length}</option>`).join('')}</select></label></div>
     ${UP.err ? `<p class="banner warn">${esc(UP.err)}</p>` : ''}
-    ${shown.map(k => { const L = UP.list.filter(m => m.k === k).sort((a, b) => String(a.name).localeCompare(String(b.name))), here = L.some(m => inB.has(m.id));
-      return `<section class="upmonth" aria-label="${esc(ymLabel(k))}"><div class="uph"><b>${esc(ymLabel(k))}</b><small>${plural(L.length, 'file')}${here ? ' · in Build now' : ''}</small>${here ? '' : `<button class="btn sm" data-upload="${k}">Load into Build</button>`}</div><ul class="uplist">${L.map(row).join('')}</ul></section>`; }).join('')}
-`;
+    ${shown.map(k => { const L = UP.list.filter(m => m.k === k).sort((a, b) => String(a.name).localeCompare(String(b.name))), whole = upHolds(k), some = !whole && monthKey() === k && L.some(m => inB.has(m.id));
+      // "in Build now" only when Build has every file of the month; part of it: Load all into Build brings the rest
+      return `<section class="upmonth" aria-label="${esc(ymLabel(k))}"><div class="uph"><b>${esc(ymLabel(k))}</b><small>${plural(L.length, 'file')}${whole ? ' · in Build now' : some ? ` · ${L.filter(m => inB.has(m.id)).length} of them in Build` : ''}</small>${whole ? '' : `<button class="btn sm" data-upload="${k}">${some ? 'Load all into Build' : 'Load into Build'}</button>`}</div><ul class="uplist">${L.map(row).join('')}</ul></section>`; }).join('')}
+    </details>`;
+  if (keepFocus) { const s = el.querySelector('summary'); if (s) s.focus(); }
 }
+$('upCard').addEventListener('toggle', e => { if (!e.target.matches || !e.target.matches('[data-updet]')) return; UP.open = e.target.open; lsSet('mc-uploads-open', UP.open ? '1' : '0'); }, true);
 $('upCard').addEventListener('change', async e => {
   const t = e.target;
   if (t.matches('[data-upmonth]')) { UP.month = t.value; renderUploads(); return; }

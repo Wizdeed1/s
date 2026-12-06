@@ -73,6 +73,13 @@ link; Check and close), and the check starts with the exceptions: scores out of 
 errors. Access requests are routed by what the person chose under "I am": each arrives in the admin's My work with that role and
 one button, or all of them with Give all, after one dialog. `test/getin.cjs` checks it.
 
+**After the six phases (6 December 2026).** Choosing a month on any page counts it from its saved uploads when its numbers do
+not come from them yet, so what was uploaded for a month shows on Results without loading it again. An export of another month
+than Build's is kept under its own month, and a Monthly Adherence export goes with the month of the files dropped with it. Saved
+uploads is folded into one line on Import. Resolve's Not now, and a choice that opens another page, stays for the month after
+another page, a reload or the next sign-in; Add as a new person asks the brand, team and National ID on the card. The Quality
+results workbook has a sheet per department, with everyone who has a quality KPI. `test/monthups.cjs` checks it.
+
 ## No real names or addresses in the code (November 2026)
 
 The code no longer carries a colleague's name or work address as a default value. Those values live only in the shared data,

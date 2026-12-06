@@ -138,14 +138,17 @@ function scheduleAutoSave() {
   clearTimeout(autoTimer); autoTimer = setTimeout(autoSaveMonth, 2500);
 }
 function autoSaveMonth(force) {
-  if (!state.db || !isBuilder() || !state.ctx) return;
+  if (!state.db || !isBuilder() || !state.ctx || upLoading()) return;   // not while Build is between two months
   const key = ymKey(state.y, state.m), old = state.history[key];
   state.autoKeep = false;
   if (monthLocked(key)) { state.autoNote = `${ymLabel(key)} is final (${finalBy(key)}), so changes here are not saved to the history.`; renderAutoNote(); return; }
-  if (old && !old.auto && !old.tool && !old.daily && !force) { state.autoKeep = true; state.autoNote = `${ymLabel(key)} in the history comes from ${old.src || 'a file'}, so it is kept as it is.`; renderAutoNote(); return; }
-  const md = incModel(); if (!md || !md.att.length) return;
-  const rec = enrichRec({ ...History.fromModel(md, state.attRes ? state.attRes.byPerson : null), src: 'Saved by the tool as the month was built', auto: true, tool: true, by: whoNow(), at: new Date().toISOString() });
-  const sig = JSON.stringify(rec.rows); if (sig === autoSig && old) return;
+  // a month from an incentive file is kept as it is; one that only Genesys exports of another month filled (adherence, AHT) is the
+  // month half counted, so the tool's count of the month takes its place (keepGenesys keeps what those exports added)
+  if (old && !old.auto && !old.tool && !old.daily && old.src !== 'Genesys exports' && !force) { state.autoKeep = true; state.autoNote = `${ymLabel(key)} in the history comes from ${old.src || 'a file'}, so it is kept as it is.`; renderAutoNote(); return; }
+  const md = incModel(); if (!md || !md.att.length || md.y !== state.y || md.m !== state.m) return;   // a model of another month: nothing saved
+  const ups = upHolds(key) ? upSig(key) : '';   // the saved uploads it was counted from: a month chosen later is not counted again for nothing
+  const rec = enrichRec({ ...History.fromModel(md, state.attRes ? state.attRes.byPerson : null), src: 'Saved by the tool as the month was built', auto: true, tool: true, by: whoNow(), at: new Date().toISOString(), ...(ups ? { ups } : {}) });
+  const sig = JSON.stringify(rec.rows) + '|' + ups; if (sig === autoSig && old) return;
   autoSig = sig; putHistory(rec); state.autoAt = Date.now(); state.autoNote = ''; renderAutoNote();
   const got = [['adhGenesys', 'adherence'], ['aht', 'AHT'], ['schedule', 'schedule'], ['timeline', 'status timeline'], ['perf', 'performance']].filter(([k2]) => state.slots[k2]).map(([, l]) => l);
   const fk = `${ymLabel(key)}: ${got.join(', ')}`; if (!state.fresh.month || state.fresh.month.what !== fk || Date.now() - new Date(state.fresh.month.at).getTime() > 3600000) markFresh('month', fk);
@@ -203,7 +206,7 @@ function countKept(res, x, k) {
 
 // ---------------------------------------------------------------- months, final results and who matches whom
 function wsMonths() { return [...new Set([...Object.keys(state.history), ...Object.keys(state.finals).filter(monthLocked)])].sort(); }
-function wsMonthNow() { const L = wsMonths(); if (!L.length) return ''; if (!L.includes(state.wsMonth)) state.wsMonth = wsDefaultMonth(L); return state.wsMonth; }
+function wsMonthNow() { const L = wsMonths(); if (!L.length && !upMonths().includes(state.wsMonth)) return ''; if (!L.includes(state.wsMonth) && !upMonths().includes(state.wsMonth)) state.wsMonth = wsDefaultMonth(L); return state.wsMonth; }   // a month with saved uploads but no record yet stays chosen (it is being counted)
 /** the month the pages open on: the month being closed while it is not final (the daily data adds the running month to the
  *  history from its first day; it stays one click away), else the newest */
 function wsDefaultMonth(L) { const c = closeMonthNow(), last = L[L.length - 1]; return last > c && L.includes(c) && !monthLocked(c) ? c : last; }
@@ -528,7 +531,7 @@ function renderResults() {
   const fin = !k ? '' : senior ? (locked ? `<button class="btn sm" data-reopen>Reopen ${esc(ymLabel(k))}</button>` : `<button class="btn sm primary" data-finalize>Finalize ${esc(ymLabel(k))}</button>`) : '';
   $('resultsBar').innerHTML = `${monthSelHtml(k, 'data-wsmonth')}<div class="wsacts">${fin}<button class="btn sm" data-x="results"><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Results Excel</button></div>`;
   const body = $('resultsBody');
-  if (!k || !D) { body.innerHTML = emptyCard('No months yet', 'The month appears here as soon as the WFM team starts building it.'); return; }
+  if (!k || !D) { body.innerHTML = k && upNoteHtml(k) ? `${upNoteHtml(k)}${emptyCard(`${ymLabel(k)} is not counted yet`, 'Its saved uploads are counted in Build, then the month shows here.')}` : emptyCard('No months yet', 'The month appears here as soon as the WFM team starts building it.'); return; }
   if (locked) loadFrozen(k);
   const map = rowsByPid(k), P = rosterRows(), items = P.map(p => { const pp = effP(p._id) || p; return { p, exp: gname(pp) || p.name, unit: unitOf(p), r: map.get(p._id) || null, os: oneStatus(p._id, k), spv: spvOf(p._id).map(a => a.name).join(', ') }; }).filter(x => x.r);
   const A = aggRows(items.map(x => x.r)), held = items.filter(x => x.os.st === 'held' || x.os.st === 'closed').length;
@@ -583,7 +586,7 @@ function renderResults() {
   const keepFocus = document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-resq]') ? document.activeElement.selectionStart : null;
   // first what is decided here (every agent: who is eligible, a result adjusted by hand), then the month by team and by supervisor,
   // then the tools (the old Excel next to the tool, the change log)
-  body.innerHTML = `${statusBanner(k)}<div class="tiles wstiles">${tiles}</div>${agentTab}${phaseHtml('By team and by supervisor', 'The same month, added up.')}${teamTab}${spvTab}${phaseHtml('Tools', 'The old Excel next to the tool, and every change by hand.')}${safeHtml(cmpCardHtml, k)}${log}`;
+  body.innerHTML = `${upNoteHtml(k)}${statusBanner(k)}<div class="tiles wstiles">${tiles}</div>${agentTab}${phaseHtml('By team and by supervisor', 'The same month, added up.')}${teamTab}${spvTab}${phaseHtml('Tools', 'The old Excel next to the tool, and every change by hand.')}${safeHtml(cmpCardHtml, k)}${log}`;
   if (keepFocus != null) { const i = body.querySelector('[data-resq]'); i.focus(); i.setSelectionRange(keepFocus, keepFocus); }
 }
 const progress = (n, d) => `<span class="prog" title="${n} of ${d}"><span class="bar"><i style="width:${d ? Math.round(n / d * 100) : 0}%"></i></span><span class="pv">${n}/${d}</span></span>`;
@@ -834,14 +837,25 @@ async function exportDailyAdhHist(pid) {
   await xlBook(`Daily adherence - ${fileSafe(gname(effP(pid) || p) || p.name)} - ${ymLabel(k)}.xlsx`, [sh]);
 }
 
+/** a month chosen on a page: counted from its saved uploads when its numbers do not include them yet (the WFM team), then drawn
+    again with them. The page shows "Counting…" meanwhile. */
+async function wsMonthCount(k) {
+  if (!k || !isBuilder() || viewing() || !upStaleNote(k)) return false;
+  let ch = false; try { ch = await monthFromUploads(k); } catch (e) { ch = false; }
+  if (state.ws !== 'build') renderWs();
+  return ch;
+}
+/** the line on Results when the month's numbers do not include all its saved uploads yet (the WFM team): Count it now */
+function upNoteHtml(k) { const t = upStaleNote(k); return t ? `<div class="banner info upstale" role="status"><span>${esc(t)}</span>${UP.counting === k ? '' : `<button type="button" class="btn sm" data-upcount="${esc(k)}">Count it now</button>`}</div>` : ''; }
 // ---------------------------------------------------------------- events
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-upcount]'); if (b) { b.disabled = true; wsMonthCount(b.dataset.upcount); } });
 $('autoNote').addEventListener('click', e => { if (e.target.closest('[data-autoreplace]')) { autoSig = ''; autoSaveMonth(true); if (!state.autoNote) toast(`${ymLabel(ymKey(state.y, state.m))} in the history now comes from this page, and is saved as you work`); } });
 $('wsSeg').addEventListener('click', e => { const b = e.target.closest('button[data-ws]'); if (b) goWs(b.dataset.ws); });
 let wsNarrow = innerWidth < 640;   // the charts are drawn for the width: redraw when a phone turns or a window crosses the line
 window.addEventListener('resize', () => { const n = innerWidth < 640; if (n !== wsNarrow) { wsNarrow = n; if (state.ws !== 'build' && state.ws !== 'wait') renderWs(); } });
 for (const id of ['teamBar', 'resultsBar', 'wfmBar', 'cycleBar', 'monBar']) $(id).addEventListener('change', e => {
   const t = e.target;
-  if (t.matches('[data-wsmonth]')) { state.wsMonth = t.value; renderWs(); }
+  if (t.matches('[data-wsmonth]')) { state.wsMonth = t.value; renderWs(); wsMonthCount(t.value); }
   if (t.matches('[data-dedmonth]')) { state.dedMonth = t.value; state.updRes = null; renderWs(); }   // the deduction email's own month
   if (t.matches('[data-wsspv]')) { state.wsSpv = t.value; renderWs(); }
   if (t.matches('[data-wfmm]')) { state.wfmMetric = t.value; renderWs(); }

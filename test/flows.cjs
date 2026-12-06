@@ -61,6 +61,7 @@ async function month(p) {
     await p.setInputFiles('#picker', files);
     await p.waitForFunction(() => Object.keys(window.__mc.state.slots).length >= 4 && window.__mc.state.ctx, null, { timeout: 60000 });
     await p.waitForFunction(() => document.querySelectorAll('#upCard .uplist li').length >= 4, null, { timeout: 30000 });
+    await p.click('#upCard summary'); await p.waitForTimeout(200);   // Saved uploads is folded away on Import
     const slots = () => p.evaluate(() => Object.keys(window.__mc.state.slots).sort().join(','));
     const all = await slots(), sel = await p.$('#upCard [data-upk]'), id = await sel.getAttribute('data-upk'), was = await sel.evaluate(el => el.value);
     const other = await sel.evaluate(el => [...el.options].map(o => o.value).find(v => v !== el.value));

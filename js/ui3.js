@@ -429,6 +429,15 @@ async function addFiles(list, opts = {}) {
     return { it, dets, rec, inc: History.isIncentive(dets.map(d => d.sheet || '')) || !!(rec && rec.kind === 'incentiveData' && !opts.force) };
   }));
   const route = routeHistory(parsed);   // Genesys exports of other months go to the history, not to this month's slots
+  // an export that went whole to another month's history is kept in Saved uploads under that month (the month it has most of)
+  const routed = new Map();
+  for (const x of parsed) {
+    if (!x.routed || x.dets.length || !x.it.file) continue;
+    const ds = (route.hist || []).filter(h => h.name === x.it.name), n = {};
+    for (const h of ds) for (const mm of History.detMonths(h.d, h.name)) { const kk = ymKey(mm.y, mm.m); n[kk] = (n[kk] || 0) + 1; }
+    const best = Object.entries(n).sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0], k1 = best ? best[0] : route.one != null ? ymKey(Math.floor(route.one / 100), route.one % 100) : '';
+    if (k1) routed.set(x.it.fid, { k: k1, kinds: [...new Set(ds.map(h => h.d.kind))] });
+  }
   const old = [], ask = [], ASK = ['toolReport', 'roster', 'joining', 'scorecard', 'distribution', 'logo', 'rbHistory', 'dailyCalls', 'dailySm', 'dailyQueue', 'tickets', 'wfmDaily', 'inter'];
   for (const x of parsed) {
     const { it } = x, R = x.rec, k = R && R.month ? ymKey(R.month.y, R.month.m) : '';
@@ -455,7 +464,7 @@ async function addFiles(list, opts = {}) {
   for (const x of ask) notes.push({ routed: x.it.name, kind: 'info', text: `${x.it.name}: ${x.rec ? x.rec.label : 'not recognised'} → you choose where it goes` });
   const gh = route.hist.length ? applyGenesysHistory(route.hist, route.W) : null;
   refresh(); impLogAfter(items, snap0, notes);
-  upAfterDrop(items, upBefore);   // each export and attendance sheet is kept (WFM team › Import › Saved uploads)
+  upAfterDrop(items, upBefore, routed);   // each export and attendance sheet is kept (WFM team › Import › Saved uploads)
   const bad = notes.filter(n => n.bad).length, replaced = notes.filter(n => n.replaced).map(n => n.replaced), sum = notesSummary();
   const kpiN = notes.filter(n => n.kpi).map(n => n.kpi), evN = notes.filter(n => n.evalK).map(n => n.evalK), idsN = notes.filter(n => n.ids).length, histK = [...new Set(notes.filter(n => n.hist).map(n => n.hist))].sort();
   // one line for a drop of every kind: '9 files: 4 Genesys exports, 2 attendance sheets, the Final EVAL for Sep 2026 → Quality, 2 old Excel files → Results'
@@ -1695,16 +1704,18 @@ function routeHistory(parsed) {
   cand.forEach(({ it, dets }) => dets.forEach(d => { if (d.kind === 'aht' || d.kind === 'timeline' || d.kind === 'perf' || (d.kind === 'adhGenesys' && d.data.multi)) History.detMonths(d, it.name).forEach(mm => months.add(mkey(mm.y, mm.m))); }));
   if (!months.size) return { hist: [] };
   const hasCtx = !!Object.keys(state.slots).length || state.monthManual, cur = mkey(state.y, state.m);
-  let W;
-  if (months.size === 1) { const m1 = [...months][0]; if (!hasCtx || m1 >= cur) return { hist: [] }; W = cur; }
+  let W, one = null;   // one: the single other month of the dated exports in a drop for another month than Build's
+  if (months.size === 1) { const m1 = [...months][0]; if (!hasCtx || m1 >= cur) return { hist: [] }; W = cur; one = m1; }
   else W = hasCtx ? cur : (months.has(mkey(prevMonth.y, prevMonth.m)) ? mkey(prevMonth.y, prevMonth.m) : null);
   const hist = [];
   for (const x of cand) {
     const keep = [];
     for (const d of x.dets) {
       if (!GEN_KINDS.includes(d.kind)) { keep.push(d); continue; }
-      const ms = History.detMonths(d, x.it.name).map(mm => mkey(mm.y, mm.m));
-      if (d.kind === 'adhGenesys' && !ms.length) { keep.push(d); continue; }   // no month in its name: the usual import
+      let ms = History.detMonths(d, x.it.name).map(mm => mkey(mm.y, mm.m));
+      // a Monthly Adherence has no dates: with no month in its name it is the month of the exports dropped with it (before, it took
+      // the place of Build's own month's adherence); dropped alone, or with Build's month, the usual import
+      if (d.kind === 'adhGenesys' && !ms.length) { if (one == null) { keep.push(d); continue; } ms = [one]; }
       const forW = W != null && ms.includes(W), spans = d.kind === 'schedule' || (d.kind === 'adhGenesys' && d.data.multi) || (d.kind === 'perf' && ms.length > 1);
       if (forW) keep.push(d);
       if (!forW || (spans && ms.some(k => k !== W))) hist.push({ d, name: x.it.name });
@@ -1712,7 +1723,7 @@ function routeHistory(parsed) {
     if (keep.length < x.dets.length) x.routed = true;
     x.dets = keep;
   }
-  return { hist, W };
+  return { hist, W, one };
 }
 /** group the exports by month and merge each month into the history. Months still running are left out. */
 function applyGenesysHistory(list, skipKey) {
@@ -4627,4 +4638,5 @@ Object.assign(window.__mc, { howHtml });   // How this was counted: for testing
 Object.assign(window.__mc, { watchDaily });   // the daily watch on a store (what connecting one does): for testing
 Object.assign(window.__mc, { recogFiles, recogOpen, recogUse, recogForget, recog: (name, tables) => Recog.recognise(name, tables, recogOpts()) });   // recognise: for testing
 Object.assign(window.__mc, { sysPropose, openMatch, applySysMatches, undoSysMatches, dupGroups, combinePlan, combineApply, dupSure, mergePeople, useSysNames, genesysNames, idRegistry, fillSysList, openDups, persistNameMemo, loadNameMemo, linkPeople, autoLinkNames, addPerson, updatePerson, removePeople, restorePeople });   // names: for testing
+Object.assign(window.__mc, { ups: () => ({ UP, sig: upSig, holds: upHolds, count: monthFromUploads, stale: upStaleNote, monthKey, setPeriod, wsMonths, quality: qExportPeople }) });   // the month from its saved uploads: for testing
 })();

@@ -9,9 +9,27 @@
 //   To check  one at a time, the person's choice: a likely match, a name nobody matches, two spellings of one person, a missing
 //             or odd National ID, a status the exports contradict, a system name no export has, the IDs file's questions.
 //   For information, fixed elsewhere: joining dates the incentive's rule needs, agents with no supervisor.
-// Nothing changes until the person chooses. Every fix is a change in the history (Undo, Redo). "Not now" lasts for this visit
-// and nothing new is kept in the data. People › Fix the roster; Review › Checks says how many there are.
-Object.assign(state, { rfSkip: new Set() });
+// Nothing changes until the person chooses. Every fix is a change in the history (Undo, Redo). "Not now", and a choice that opens
+// another place (Match, a person, Duplicates), puts the question aside for the month in Build: kept in this browser for the person
+// signed in, so it does not come back after another page, a reload or the next sign-in; Show again brings them all back. Nothing new
+// is kept in the shared data. People › Fix the roster; Review › Checks says how many there are.
+Object.assign(state, { rfSkip: new Set(), rfAdding: '', asideKey: '' });
+/** where the questions put aside are kept: this browser, the person signed in, the month Build holds */
+const asideKey = () => { let u = null; try { u = Auth.user(); } catch (e) { u = null; } return `mc-aside:${(u && (u.id || u.username)) || '-'}:${monthKey()}`; };
+/** the questions put aside for the month Build holds (read again when the month or the person changes) */
+function asideSync() {
+  const key = asideKey(); if (state.asideKey === key) return;
+  let o = {}; try { o = JSON.parse(lsGet(key) || '{}') || {}; } catch (e) { o = {}; }
+  const ids = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' && x.length < 300).slice(0, 3000) : []);
+  state.asideKey = key; state.rfSkip = new Set(ids(o.rf)); state.rsvSkip = new Set(ids(o.chk));
+}
+function asideSave() {
+  if (!state.asideKey) return; const rf = [...state.rfSkip], chk = [...(state.rsvSkip || [])];
+  try { if (rf.length || chk.length) localStorage.setItem(state.asideKey, JSON.stringify({ rf, chk })); else localStorage.removeItem(state.asideKey); } catch (e) { /* kept for this visit only */ }
+}
+/** one question put aside: rf, a roster finding; chk, a check that waits for a decision */
+function asidePut(src, id) { asideSync(); (src === 'rf' ? state.rfSkip : state.rsvSkip).add(id); asideSave(); }
+function asideClear() { asideSync(); state.rfSkip = new Set(); state.rsvSkip = new Set(); asideSave(); }
 const RF_GROUPS = [
   ['sure', 'Sure', 'The evidence leaves no doubt. Fix them one at a time, or all together.'],
   ['check', 'To check', 'Each one is your choice: its evidence is with it.'],
@@ -38,9 +56,11 @@ function rfIdIndex() {
 let rfMemo = null;
 function rosterScan() {
   if (!isBuilder() || !state.rosterReady) return [];
-  const sig = [state.model, state.ctx, state.history, state.histVer, state.idSync, state.idsFile, state.dups, state.memoVer, state.roster.length, state.ver, state.rfSkip.size, state.matchAsName, state.attRes];
+  asideSync();
+  const sig = [state.model, state.ctx, state.history, state.histVer, state.idSync, state.idsFile, state.dups, state.memoVer, state.roster.length, state.ver, state.rfSkip, state.rfSkip.size, state.matchAsName, state.attRes];
   if (rfMemo && rfMemo.sig.every((x, i) => x === sig[i])) return rfMemo.F;
-  const F = [], R = rosterRows().filter(p => !Core.notAPerson(p.name)), add = f => { if (!state.rfSkip.has(f.id)) F.push(f); };
+  let aside = 0;   // the findings put aside that are still true (the count under the list)
+  const F = [], R = rosterRows().filter(p => !Core.notAPerson(p.name)), add = f => { if (!state.rfSkip.has(f.id)) F.push(f); else if (f.g !== 'info') aside++; };
   const open = p => ({ l: `Open ${p.name}`, go: () => openPerson(p._id) });
   // ---- rows that are not people (day codes or headings from an attendance sheet's legend, once read as people)
   const np = rosterRows().filter(p => Core.notAPerson(p.name));
@@ -71,7 +91,7 @@ function rosterScan() {
           acts: [{ l: `Yes, ${nameOfPid(r.pid)}`, run: () => applySysMatches([{ pid: r.pid, name: r.name }]) }, { l: 'Not this person', run: () => rfSayNo(r.name, r.pid) }, { l: 'Someone else (Match)', go: () => openMatch(null) }] });
       } else {
         add({ id: 'sys:' + r.key, g: 'check', title: `"${r.name}" in the exports matches nobody on the roster`, who: '', why: [inEx, r.why || 'Nobody on the roster is close: a new joiner, or someone under another name.'].filter(Boolean),
-          acts: [{ l: 'Add as a new person', run: () => rfAdd(r.name) }, { l: 'Find who it is (Match)', go: () => openMatch(null) }] });
+          acts: [{ l: 'Add as a new person', add: r.name }, { l: 'Find who it is (Match)', go: () => openMatch(null) }] });   // add: the card asks the brand, team and National ID first
       }
     }
     for (const x of S.stale) {
@@ -146,8 +166,10 @@ function rosterScan() {
     why: ['Their supervisor gets no one-to-one or attendance for them. The Teams Distribution email sets every supervisor at once.'], acts: [{ l: 'Supervisors…', go: () => { setStep('review'); setTab('people', false); $('distBtn').click(); } }] });
   const order = { sure: 0, check: 1, info: 2 };
   F.sort((a, b) => order[a.g] - order[b.g]);
-  rfMemo = { sig, F }; return F;
+  rfMemo = { sig, F, aside }; return F;
 }
+/** how many findings are put aside and still true */
+function rfAsideN() { const F = rosterScan(); return rfMemo && rfMemo.F === F ? rfMemo.aside : 0; }
 // ---- the fixes: each is one change in the history, made the way the rest of the page makes it
 function rfRemove(ids) { const here = ids.filter(id => state.roster.some(p => p._id === id)); if (!here.length) return; const gone = removePeople(here); undoable(`Removed ${plural(gone.length, 'entry', 'entries')} that ${gone.length === 1 ? 'is' : 'are'} not a person`, uhRemoved(gone)); }
 function rfPatch(id, patch, label) {
@@ -155,7 +177,36 @@ function rfPatch(id, patch, label) {
   const before = {}; for (const k of Object.keys(patch)) before[k] = p[k] ?? '';
   updatePerson(id, patch); undoable(label, uhPatch(id, before, patch));
 }
-function rfAdd(name) { const id = addPerson({ name: normSpace(name) }); undoable(`Added ${normSpace(name)}. Set the brand, team and ID in People.`, { ...uhAdded(id), label: `Added ${normSpace(name)}` }); }
+/** a new person from a name nobody matches, with the brand, team and National ID asked on the card (one change in the history) */
+function rfAdd(name, more) {
+  const nm = normSpace(name), o = more || {}, nid = Core.cleanId(o.nid || '');
+  const body = { name: nm, ...(o.brand ? { brand: o.brand } : {}), ...(o.team ? { team: o.team } : {}), ...(nid ? { nid } : {}) };
+  const id = addPerson(body), where = `${body.brand || 'Virgin'} · ${body.team || 'CC'}`;
+  undoable(nid ? `Added ${nm} (${where}, ID ${nid})` : `Added ${nm} (${where}). Their National ID is still to add in People.`, { ...uhAdded(id), label: `Added ${nm}` });
+}
+/** the card's small form for "Add as a new person": brand, team and National ID, then Add (Enter) or Cancel (Escape) */
+function rfAddFormHtml(name, tag) {
+  const brands = [...new Set(['Virgin', 'Friendi', 'Friendi Pay', ...state.roster.map(p => normBrand(p.brand)).filter(b => b && b !== '–')])];
+  const teams = [...new Set([...DEP_ORDER, ...state.roster.map(p => normSpace(p.team).toUpperCase()).filter(Boolean)])];
+  const h = `${tag}-${normName(name).replace(/[^a-z0-9]+/g, '-').slice(0, 40)}`;
+  return `<form class="rfadd" data-rfaddform data-name="${esc(name)}" aria-label="Add ${esc(name)} as a new person" novalidate>
+    <label for="${h}-b"><span>Brand</span><select class="cell" id="${h}-b" name="brand">${brands.map(b => `<option${b === 'Virgin' ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></label>
+    <label for="${h}-t"><span>Team</span><select class="cell" id="${h}-t" name="team">${teams.map(t => `<option value="${esc(t)}"${t === 'CC' ? ' selected' : ''}>${esc(t)}${DEP_NAMES[t] ? ` · ${esc(DEP_NAMES[t])}` : ''}</option>`).join('')}</select></label>
+    <label for="${h}-n"><span>National ID</span><input class="cell" id="${h}-n" name="nid" inputmode="numeric" autocomplete="off" placeholder="10 digits" aria-describedby="${h}-e ${h}-h"></label>
+    <span class="rfaddbtns"><button type="submit" class="btn sm primary">Add</button><button type="button" class="btn sm ghost" data-rfaddno>Cancel</button></span>
+    <p class="rfadderr" id="${h}-e" data-rfadderr role="alert" hidden></p>
+    <small class="hint" id="${h}-h">The emails and the incentive file need the National ID: type it now, or leave it empty and add it in People later.</small></form>`;
+}
+/** the form sent: a National ID is checked (digits, nobody else on the roster has it), then the person is added */
+function rfAddSubmit(form) {
+  const fd = new FormData(form), raw = normSpace(fd.get('nid') || ''), nid = Core.cleanId(raw), err = form.querySelector('[data-rfadderr]'), inp = form.querySelector('[name="nid"]');
+  const say = t => { if (err) { err.textContent = t; err.hidden = !t; } if (inp) { inp.setAttribute('aria-invalid', t ? 'true' : 'false'); if (t) inp.focus(); } };
+  if (raw && !nid) { say('That is not a National ID: it needs at least 6 digits (a Saudi ID or Iqama has 10).'); return false; }
+  const other = nid && state.roster.find(p => rfIdOf(p) === nid);
+  if (other) { say(`${other.name} has this National ID already. The same person under another name? Cancel and use Find who it is (Match).`); return false; }
+  rfAdd(form.dataset.name, { brand: String(fd.get('brand') || ''), team: String(fd.get('team') || ''), nid });
+  return true;
+}
 function rfSayNo(name, pid) {
   sayNo(name, pid); refresh({ noAuto: true });
   const run = f => () => { f(name, pid); refresh({ noAuto: true }); };
@@ -189,12 +240,12 @@ function renderRosterFix() {
   const F = rosterScan(), by = g => F.filter(f => f.g === g), sure = by('sure').length, chk = by('check').length, inf = by('info').length;
   $('rfSub').textContent = F.length ? `${plural(sure + chk, 'thing')} to fix: ${sure} sure, ${chk} to check${inf ? `; ${inf} for information` : ''}. Nothing changes until you choose; each fix can be undone.` : 'Nothing to fix: the roster agrees with the exports, the incentive files and the IDs file.';
   let n = 0;   // each button names its finding to a screen reader (the same words, "Not now", are on every one)
-  const card = f => { const t = `rft-${++n}`; return `<li class="rfitem" data-rfid="${esc(f.id)}"><div class="rfwhat"><b id="${t}" dir="auto">${esc(f.title)}</b>${f.who ? `<small dir="auto">${esc(f.who)}</small>` : ''}${f.why.length ? `<ul class="rfwhy">${f.why.map(w => `<li dir="auto">${esc(w)}</li>`).join('')}</ul>` : ''}</div>
-    <div class="rfacts">${f.acts.map((a, i) => `<button type="button" class="btn sm${a.main || (i === 0 && f.g !== 'info') ? ' primary' : a.go ? ' ghost' : ''}" data-rfdo="${i}" aria-describedby="${t}">${esc(a.l)}</button>`).join('')}${f.g !== 'info' ? `<button type="button" class="btn sm ghost" data-rfskip aria-describedby="${t}">Not now</button>` : ''}</div></li>`; };
+  const card = f => { const t = `rft-${++n}`, adding = state.rfAdding === f.id && f.acts.some(a => a.add); return `<li class="rfitem" data-rfid="${esc(f.id)}"><div class="rfwhat"><b id="${t}" dir="auto">${esc(f.title)}</b>${f.who ? `<small dir="auto">${esc(f.who)}</small>` : ''}${f.why.length ? `<ul class="rfwhy">${f.why.map(w => `<li dir="auto">${esc(w)}</li>`).join('')}</ul>` : ''}</div>
+    ${adding ? `<div class="rfaddwrap">${rfAddFormHtml(f.acts.find(a => a.add).add, 'rfa')}</div>` : `<div class="rfacts">${f.acts.map((a, i) => `<button type="button" class="btn sm${a.main || (i === 0 && f.g !== 'info') ? ' primary' : a.go ? ' ghost' : ''}" data-rfdo="${i}" aria-describedby="${t}">${esc(a.l)}</button>`).join('')}${f.g !== 'info' ? `<button type="button" class="btn sm ghost" data-rfskip aria-describedby="${t}">Not now</button>` : ''}</div>`}</li>`; };
   body.innerHTML = !F.length ? emptyCard('Nothing to fix', 'The roster agrees with this month\'s exports, the incentive files and the IDs file.')
     : `${sure ? `<div class="rfall"><p>${plural(sure, 'sure fix', 'sure fixes')}: ${esc(rfList([...new Set(by('sure').map(f => f.id.startsWith('np') ? 'rows that are not people' : f.id.startsWith('dup:') ? 'duplicates' : f.id.startsWith('sys:') ? 'Genesys names' : 'National IDs'))]))}. One click fixes them all, and one Undo puts them all back.</p><button type="button" class="btn primary" data-rfall>Fix the ${plural(sure, 'sure one', 'sure ones')}</button></div>` : ''}
       ${RF_GROUPS.map(([g, label, hint]) => { const L = by(g); return L.length ? `<section class="rfgrp" aria-labelledby="rf-h-${g}"><h3 id="rf-h-${g}">${esc(label)} <span class="badge">${L.length}</span></h3><p class="hint">${esc(hint)}</p><ul class="rflist">${L.map(card).join('')}</ul></section>` : ''; }).join('')}
-      ${state.rfSkip.size ? `<p class="hint">${plural(state.rfSkip.size, 'finding')} put aside for now. <button type="button" class="linkbtn" data-rfunskip>Show again</button></p>` : ''}`;
+      ${rfAsideN() ? `<p class="hint">${plural(rfAsideN(), 'finding')} put aside for ${esc(ymLabel(monthKey()))}. <button type="button" class="linkbtn" data-rfunskip>Show again</button></p>` : ''}`;
 }
 function renderRosterFixBadge() {
   const b = $('bRosterFix'); if (!b) return;
@@ -204,13 +255,28 @@ function renderRosterFixBadge() {
 $('rosterFix').addEventListener('click', openRosterFix);
 $('rfBody').addEventListener('click', e => {
   if (e.target.closest('[data-rfall]')) { rfFixSure(); return; }
-  if (e.target.closest('[data-rfunskip]')) { state.rfSkip = new Set(); renderRosterFix(); renderRosterFixBadge(); return; }
+  if (e.target.closest('[data-rfunskip]')) { asideClear(); renderRosterFix(); renderRosterFixBadge(); try { renderResolve(); } catch (er) { /* drawn with Import */ } return; }
   const li = e.target.closest('[data-rfid]'); if (!li) return;
+  if (e.target.closest('[data-rfaddno]')) { state.rfAdding = ''; renderRosterFix(); const b0 = $('rfBody').querySelector(`[data-rfid="${CSS.escape(li.dataset.rfid)}"] [data-rfdo="0"]`); if (b0) b0.focus(); return; }
+  if (e.target.closest('[data-rfaddform]')) return;   // the form's own fields and buttons
   const f = rosterScan().find(x => x.id === li.dataset.rfid); if (!f) { renderRosterFix(); return; }
-  if (e.target.closest('[data-rfskip]')) { state.rfSkip.add(f.id); renderRosterFix(); renderRosterFixBadge(); const n = $('rfBody').querySelector('[data-rfid] button'); if (n) n.focus(); return; }
+  if (e.target.closest('[data-rfskip]')) { asidePut('rf', f.id); renderRosterFix(); renderRosterFixBadge(); const n = $('rfBody').querySelector('[data-rfid] button'); if (n) n.focus(); return; }
   const b = e.target.closest('[data-rfdo]'); if (!b) return;
   const a = f.acts[+b.dataset.rfdo]; if (!a) return;
-  if (a.go) { closeDrawer(); a.go(); return; }
+  if (a.add) { state.rfAdding = f.id; renderRosterFix(); const s = $('rfBody').querySelector('[data-rfaddform] select'); if (s) s.focus(); return; }
+  if (a.go) { if (f.g !== 'info') { asidePut('rf', f.id); renderRosterFixBadge(); try { renderResolve(); } catch (er) { /* drawn with Import */ } } closeDrawer(); a.go(); return; }   // answered elsewhere: it is not asked again here
   a.run(); renderRosterFix(); renderRosterFixBadge();
   const next = $('rfBody').querySelector('.rfitem .btn.primary, [data-rfall]'); if (next) next.focus();
+});
+// "Add as a new person": the card's form (Enter adds, Escape goes back to the choices)
+$('rfBody').addEventListener('submit', e => {
+  const form = e.target.closest('[data-rfaddform]'); if (!form) return; e.preventDefault();
+  if (!rfAddSubmit(form)) return;
+  state.rfAdding = ''; renderRosterFix(); renderRosterFixBadge(); try { renderResolve(); } catch (er) { /* drawn with Import */ }
+  const next = $('rfBody').querySelector('.rfitem .btn.primary, [data-rfall]'); if (next) next.focus();
+});
+$('rfBody').addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !e.target.closest('[data-rfaddform]')) return;
+  e.preventDefault(); e.stopPropagation(); const id = state.rfAdding; state.rfAdding = ''; renderRosterFix();
+  const b0 = $('rfBody').querySelector(`[data-rfid="${CSS.escape(id)}"] [data-rfdo="0"]`); if (b0) b0.focus();
 });

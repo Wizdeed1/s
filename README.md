@@ -87,6 +87,10 @@ it is in Cadence, planned days too. On 31 December only 5 days (Virgin) or 20 da
 sees their balance and their leave days on their page, in English or Arabic. The counter is `js/leaves.js` (`test/leaves.test.cjs`);
 `test/leaves.cjs` checks the page.
 
+**Paste IDs (7 December 2026).** The incentive list (Supervisors › the month close › Results for review) fills from pasted National
+IDs: Cadence says who it found, who is on the list already and which IDs the roster does not have, then adds them in the pasted
+order as one change, with Undo. The final result form with nobody on the list offers it. `test/incpaste.cjs` checks it.
+
 ## No real names or addresses in the code (November 2026)
 
 The code no longer carries a colleague's name or work address as a default value. Those values live only in the shared data,

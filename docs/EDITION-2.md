@@ -459,7 +459,8 @@ workbook), `js/ui6/76_ux.css`. Tests: `test/monthups.cjs` (new); `test/exports.c
 **Delivered.** The leave counter asked for on 6 December 2026: each person's annual leave balance, counted from the schedule,
 editable by the WFM team, and shown to each agent on their page.
 
-**The rules** (the answers of 6 December 2026):
+**The rules** (the answers of 6 December 2026; the carry-over on 31 December and the schedule's code, Annual Leave, confirmed on
+7 December 2026):
 - **Virgin**: 21 days a year until the 5th anniversary of the joining day, 30 days from that day; up to 5 days carried into a new
   year.
 - **FRiENDi and FRiENDi Pay**: 30 days a year from the first day; up to 20 days carried.
@@ -528,10 +529,27 @@ agent's card), `js/wfmx.js` (the tab), `js/portal.js` (the two collections, live
 agent's record), `js/agentws.js` (the card on the agent's page), `js/i18n.js` (its Arabic), `js/find.js` (search), `js/ui6/76_ux.css`.
 Tests: `test/leaves.test.cjs` and `test/leaves.cjs` (new); `test/wfmteam.cjs` and `test/resolve.cjs` (the tabs).
 
+## After the six phases · Paste IDs on the incentive list (7 December 2026)
+
+**Delivered.** The final result form could not be made while the incentive list was empty (it has started empty since the built-in
+names left the code, 22 November 2026), and filling it meant choosing people one by one. Supervisors › the month close › Results for
+review › Incentive list now has **Paste IDs**: paste the National IDs of the people on the list (a column copied from Excel, or
+lines with other columns on them: a name or an employee number on the line is passed over), one person a line. As they are typed,
+Cadence says who will be added (the first names), who is on the list already, which IDs the roster does not have and which lines
+have no ID. **Add N people** adds them at the end of the list in the pasted order, as one change (Undo, Redo), and the list is
+kept in the shared data as before (`config/inclist`). Making the final result form with nobody on the list now says "The incentive
+list is empty: add the people, or paste their National IDs.", with **Paste IDs**, which opens the list at its box. Working in the
+list keeps its step open in that browser, as opening the step by hand does.
+
+**Proof.** `test/incpaste.cjs` (20 checks, new): the box and its button; the paste read as it is typed (three found, an employee
+number passed over, a repeated ID once, an unknown ID, a line with a name only); added in the pasted order, kept, Undo and Redo; a
+second paste adding only the new person; the final result form with nobody on the list offering Paste IDs, which opens the box with
+the cursor in it.
+
+**Code.** `js/senior.js` (Paste IDs, the empty-list message), `js/ui6/76_ux.css`. Test: `test/incpaste.cjs` (new).
+
 ## Open points and inputs
 
-- **The carry-over year** (annual leave): Cadence keeps the carry on each 31 December (a calendar year). If HR counts the year
-  from each person's joining day instead, the year end moves to each anniversary; to confirm.
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the
   workbook for higher management, now delivered (phase 3). Building October again and comparing the result with that file cell by
   cell needs October's source exports (the four Genesys exports, the attendance, October's Final EVAL and DRC-CSAT). The

@@ -61,6 +61,7 @@ dailyrun|$PAGE|$OUT
 resolve|$PAGE|$EX|$OUT
 monthups|$PAGE|$OUT
 leaves|$PAGE|$OUT
+incpaste|$PAGE|$OUT
 monthpage|$PAGE|$EX|$OUT
 spvagent|$PAGE|$OUT
 getin|$PAGE|$OUT

@@ -5,7 +5,7 @@
 // and the final result form (his own form: the title, the red header, each person's final %, the month's total and the table the
 // VP, HR, Finance and the CEO sign). The incentive list (who is on those two) is kept here and can be changed by hand.
 // No logo and no name under the emails: Outlook adds the company signature.
-Object.assign(state, { cycleSeenPrev: null, scEdit: false, ctEdit: false, incList: null, incOpen: false });
+Object.assign(state, { cycleSeenPrev: null, scEdit: false, ctEdit: false, incList: null, incOpen: false, incPaste: false, incPasteTx: '' });
 
 // ---------------------------------------------------------------- notifications: a supervisor finished
 const seenKey = () => `mc-cycle-seen:${(Auth.user() || {}).id || ''}`;
@@ -274,7 +274,7 @@ async function mail4(kind) {
       hint: to.length ? '' : 'These supervisors have no email in the roster yet, so the draft has nobody in To: add them in the roster\'s Email column.' });
   }
   if (kind === 'final') {   // the people on the incentive list who earned it: an earned SR of 0 or none is left off the form
-    const all = incRows(k).filter(x => x.pid); if (!all.length) { toast('The incentive list is empty: add the people below.'); return; }
+    const all = incRows(k).filter(x => x.pid); if (!all.length) { toast('The incentive list is empty: add the people, or paste their National IDs.', canCycle() ? { label: 'Paste IDs', fn: incPasteOpen } : null); return; }
     const L = all.filter(x => (finalEarned(x) || 0) > 0), off = all.length - L.length;
     if (!L.length) { toast(`Nobody on the incentive list has an earned SR for ${M} yet.`); return; }
     if (!monthLocked(k)) toast(`${M} is not final yet: these are today's numbers. Finalize it on Results so they cannot change.`);
@@ -358,9 +358,59 @@ function incListHtml(k) {
   }).join('');
   const miss = L.filter(it => !it.pid).length, n = L.length - miss;
   return `<details class="card inclist"${state.incOpen ? ' open' : ''} data-det="inc"><summary>Incentive list · ${plural(n, 'person', 'people')}${miss ? ` · <span class="bad">${miss} not found</span>` : ''}${state.incList ? ' · changed by hand' : ''}</summary>
-    <p class="cap">Who is on the results email (those who earned an incentive) and on the final result form, in this order, with their names as the tool has them (the system names). Add or remove people here.</p>
+    <p class="cap">Who is on the results email (those who earned an incentive) and on the final result form, in this order, with their names as the tool has them (the system names). Add or remove people here, or paste their National IDs.</p>
     <ol class="ilist incl">${rows || '<li class="subtle">Nobody yet.</li>'}</ol>
-    <div class="formbtns"><select class="cell" data-incadd aria-label="Add a person">${opts('Add a person…', q => q.status !== 'Inactive')}</select>${state.incList && INC_NAMES0.length ? '<button class="btn sm ghost" data-increset>Back to the usual list</button>' : ''}</div></details>`;
+    <div class="formbtns"><select class="cell" data-incadd aria-label="Add a person">${opts('Add a person…', q => q.status !== 'Inactive')}</select><button class="btn sm" data-incpaste aria-expanded="${!!state.incPaste}">Paste IDs</button>${state.incList && INC_NAMES0.length ? '<button class="btn sm ghost" data-increset>Back to the usual list</button>' : ''}</div>${state.incPaste ? incPasteHtml() : ''}</details>`;
+}
+// ---- Paste IDs: the list filled from National IDs (a column copied from Excel, or lines with other columns on them)
+/** the roster people the pasted IDs are, in the pasted order: add (not on the list yet), have (on it already), the IDs the
+    roster does not have, and the lines with no ID */
+function incParse(tx) {
+  const byId = new Map();
+  for (const p of rosterRows()) for (const v of [p.nid, (effP(p._id) || {}).nid]) { const id = Core.cleanId(v); if (id && !byId.has(id)) byId.set(id, p); }
+  const on = new Set(incListNow().map(x => x.pid).filter(Boolean)), seen = new Set(), add = [], have = [], unknown = [], bad = [];
+  for (const line of String(tx || '').split(/\r?\n/)) {
+    const s = line.trim(); if (!s) continue;
+    const ids = (s.match(/\d{6,}/g) || []).map(n => Core.cleanId(n) || n), p = ids.map(id => byId.get(id)).find(Boolean);
+    if (!p) { if (ids.length) { if (!unknown.includes(ids[0])) unknown.push(ids[0]); } else bad.push(s); continue; }
+    if (seen.has(p._id)) continue; seen.add(p._id);
+    (on.has(p._id) ? have : add).push(p);
+  }
+  return { add, have, unknown, bad };
+}
+const incPasteLabel = n => (n ? `Add ${plural(n, 'person', 'people')}` : 'Add the people');
+/** what the paste found, said as it is typed (the first few names, so the right people are seen before they are added) */
+function incPastePrev() {
+  if (!normSpace(state.incPasteTx || '')) return '';
+  const P = incParse(state.incPasteTx), nm = p => gname(effP(p._id) || p) || p.name, few = L => L.slice(0, 5).map(nm).join(', ') + (L.length > 5 ? ` and ${L.length - 5} more` : '');
+  const parts = [P.add.length ? `${plural(P.add.length, 'person', 'people')} to add: ${few(P.add)}` : 'Nobody new to add'];
+  if (P.have.length) parts.push(`${plural(P.have.length, 'person', 'people')} on the list already`);
+  if (P.unknown.length) parts.push(`${plural(P.unknown.length, 'ID')} not on the roster (${P.unknown.slice(0, 5).join(', ')}${P.unknown.length > 5 ? '…' : ''})`);
+  if (P.bad.length) parts.push(`${plural(P.bad.length, 'line')} without an ID`);
+  return `<p class="hint" role="status">${esc(parts.join(' · '))}</p>`;
+}
+function incPasteHtml() {
+  const n = normSpace(state.incPasteTx || '') ? incParse(state.incPasteTx).add.length : 0;
+  return `<div class="incpaste"><label class="lbl" for="incPasteTx">National IDs, one person a line (other columns on a line are passed over); they are added in this order</label>
+    <textarea class="cell" id="incPasteTx" rows="6" spellcheck="false" placeholder="1000000001&#10;1000000002">${esc(state.incPasteTx || '')}</textarea>
+    <div id="incPastePrev">${incPastePrev()}</div>
+    <div class="formbtns"><button class="btn sm" type="button" data-incpaste>Close</button><button class="btn sm primary" type="button" data-incpasteadd${n ? '' : ' disabled'}>${esc(incPasteLabel(n))}</button></div></div>`;
+}
+function incPasteAdd() {
+  const P = incParse(state.incPasteTx);
+  if (!P.add.length) { toast(P.have.length ? 'Everyone pasted is on the incentive list already.' : 'No line has a National ID from the roster.'); return; }
+  const it = incListNow().map(x => ({ ...x })); for (const p of P.add) it.push({ pid: p._id, n: '' });
+  state.incPaste = false; state.incPasteTx = '';
+  uhSaid(() => saveIncList(it, `Added ${plural(P.add.length, 'person', 'people')} to the incentive list from their National IDs`),
+    `${plural(P.add.length, 'person', 'people')} added to the incentive list${P.have.length ? ` (${P.have.length} on it already)` : ''}${P.unknown.length ? `; ${plural(P.unknown.length, 'ID')} not on the roster` : ''}.`);
+}
+/** the month close's step that holds the list, kept open in this browser while the list is worked on */
+function incStepKeep() { const st = $('st-review'); if (st) uxStepSet(st, true, true); }
+/** from the final result form with nobody on the list: the month close's list, the paste box open */
+function incPasteOpen() {
+  state.incOpen = true; state.incPaste = true;
+  todayGo('cstep:st-review');
+  setTimeout(() => { incStepKeep(); const x = $('incPasteTx'); if (x) { x.scrollIntoView({ block: 'center' }); x.focus(); } }, 450);
 }
 /** the results for review, as the senior manager writes it: "Hi All", the month, the red-header table */
 function reviewMailHtml(label, L) {
@@ -496,6 +546,16 @@ $('cycleBody').addEventListener('click', e => {
     undoable('Removed from the incentive list', { undo: () => { const b = L(); if (b.some(o => kx(o) === kx(xc))) throw uhNo('they are on the incentive list again'); const j = after ? b.findIndex(o => kx(o) === after) + 1 : 0; b.splice(j, 0, { ...xc }); saveIncList(b, 'Undid a removal from the incentive list', { nohist: true }); },
       redo: () => { const b = L(), j = b.findIndex(o => kx(o) === kx(xc)); if (j < 0) throw uhNo('they are not on the incentive list'); b.splice(j, 1); saveIncList(b, what, { nohist: true }); }, keys: ['config/inclist'], can: () => canCycle() }); return; }
   if (t.closest('[data-increset]')) uhSaid(() => saveIncList(null, 'The incentive list is back to the usual one'), 'The incentive list is the usual one again.');   // at once, with Undo
+  // working in the list keeps its step open when the page is drawn again (as opening the step by hand does)
+  if (t.closest('[data-incpaste]')) { incStepKeep(); state.incPaste = !state.incPaste; if (!state.incPaste) state.incPasteTx = ''; state.incOpen = true; renderWs(); const x = state.incPaste ? $('incPasteTx') : $('cycleBody').querySelector('[data-incpaste]'); if (x) x.focus(); return; }
+  if (t.closest('[data-incpasteadd]')) { incStepKeep(); incPasteAdd(); const b = $('cycleBody').querySelector('[data-incpaste]'); if (b) b.focus(); }
+});
+$('cycleBody').addEventListener('input', e => {
+  if (e.target.id !== 'incPasteTx') return;
+  state.incPasteTx = e.target.value;
+  const pv = $('incPastePrev'); if (pv) pv.innerHTML = incPastePrev();
+  const b = $('cycleBody').querySelector('[data-incpasteadd]'), n = normSpace(state.incPasteTx) ? incParse(state.incPasteTx).add.length : 0;
+  if (b) { b.disabled = !n; b.textContent = incPasteLabel(n); }
 });
 $('cycleBody').addEventListener('change', e => {
   const t = e.target;

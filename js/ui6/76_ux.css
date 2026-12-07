@@ -391,3 +391,8 @@ li.uxmoreoff { display: none !important; }
 .lvcard .lvruns .fst.now { color: var(--good); background: var(--good-bg); }
 .lvcard .lvpast { margin-top: var(--s2); }
 .lvcard .lvpast > summary { cursor: pointer; font: 600 13px/20px var(--text); color: var(--ink-2); }
+
+/* ---- Supervisors › Incentive list › Paste IDs: National IDs pasted, what they are said as they are typed */
+.inclist .incpaste { display: grid; gap: 8px; margin-top: var(--s3); }
+.inclist .incpaste textarea { width: 100%; min-height: 120px; resize: vertical; font: 500 13px/20px var(--text); }
+.inclist .incpaste .hint { margin: 0; }

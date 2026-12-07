@@ -148,7 +148,7 @@ function renderAgentsWs() {
     <div class="wsacts"><button class="btn sm" data-x="agents"${k ? '' : ' disabled'}><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Excel</button></div>`;
   const body = $('wfmBody');
   if (!k) { body.innerHTML = emptyCard('No months yet', 'The agents show here as soon as a month is saved.'); return; }
-  const q = normName(state.agQ), L = L0.filter(x => (!state.agUnit || x.unit === state.agUnit) && (!state.agSpv || x.p.spv === state.agSpv) && (!q || normName(`${x.exp} ${x.p.name} ${x.spv}`).includes(q)));
+  const q = normName(state.agQ), L = L0.filter(x => unitMatch(x.unit, state.agUnit) && (!state.agSpv || x.p.spv === state.agSpv) && (!q || normName(`${x.exp} ${x.p.name} ${x.spv}`).includes(q)));
   const hasInter = L.some(x => x.I), cols = AGC.filter(c => !(c[0] === 'earned' && srHidden()) && (state.agCols === 'all' || c[5] === state.agCols || (state.agCols === 'core' && c[5] === 'core')) && (c[5] !== 'inter' || hasInter) && L.some(x => c[2](x.r, x.I) != null));
   // quartiles: the best and worst quarter of each measure
   const qs = {}; for (const c of cols) { if (!c[4]) continue; const v = L.map(x => c[2](x.r, x.I)).filter(x => x != null).sort((a, b) => a - b); if (v.length >= 8) qs[c[0]] = [v[Math.floor(v.length * 0.25)], v[Math.floor(v.length * 0.75)]]; }
@@ -162,7 +162,7 @@ function renderAgentsWs() {
   const th = (c, l, r) => `<th class="${r ? 'r' : ''}"><button class="linkbtn" data-agsort="${c}">${esc(l)}${sc === c ? (dir < 0 ? ' ↓' : ' ↑') : ''}</button></th>`;
   const keep = document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-agq]') ? document.activeElement.selectionStart : null;
   body.innerHTML = `${statusBanner(k)}<div class="tiles wstiles">${tiles}</div><div class="card"><div class="cardhead"><div><h2>Every agent · ${esc(ymLabel(k))}</h2><p class="cap">Green: the best quarter of the month on that measure; red: the worst quarter. ${hasInter ? 'The interactions columns come from the interactions export.' : 'Add the interactions export (Interactions tab) for calls, hang-ups, drops and repeat callers per agent.'}</p></div>
-    <div class="toolbar"><input type="search" data-agq value="${esc(state.agQ)}" placeholder="Search name or supervisor" aria-label="Search"><select class="cell" data-agunit aria-label="Team"><option value="">All teams</option>${units.map(u => `<option${u === state.agUnit ? ' selected' : ''}>${esc(u)}</option>`).join('')}</select><select class="cell" data-agspv aria-label="Supervisor"><option value="">All supervisors</option>${S.map(a => `<option value="${esc(a.pid)}"${a.pid === state.agSpv ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div></div>
+    <div class="toolbar"><input type="search" data-agq value="${esc(state.agQ)}" placeholder="Search name or supervisor" aria-label="Search"><select class="cell" data-agunit aria-label="Team">${unitOptsHtml(units, state.agUnit)}</select><select class="cell" data-agspv aria-label="Supervisor"><option value="">All supervisors</option>${S.map(a => `<option value="${esc(a.pid)}"${a.pid === state.agSpv ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div></div>
     <div class="tablewrap restab agtab"><table><thead><tr>${th('name', 'Agent')}${th('unit', 'Team')}${th('spv', 'Supervisor')}${cols.map(c => th(c[0], c[1], true)).join('')}</tr></thead><tbody>
     ${L.map(x => `<tr><td><button class="linkbtn nm" data-open="${esc(x.p._id)}" data-agent="${esc(x.p._id)}" dir="auto">${esc(x.exp)}</button></td><td>${esc(x.unit)}</td><td>${esc(x.spv || '–')}</td>${cols.map(c => { const v = c[2](x.r, x.I); return `<td class="r num${tag(c, v)}">${v == null ? '–' : esc(c[3](v))}</td>`; }).join('')}</tr>`).join('') || `<tr><td colspan="${3 + cols.length}" class="empty">Nobody matches.</td></tr>`}
     </tbody></table></div></div>${scatterHtml(L, k)}`;
@@ -236,6 +236,7 @@ async function wsDrop(files) {
     if (K.route === 'rb' && canDailyTool() && v.level === 'sure') { rb.push(f); continue; }
     if (state.ws === 'results' && K.old) { old.push(f); continue; }
     if (state.ws === 'quality' && v.kind === 'evalBook' && canQuality()) { const ok = await tryEvalFile({ name: f.name, file: f }, null, qMonthNow()); if (ok) continue; }
+    if (state.ws === 'quality' && canQuality() && /\.(xlsx|xlsm|xlsb)$/i.test(f.name) && await tryCsatFile({ name: f.name, file: f }, qMonthNow())) continue;   // the DRC-CSAT results, with the EVAL or alone
     what.push({ file: f, v });
   }
   if (rb.length) { if (state.wfmTab !== 'run') { state.wfmTab = 'run'; renderWs(); } rbAddFiles(rb); }

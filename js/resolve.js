@@ -16,7 +16,7 @@ const RSV_ORDER = { names: 0, dups: 1, ids: 2, status: 3, values: 4, other: 5 };
 const RSV_LABEL = { names: 'Name', dups: 'Duplicate', ids: 'National ID', status: 'Status', values: 'Value', other: 'Check' };
 function rsvKindOf(id) {
   const s = String(id);
-  return /^sys:/.test(s) ? 'names' : /^(dup:|np$)/.test(s) ? 'dups' : /^(id(bad|fill|len|none):|ids:)/.test(s) ? 'ids' : /^(on:|off:|stale:|nojoin$|nospv$)/.test(s) ? 'status' : /^kpi:miss$/.test(s) ? 'values' : 'other';
+  return /^sys:/.test(s) ? 'names' : /^(dup:|np$)/.test(s) ? 'dups' : /^(id(bad|fill|len|none):|ids:)/.test(s) ? 'ids' : /^(on:|off:|stale:|left:|nojoin$|nospv$)/.test(s) ? 'status' : /^kpi:miss$/.test(s) ? 'values' : 'other';
 }
 /** the queue now: { sure: the roster scan's sure fixes, cards: [{ id, kind, src: rf | chk, title, who, why, acts }], info } */
 function rsvQueue() {
@@ -40,12 +40,12 @@ function renderResolve() {
   if (!isBuilder() || !state.rosterReady) { el.hidden = true; el.innerHTML = ''; return; }
   const Q = rsvQueue(), n = Q.cards.length, s = Q.sure.length, skipped = Q.aside;
   if (state.rsvAdding && !Q.cards.some(c => c.id === state.rsvAdding)) state.rsvAdding = '';   // its question is gone (answered elsewhere, Undo)
-  if (!n && !s && !skipped) { el.hidden = !state.ctx; el.innerHTML = state.ctx ? `<div class="rsvhead"><h2 id="h-rsv">Resolve</h2><span class="cnt good" aria-label="No decision waiting">0</span></div><p class="hint rsvnone">No open question: the month's files agree with the roster.</p>` : ''; return; }
+  if (!n && !s && !skipped) { el.hidden = !state.ctx && !notOursList().length; el.innerHTML = state.ctx || notOursList().length ? `<div class="rsvhead"><h2 id="h-rsv">Resolve</h2><span class="cnt good" aria-label="No decision waiting">0</span></div><p class="hint rsvnone">No open question: the month's files agree with the roster.</p>${rsvDelHtml()}` : ''; return; }
   el.hidden = false;
   const kinds = RSV_KINDS.filter(([k]) => k === 'all' || Q.cards.some(c => c.kind === k));
   if (!kinds.some(([k]) => k === state.rsvKind)) state.rsvKind = 'all';
   const K = state.rsvKind, L = K === 'all' ? Q.cards : Q.cards.filter(c => c.kind === K);
-  const what = [...new Set(Q.sure.map(f => f.id === 'np' ? 'rows that are not people' : f.id.startsWith('dup:') ? 'duplicates' : f.id.startsWith('sys:') ? 'Genesys names' : f.id.startsWith('idfill:') ? 'National IDs' : 'other fixes'))];
+  const what = [...new Set(Q.sure.map(f => f.id === 'np' ? 'rows that are not people' : f.id.startsWith('dup:') ? 'duplicates' : f.id.startsWith('sys:') ? 'Genesys names' : f.id.startsWith('idfill:') ? 'National IDs' : f.id.startsWith('left:') ? 'people who have left' : 'other fixes'))];
   let i = 0;
   const card = c => {
     const t = `rsv-t-${++i}`, first = i === 1, add = state.rsvAdding === c.id && c.acts.find(a => a.add);
@@ -56,7 +56,14 @@ function renderResolve() {
     ${s ? `<div class="rsvsure"><p><b>${plural(s, 'sure fix', 'sure fixes')} ready</b>${what.length ? `: ${esc(what.join(', '))}` : ''}. One click, one Undo.</p><button type="button" class="btn primary sm" data-rsvall>Apply sure fixes</button></div>` : ''}
     ${n ? `${kinds.length > 2 ? `<div class="seg rsvkinds" role="group" aria-label="Show one kind of question">${kinds.map(([k, l]) => `<button type="button" data-rsvk="${k}" aria-pressed="${K === k}">${esc(l)} <span class="cnt">${k === 'all' ? n : Q.cards.filter(c => c.kind === k).length}</span></button>`).join('')}</div>` : ''}
       <ol class="rsvlist">${L.map(card).join('')}</ol>` : `<p class="hint rsvnone">No question left${s ? ' but the sure fixes above' : ''}.</p>`}
-    ${skipped ? `<p class="hint">${plural(skipped, 'question')} put aside for ${esc(ymLabel(monthKey()))}. <button type="button" class="linkbtn" data-rsvunskip>Show again</button></p>` : ''}`;
+    ${skipped ? `<p class="hint">${plural(skipped, 'question')} put aside for ${esc(ymLabel(monthKey()))}. <button type="button" class="linkbtn" data-rsvunskip>Show again</button></p>` : ''}${rsvDelHtml()}`;
+}
+/** the names deleted as not ours (technical staff and others on the exports): folded, each with Restore */
+function rsvDelHtml() {
+  const L = notOursList(); if (!L.length) return '';
+  const open = !!state.rsvDelOpen;
+  return `<div class="rsvdel"><p class="hint">${plural(L.length, 'name')} deleted as not ours: not asked about again. <button type="button" class="linkbtn" data-rsvdel aria-expanded="${open}">${open ? 'Hide' : 'Show'} the Deleted list</button></p>
+    ${open ? `<ul class="ilist">${L.slice().sort((a, b) => String(a.n).localeCompare(String(b.n))).map(x => `<li><span class="nm" dir="auto">${esc(x.n)}</span><span class="sg">${x.where ? `in the ${esc(x.where)} export · ` : ''}deleted${x.by ? ` by ${esc(x.by)}` : ''}${x.at ? `, ${esc(fmtWhen(x.at))}` : ''}</span><span class="sp"></span><span class="acts"><button type="button" class="btn sm" data-rsvrestore="${esc(x.k)}">Restore</button></span></li>`).join('')}</ul>` : ''}</div>`;
 }
 function rsvRefresh() { renderResolve(); try { renderRosterFixBadge(); renderWfmHead(); } catch (e) { /* drawn with the page */ } }
 function rsvFocus(at) {
@@ -76,6 +83,8 @@ function rsvAnswer(li, what) {
   a.run(); rsvRefresh(); rsvFocus(at);
 }
 $('rsvCard').addEventListener('click', e => {
+  const dl = e.target.closest('[data-rsvdel]'); if (dl) { state.rsvDelOpen = !state.rsvDelOpen; renderResolve(); const b = $('rsvCard').querySelector('[data-rsvdel]'); if (b) b.focus(); return; }
+  const rs = e.target.closest('[data-rsvrestore]'); if (rs) { notOursRestore(rs.dataset.rsvrestore); rsvRefresh(); const b = $('rsvCard').querySelector('[data-rsvdel]'); if (b) b.focus(); return; }
   if (e.target.closest('[data-rsvall]')) { rfFixSure(); rsvRefresh(); rsvFocus(0); return; }
   const k = e.target.closest('[data-rsvk]');
   if (k) { state.rsvKind = k.dataset.rsvk; renderResolve(); const b = $('rsvCard').querySelector(`[data-rsvk="${state.rsvKind}"]`); if (b) b.focus(); return; }

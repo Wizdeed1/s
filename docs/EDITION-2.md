@@ -548,6 +548,63 @@ the cursor in it.
 
 **Code.** `js/senior.js` (Paste IDs, the empty-list message), `js/ui6/76_ux.css`. Test: `test/incpaste.cjs` (new).
 
+## After the six phases · CSAT and Final EVAL together, SM fingerprints, who has left (7 December 2026)
+
+**Delivered.** The asks of 7 December 2026, with the screenshots of Quality, Results, WFM team › Import and a person's page, the
+DRC's CSAT results of November and the SM team's two fingerprint reports (read for their layout only).
+
+**Quality: one drop for the Final EVAL and the DRC-CSAT.** The step is "Drop the Final EVAL and the DRC-CSAT": its box and its
+button take several files at once, each read as the Final EVAL or as the CSAT results (the DRC's "CSAT" sheet: #, Name, Count Of
+Response, CSAT); anything else is said. A file's month comes from its name ("CSAT_Results___November": the latest November). Each
+agent's own CSAT counts for them (the KPI file and the typed score come after it); the score typed in the box now counts for
+everyone the CSAT file does not have. The DRC-CSAT step says where the values came from, the overall weighted by responses, and
+lists the names it could not link, each with "Choose who it is…" (kept for the next months). A newer EVAL keeps the DRC-CSAT (the
+typed score was lost before), and a record with only the DRC-CSAT no longer counts as the EVAL. The quality workbook writes each
+agent's own DRC-CSAT.
+
+**SM attendance from the fingerprint reports.** A fingerprint report (Name, No., Date/Time, Location ID, one punch a row) dropped on
+Import is kept with the attendance files (and in Saved uploads). The SM team's attendance comes from Genesys as before, and the
+punches count in it: a scheduled day with a punch is attended even with no sign-on, late from the first punch against the shift's
+start; a day the status timeline does not reach yet is the report's (no punch on a scheduled day it covers is Absent). Two
+reports of one month count together. The attendance card names each report, its punches and people, and the names the roster
+does not have (linked as the attendance links names, or by one clear spelling).
+
+**Results.** The agents' table scrolls inside its box again (the glass look clipped every table box, so rows past the box and the
+last columns could not be reached; the boxes with a height of their own scroll, the tables that grow with the page stay so). The
+tiles count what the filters leave (team, supervisor, who is shown, a search): "agents shown 134 of 164 · CC · all brands". The
+team filter offers each department across the brands ("CC · all brands": Virgin, FRiENDi and FRiENDi Pay), on WFM team › Agents too.
+
+**Resolve: Delete, and the Deleted list.** A name on the exports that matches nobody gets a third choice, "Delete: not one of ours"
+(technical staff and others who never work with the team). It is kept in the shared data (`config/notours`, who and when), asked
+about nowhere again (Resolve, Match system names, the checks), and listed under "Show the Deleted list" with Restore.
+
+**Who has left.** Genesys marks someone who left "(Inactive)" (or "(Deleted)"). The exports are read without the mark, so the rows
+are the same person's as before and two rows of one person join (their data kept for HR). Resolve's sure fixes say "<name> has left:
+Genesys marks them inactive" and mark them Inactive in one change. People has "Left this month" (Inactive, still in the month's
+exports) and "Resigned people" (Inactive and in none of them), kept out of All; the incentive sheet leaves them out as before.
+
+**Corrections after the review.** The corrections applied from here are folded into one line ("Applied from here for 13 Oct – 12
+Nov · 1 person"); pasted again, the days already so are hidden, with Show them.
+
+**Whole SR.** A person's incentive target and earned SR show as whole SR (481, 443), as Results does; the amounts keep their
+decimals in the counting (R15).
+
+**What is stored.** The quality record of a month gains `csatRows` (each agent's own DRC-CSAT and responses), `csatLeft` (the names to
+choose), `csatSrc` (the file, who, when) and `csatLinks`. `config/notours` holds the names deleted as not ours. A fingerprint report
+is kept as the attendance files are. Every other calculation and output is the same, but the SM days a punch now proves.
+
+**Proof.** `test/csatpunch.cjs` (23 checks, new): November built from made-up exports with someone "(Inactive)" on every export and
+a second "(Inactive)" row of another; Resolve's has-left fix; People's Left this month and Resigned people; a fingerprint report (a
+day with no sign-on attended, a day 20 minutes late, a name not on the roster); Delete, the Deleted list and Restore; the Final
+EVAL and the CSAT results in one drop, a name chosen by hand, a newer EVAL keeping the DRC-CSAT; the Results table scrolling, CC
+across the brands and the tiles; whole SR in the drawer. `test/attupd.cjs` (40) checks the folded list and the hidden days.
+
+**Code.** `js/core.js` (the name without the mark, the fingerprint reader, a punch in the day's judgement), `js/glue.js` (one
+person's two rows, who has left), `js/extras.js` (the punches in the month's attendance, each agent's own CSAT), `js/quality.js`
+(the CSAT reader and the one drop), `js/portal.js` (the Results tiles and filter), `js/wfmx.js`, `js/sysnames.js` and
+`js/resolve.js` (Delete), `js/rosterfix.js` (has left), `js/ui3.js` (People, the attendance card, whole SR), `js/attupd.js`,
+`js/ui3_body.html`, `js/ui6/76_ux.css`.
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the

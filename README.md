@@ -91,6 +91,12 @@ sees their balance and their leave days on their page, in English or Arabic. The
 IDs: Cadence says who it found, who is on the list already and which IDs the roster does not have, then adds them in the pasted
 order as one change, with Undo. The final result form with nobody on the list offers it. `test/incpaste.cjs` checks it.
 
+**CSAT, fingerprints, who has left (7 December 2026).** Quality takes the Final EVAL and the DRC's CSAT results in one drop, and each
+agent's own DRC-CSAT counts for them. The SM team's fingerprint reports count in the month's attendance (a punch proves the day).
+Names Genesys marks "(Inactive)" are the same people; Resolve marks them as left, and People keeps those in no export under
+Resigned people. Resolve can delete a name that is not one of ours (with a Deleted list to restore). Results' table scrolls, its
+tiles follow the filters, and "CC · all brands" filters a department across the brands. `test/csatpunch.cjs` checks it.
+
 ## No real names or addresses in the code (November 2026)
 
 The code no longer carries a colleague's name or work address as a default value. Those values live only in the shared data,

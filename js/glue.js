@@ -4,9 +4,10 @@ function makeContext(dets, roster, settings, Y, M) {
   const ND = C.daysIn(Y, M), of = k => dets.filter(d => d.kind === k);
   const adh = new Map();
   for (const d of of('adhGenesys')) for (const row of d.data.people) {
-    const k = C.normName(row.name); if (adh.has(k)) continue;
-    const days = new Array(ND).fill(null);
+    const k = C.normName(row.name), days = new Array(ND).fill(null);
     for (const [day, v] of (d.data.multi ? row.byMonth[Y + '-' + M] || [] : row.days)) if (day <= ND) { const x = C.adhVal(v); if (x != null) days[day - 1] = x; }
+    const cur = adh.get(k);   // the same person twice (Genesys marks someone who left "(Inactive)"): the days of both rows together
+    if (cur) { days.forEach((x, i) => { if (cur.days[i] == null && x != null) cur.days[i] = x; }); continue; }
     adh.set(k, { name: C.normSpace(row.name), days });
   }
   const aht = new Map();
@@ -28,7 +29,11 @@ function makeContext(dets, roster, settings, Y, M) {
     adh: notOn([...adh.values()]), aht: notOn([...aht.values()].filter(x => x.sec != null)), sched: notOn(rawSched),
     noTimeline: of('timeline').length ? rawSched.map(x => x.name).filter(n => !tlNames.has(C.normName(n))) : [],
   };
-  return { year: Y, month: M, settings, roster, rawAdh: [...adh.values()], rawAht: [...aht.values()], rawSched, rawActual, checks };
+  // the names Genesys marks as having left ("(Inactive)"): their data is theirs as before; the roster is told (Resolve)
+  const left = new Set();
+  for (const d of [...of('adhGenesys'), ...of('aht')]) for (const row of d.data.people || []) if (row.left) left.add(C.normName(row.name));
+  for (const d of [...of('schedule'), ...of('timeline')]) for (const x of d.data.segs || []) if (x.left) left.add(C.normName(x.name));
+  return { year: Y, month: M, settings, roster, rawAdh: [...adh.values()], rawAht: [...aht.values()], rawSched, rawActual, checks, left: [...left] };
 }
 return { makeContext };
 })(typeof Core !== 'undefined' ? Core : require('./core.js'));

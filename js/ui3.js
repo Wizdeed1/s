@@ -479,7 +479,7 @@ async function addFiles(list, opts = {}) {
 function place(it, dets, notes, rec) {
   const mine = {};
   if (rec && rec.kind === 'oldDeductionBook') dets = dets.filter(d => d.kind !== 'attendance');   // never this month's attendance unless chosen in the panel
-  if (placeAttendance(it, dets)) { dets = dets.filter(d => d.kind !== 'attendance' || !d.data); state.others = state.others.filter(o => o.name !== it.name); if (!dets.length) return; }
+  if (placeAttendance(it, dets)) { dets = dets.filter(d => (d.kind !== 'attendance' && d.kind !== 'punches') || !d.data); state.others = state.others.filter(o => o.name !== it.name); if (!dets.length) return; }
   const idOk = !rec || ['ids', 'roster', 'unknown'].includes(rec.kind) || rec.level === 'unsure';   // the old final result is never the IDs file
   const idd = idOk ? dets.find(d => d.kind === 'roster' && d.data && looksLikeIds(d)) : null;
   if (idd && !dets.some(d => KIND_BY[d.kind])) { placeIds(it, idd); notes.push({ ids: it.name }); state.others = state.others.filter(o => o.name !== it.name); return; }
@@ -677,7 +677,7 @@ function suggestFor(name, where) {
 function computeIssues() {
   const c = state.ctx; if (!c) return [];
   const g = new Map();
-  const add = (list, w) => { for (const n of list) { const k = normName(n); if (state.ignored.has(k)) continue; if (!g.has(k)) g.set(k, { name: n, key: k, where: [] }); if (!g.get(k).where.includes(w)) g.get(k).where.push(w); } };
+  const add = (list, w) => { for (const n of list) { const k = normName(n); if (state.ignored.has(k) || isNotOurs(k)) continue; if (!g.has(k)) g.set(k, { name: n, key: k, where: [] }); if (!g.get(k).where.includes(w)) g.get(k).where.push(w); } };
   add(c.checks.adh, 'adh'); add(c.checks.aht, 'aht'); add(c.checks.sched, 'sch');
   const list = [...g.values()].sort((a, b) => a.name.localeCompare(b.name));
   list.forEach(x => { const g = suggestFor(x.name, x.where); x.sugg = g && g.p ? g.p : null; x.alias = !!(g && g.alias); x.several = g && g.several ? g.several : null; });
@@ -1349,7 +1349,8 @@ function applyJoining(M) {
 
 // ================================================================ STAGE 1: attendance files, notifications, incentive, final emails, logo, forms
 // ---------------------------------------------------------------- attendance files (supervisors' sheets)
-const attDets = () => state.attFiles.flatMap(f => f.dets);
+const attDets = () => state.attFiles.flatMap(f => f.dets).filter(d => d.kind === 'attendance');   // the sheets (a fingerprint report's punches go to the Genesys count: punchDets)
+const punchDets = () => state.attFiles.flatMap(f => f.dets).filter(d => d.kind === 'punches' && d.data);
 const monthKey = () => `${state.y}-${String(state.m).padStart(2, '0')}`;
 let attLoadedFor = null;
 async function loadAttState() {
@@ -1377,7 +1378,7 @@ function persistLinks() {
   queueWrite('config/attLinks', () => state.db.doc('config/attLinks').set(body));
 }
 function placeAttendance(it, dets) {
-  const list = dets.filter(d => d.kind === 'attendance' && d.data).map(d => ({ ...d, file: it.name, _uid: ++uid }));
+  const list = dets.filter(d => (d.kind === 'attendance' || d.kind === 'punches') && d.data).map(d => ({ ...d, file: it.name, _uid: ++uid }));   // a fingerprint report is kept with the sheets
   if (!list.length) return false;
   state.attFiles = state.attFiles.filter(f => f.name !== it.name);
   state.attFiles.push({ fid: it.fid, name: it.name, size: it.size, dets: list });
@@ -1609,12 +1610,16 @@ function withGenesys(R, A) {
 const tplBtn = () => (tplTeams().length ? '<button class="btn sm" id="attTplBtn">Attendance templates</button>' : '');
 function renderAttCard() {
   const el = $('attCard'), F = state.attFiles, R = state.attRes;
-  if (!F.length && R && R.auto) {
+  const isPunch = f => f.dets.some(d => d.kind === 'punches'), PF = F.filter(isPunch);
+  const punchLi = f => { const P = punchIndex(state.y, state.m), mine = P.byFile.get(f.name) || { people: 0, matched: 0, punches: 0 };
+    return `<li><div class="fname" dir="auto">${esc(f.name)}</div><div class="meta">${fmtSize(f.size)} · fingerprint report: ${plural(mine.punches, 'punch', 'punches')} of ${plural(mine.people, 'person', 'people')} in ${esc(MONTH_LONG[state.m - 1])}${mine.people > mine.matched ? ` · <span class="bad">${mine.people - mine.matched} not on the roster</span>` : ''}</div><button class="btn sm ghost" data-unatt="${esc(f.name)}">Remove</button></li>`; };
+  if (F.length === PF.length && R && R.auto) {
     const ed = [...R.byPerson.values()].reduce((t, a) => t + (a.edited || 0), 0);
     el.classList.add('ready');
     el.innerHTML = `<div class="top"><div class="ttl"><span class="ico"><svg><use href="#i-check"/></svg></span><h3>Attendance</h3></div><span class="pill good">From Genesys</span></div>
       <p class="hint uxhelp">Counted from the Schedule and the Agent Status Timeline, as the CC and SM supervisors did: a scheduled day with a sign-on is Attend (or the late minutes), no sign-on is Absent, a leave in the schedule is that leave, no shift is OFF. Days after ${R.last} ${MON[state.m - 1]} stay empty until the next export. Supervisors correct their own team's days in their Team page; sick leave, which the schedule does not have, is corrected there.${tplTeams().length ? ` ${esc(tplTeams().join(', '))} send the attendance template: drop the filled files here and they are used for the people they list.` : ''}</p>
       <div class="kv"><div><b>${R.stats.people}</b><span>people counted</span></div><div><b>${ed}</b><span>days corrected by supervisors</span></div><div><b>${(R.stats.tardy || 0).toLocaleString('en-US')}</b><span>late minutes</span></div><div><b>${R.last || '–'}</b><span>last day with data</span></div></div>
+      ${PF.length ? `<p class="hint">The fingerprint reports count too: a scheduled day with a punch is attended (late from the first punch against the shift's start), and a day the status timeline does not reach yet is theirs.</p><ul class="attfiles">${PF.map(punchLi).join('')}</ul>` : ''}
       <div class="acts">${tplBtn()}<button class="btn sm" id="attPick">Add filled templates or sheets</button></div>`;
     return;
   }
@@ -1625,6 +1630,7 @@ function renderAttCard() {
   const open = state.notes.filter(n => (n.sev === 'decide' || n.sev === 'warn') && /^Attendance/.test(n.group || '')).length;
   const fixes = R ? R.fixes.reduce((t, f) => t + (f.undoable === false ? 0 : f.count), 0) : 0;
   const rows = F.map(f => {
+    if (isPunch(f)) return punchLi(f);   // a fingerprint report: who came, and when (the SM team's attendance)
     const info = R ? R.files.filter(x => x.file === f.name) : [], used = info.filter(x => x.used);
     const kx = ksrcOf(f.name).filter(([, rec]) => Array.isArray(rec.rows)).map(([k, rec]) => `Utilization for ${plural(rec.rows.length, 'person', 'people')}${k !== monthKey() ? ` (${ymLabel(k)})` : ''}`);   // what a team's own workbook gives the scorecards too
     return `<li><div class="fname" dir="auto">${esc(f.name)}</div><div class="meta">${fmtSize(f.size)} · ${used.length ? `used ${esc(used.map(x => `${normSpace(x.sheet)} (${x.filled} people)`).join(', '))}` : 'no tab for this month'}${info.length > used.length ? ` · ${plural(info.length - used.length, 'tab')} for other months skipped` : ''}${kx.length ? ` · ${esc(kx.join(', '))}` : ''}</div><button class="btn sm ghost" data-unatt="${esc(f.name)}">Remove</button></li>`;
@@ -2008,11 +2014,12 @@ function kpiCardHtml(pid) {
     return `<section class="sec"><h3>KPI results</h3><p class="subtle">${cardOf(p, monthKey()) ? 'Not in the reports this month.' : `No scorecard for ${esc(p.team || 'this team')} yet. Add it in Settings › Scorecards.`}</p></section>`;
   }
   const r = K.res, S = kpiSum(r);
+  // the amounts keep their decimals in the counting; people read them as whole SR (481.48 shows 481, 442.96 shows 443)
   return `<section class="sec"><h3>KPI results · ${esc(K.card.title)}</h3>
     <div class="kpicard"><table><thead><tr><th>KPI</th><th class="r">Weight</th><th class="r">Target</th><th class="r">Result</th><th class="r">Ranking</th></tr></thead><tbody>
     ${r.rows.map(x => `<tr><td>${esc(x.k.name)}</td><td class="r num">${+(x.w * 100).toFixed(1)}%</td><td class="r num">${esc(Kpi.target(x.k))}</td><td class="r num"><b>${esc(Kpi.fmtVal(x.k, Kpi.rankedVal(x)))}</b></td><td class="r">${rankChip(x.r)}</td></tr>`).join('')}
     </tbody></table>
-    <div class="kpisum"><div><b>${esc(S.finalRank)}</b><span>Final ranking</span></div><div><b>${esc(S.finalPct)}</b><span>Final %</span></div><div><b>${S.actual ?? '–'} / ${S.sched ?? '–'}</b><span>Actual / scheduled days (${esc(S.daysPct)})</span></div>${srHidden() ? '' : `<div><b>${r.target ?? '–'}</b><span>Incentive target (SR)</span></div><div class="earned"><b>${r.earned ?? '–'}</b><span>Earned (SR)</span></div>`}</div>${r.elig && !r.elig.ok ? `<p class="hint warnline">Not eligible for the incentive: ${esc(r.elig.why.join(', '))}.${srHidden() ? '' : ` Calculated ${r.earnedCalc ?? '–'} SR; the senior manager can override it.`}</p>` : ''}</div>
+    <div class="kpisum"><div><b>${esc(S.finalRank)}</b><span>Final ranking</span></div><div><b>${esc(S.finalPct)}</b><span>Final %</span></div><div><b>${S.actual ?? '–'} / ${S.sched ?? '–'}</b><span>Actual / scheduled days (${esc(S.daysPct)})</span></div>${srHidden() ? '' : `<div><b>${srWhole(r.target) ?? '–'}</b><span>Incentive target (SR)</span></div><div class="earned"><b>${srWhole(r.earned) ?? '–'}</b><span>Earned (SR)</span></div>`}</div>${r.elig && !r.elig.ok ? `<p class="hint warnline">Not eligible for the incentive: ${esc(r.elig.why.join(', '))}.${srHidden() ? '' : ` Calculated ${srWhole(r.earnedCalc) ?? '–'} SR; the senior manager can override it.`}</p>` : ''}</div>
     ${r.missing.length ? `<p class="hint warnline">Missing: ${esc(r.missing.join(', '))}. The final ranking uses the other KPIs until ${r.missing.length > 1 ? 'they have a value' : 'it has a value'}: from the quality EVAL, or typed below (the month\'s figures, or one person\'s value).</p>` : ''}
     <div class="formbtns" style="margin-top:8px"><button class="btn sm" data-kpipdf="${esc(pid)}">PDF card</button><button class="btn sm" data-kpicopy="${esc(pid)}">Copy for email</button><button class="btn sm" data-kpixl="${esc(pid)}">Excel</button></div></section>`;
 }
@@ -3339,14 +3346,19 @@ function undoAutoLink(pid) {
 }
 
 // ---- People: cards (default) or the table for bulk edits
+/** a person who has left (Inactive) and is in none of the month's exports: kept under Resigned people, out of the everyday list and
+    off the incentive sheet; one who left during the month is still in the exports, so their month stays where it is (HR keeps it) */
+const inSheets = p => { const m = state.byId.get(p._id); return !!(m && m.any); };
+const resigned = p => p.status === 'Inactive' && !inSheets(p);
 const RF = {
-  all: () => true,
-  inactive: p => p.status === 'Inactive',
+  all: p => !resigned(p),
+  inactive: p => p.status === 'Inactive' && !resigned(p),
+  resigned,
   sys: p => !!normSpace(p.sys),
   noid: p => !Core.cleanId((effP(p._id) || p).nid),
   nomatch: p => { const m = state.byId.get(p._id); return !!state.ctx && !!normSpace(p.name) && (!m || !m.any); },
 };
-const RF_LABEL = { all: 'All', inactive: 'Inactive', sys: 'Has system name', noid: 'Missing ID', nomatch: 'Not in exports' };
+const RF_LABEL = { all: 'All', inactive: 'Left this month', resigned: 'Resigned people', sys: 'Has system name', noid: 'Missing ID', nomatch: 'Not in exports' };
 function filtered() {
   const q = normName(state.rq), f = RF[state.rf] || RF.all;
   return state.roster.filter(p => (!state.rteam || (p.team || '') === state.rteam) && (!q || normName(`${p.name} ${p.nid} ${p.sys} ${(effP(p._id) || p).nid} ${akaOf(p).join(' ')}`).includes(q)) && f(p));
@@ -3817,7 +3829,7 @@ function ecardHtml(m) {
   return `<button class="ecard" data-open="${esc(p._id)}" data-agent="${esc(p._id)}" aria-label="${esc(nm)}, open the profile">
     <span class="atop"><span class="av" aria-hidden="true"${avStyle(nm)}>${esc(initials(nm))}</span><span class="who"><b dir="auto">${esc(nm)}</b>${spvLine(p._id)}<small>${esc(id || 'No National ID')} · ${esc(p.brand || '–')} · ${esc(p.team || '–')}</small></span></span>
     <span class="big">${m.avg == null ? '<b>–</b>' : below ? belowB(m.avg, pct(m.avg, 1)) : `<b>${pct(m.avg, 1)}</b>`}<i>Adherence</i></span>
-    <span class="astats"><span><b>${K ? pct1(K.res.finalPct) : '–'}</b><i>Final</i></span>${srHidden() ? `<span><b>${K && K.res.elig ? (K.res.elig.ok ? 'Yes' : 'No') : '–'}</b><i>Eligible</i></span>` : `<span><b>${K && K.res.earned != null ? K.res.earned : '–'}</b><i>Earned SR</i></span>`}<span><b>${m.inDed ? (m.ded ?? 0) : mss(m.aht)}</b><i>${m.inDed ? 'Ded. min' : 'AHT'}</i></span></span>${pfl}${wfl}</button>`;
+    <span class="astats"><span><b>${K ? pct1(K.res.finalPct) : '–'}</b><i>Final</i></span>${srHidden() ? `<span><b>${K && K.res.elig ? (K.res.elig.ok ? 'Yes' : 'No') : '–'}</b><i>Eligible</i></span>` : `<span><b>${K ? srWhole(K.res.earned) ?? '–' : '–'}</b><i>Earned SR</i></span>`}<span><b>${m.inDed ? (m.ded ?? 0) : mss(m.aht)}</b><i>${m.inDed ? 'Ded. min' : 'AHT'}</i></span></span>${pfl}${wfl}</button>`;
 }
 function employeesHtml() {
   const L0 = state.model.filter(m => m.shown), teams = teamOrder(L0.map(m => m.p.team || ''));
@@ -4634,7 +4646,9 @@ initStorage();
 if (window.__mcBoot) window.__mcBoot.ran = true;   // the start guard: the page's script ran to its end
 window.__mc = { state, rep: () => REP, todayGo: g => todayGo(g), renderWs, setWs, setStep, setTab, renderDash, startViewAs, endViewAs, viewing, queueWrite, showGo, impLog: () => IMP_LOG.slice(), askBuild, openPerson, spvScore, monthFromDays, interAgg, formHash, liveRows, refresh, renderHistory, histAll, renderKpiTab, kpiEmailHtml, usesWorker: () => !!worker, pwCheck: Auth.check, curMail, incMailModel, mailModel, formPdf, openForm, snapNow, emlFile, openNotes, openRules, rulesFor, calSteps, objList, mtdProj, todayItems, fuBuild, fuStats, rowsByPid, teamReady, incListNow, mciModel, mciBytes, buildMci, mciBlocker, incRows, srHidden, formFlow, replyNew, storeDay, rbAgentsDayOf: M => { RB.agentsModel = null; if (window.WFM) window.WFM._state.model = M; rbAgentsDay(); }, dmUnsent, qRow, eligFrom, rb: () => RB, wc: () => ({ WC, model: wcModel, deckBytes: wcDeckBytes, addFiles: wcAddFiles, paste: wcPasteRows }), upd: () => ({ ctx: updCtx, read: updRead, files: updFiles, apply: updApply, now: updNow }), pr: () => ({ PR, read: prRead, files: prFiles }), dedData: () => dedMailData(), applySettings,
   peopleSet: P => { state.people = P; watchSigs(); watchReplies(); watchObjs(); }, publishAgent: (pid, k) => publishAgent(pid, k), roleApply: () => applyRole(),
-  leaves: () => ({ lvOf, lvAgentCopy, meLeaveHtml, lvParse, lvPlanSave, lvStart }) };   // for testing
+  leaves: () => ({ lvOf, lvAgentCopy, meLeaveHtml, lvParse, lvPlanSave, lvStart }),
+  csat: () => ({ own: (k, pid) => csatOwn(k, state.roster.find(p => p._id === pid)), all: csatAll, parse: parseCsat, monthOf: csatMonthOf }),
+  scan: () => rosterScan().map(f => ({ id: f.id, g: f.g, title: f.title })), punches: (y, m) => { const P = punchIndex(y, m); return { byPid: Object.fromEntries([...P.byPid].map(([k, v]) => [k, Object.fromEntries(v)])), first: P.first, last: P.last, left: P.left }; } };   // for testing
 Object.assign(window.__mc, { cmpFiles, rcRun, rcPasted });   // reconcile: for testing
 Object.assign(window.__mc, { howHtml });   // How this was counted: for testing
 Object.assign(window.__mc, { watchDaily });   // the daily watch on a store (what connecting one does): for testing

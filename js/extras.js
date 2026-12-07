@@ -114,12 +114,14 @@ function ksrcRowK(k, p, r) {
   }
   return null;
 }
+/** a person's own DRC-CSAT for a month, from the CSAT results file (null when the file does not have them) */
+function csatOwn(k, p) { const Q = k && p ? state.quality[k] : null, x = Q && Q.csatRows ? Q.csatRows[p._id] : null; return x && typeof x.v === 'number' && Number.isFinite(x.v) ? x.v : null; }
 /** DRC-CSAT is the same for every agent: one number per month, typed once (null when nobody typed it) */
 function csatAll(k) { const Q = k ? state.quality[k] : null, v = Q ? Q.csat : null; return typeof v === 'number' && Number.isFinite(v) ? v : null; }
 function fileValues(card, k, p, r) {
   const fr = kpiFileRowK(k, p, r), q = p ? qRow(k, p._id) : null, out = {}, csat = csatAll(k);
   for (const kk of card.kpis) if (kk.src === 'file') {
-    if (kk.id === 'csat' && csat != null) { out.csat = csat; continue; }
+    if (kk.id === 'csat') { const own = csatOwn(k, p); if (own != null) { out.csat = own; continue; } if (csat != null) { out.csat = csat; continue; } }   // their own CSAT (the CSAT file), else the month's typed score
     const fromQ = q && q.kpi ? q.kpi[kk.id] : null, fromF = Kpi.fileValue(kk, fr && fr.cols);
     out[kk.id] = ownerOf(kk) === 'quality' ? (fromQ != null ? fromQ : fromF) : (fromF != null ? fromF : fromQ);
     if (out[kk.id] == null) { const xr = ksrcRowK(k, p, r); out[kk.id] = Kpi.fileValue(kk, xr && xr.cols); }   // what the KPI file has not: a team's own workbook (the CT file's Utilization)
@@ -244,6 +246,39 @@ let autoMemo = null;
  * Signed on = Attend (or the late minutes, as the sheets had them), no sign-on = Absent, a leave activity = that leave,
  * no shift = OFF. Days after the last day in the timeline stay empty. The supervisor's corrections go on top.
  */
+// ---------------------------------------------------------------- the fingerprint reports (the SM team's attendance)
+let punchMemo = null;
+/** the month's punches by person: { byPid: Map(pid -> Map(day -> first punch time)), byFile: Map(file -> { people, matched, punches }),
+    first, last (the days of the month the reports cover), left: [names not on the roster] } */
+function punchIndex(Y, M) {
+  const D = punchDets(), key = D.map(d => d._uid).join(',') + '|' + Y + '-' + M + '|' + state.roster.length + '|' + state.ver + '|' + state.memoVer;
+  if (punchMemo && punchMemo.key === key) return punchMemo.out;
+  const byPid = new Map(), byFile = new Map(), left = new Set(), who = punchWho(rosterRows()); let first = 0, last = 0;
+  for (const d of D) {
+    const F = byFile.get(d.file) || { people: new Set(), matched: new Set(), punches: 0 }; byFile.set(d.file, F);
+    for (const x of d.data.punches) {
+      const t = new Date(x.t); if (t.getUTCFullYear() !== Y || t.getUTCMonth() + 1 !== M) continue;
+      const day = t.getUTCDate(); F.punches++; F.people.add(x.name); if (!first || day < first) first = day; if (day > last) last = day;
+      const pid = who(x.name); if (!pid) { left.add(x.name); continue; }
+      F.matched.add(x.name); if (!byPid.has(pid)) byPid.set(pid, new Map());
+      const m = byPid.get(pid); if (!m.has(day) || x.t < m.get(day)) m.set(day, x.t);   // the day's first punch: when they came
+    }
+  }
+  const out = { byPid, byFile: new Map([...byFile].map(([f, v]) => [f, { people: v.people.size, matched: v.matched.size, punches: v.punches }])), first, last, left: [...left] };
+  punchMemo = { key, out }; return out;
+}
+/** a fingerprint name -> the roster person: an attendance link made before, the same name (or system name, or a name they go by),
+    or one clear spelling; '' for nobody */
+function punchWho(R) {
+  const ex = new Map(); for (const p of R) for (const n of [p.name, p.sys, ...akaOf(p)]) { const k = normName(n); if (k) ex.set(k, ex.has(k) && ex.get(k) !== p._id ? '' : p._id); }
+  const memo = new Map();
+  return name => {
+    const k = normName(name); if (memo.has(k)) return memo.get(k);
+    let pid = (state.attLinks && state.attLinks.get(k)) || ex.get(k) || '';
+    if (!pid) { let best = null, bs = 0, sec = 0; for (const p of R) { const sc = Math.max(0, ...[p.name, p.sys].filter(x => normSpace(x)).map(x => Core.nameScore(name, x))); if (sc > bs) { sec = bs; bs = sc; best = p; } else if (sc > sec) sec = sc; } if (best && bs >= 0.86 && bs - sec >= 0.08) pid = best._id; }
+    memo.set(k, pid); return pid;
+  };
+}
 function autoAttendance(ctx) {
   const S = state.slots.schedule, TL = state.slots.timeline; if (!S || !TL || !ctx) return null;
   const Y = state.y, M = state.m, ND = Core.daysIn(Y, M);
@@ -254,25 +289,29 @@ function autoAttendance(ctx) {
     autoMemo = { key, R: Core.computeDayReview(S.dets, TL.dets, Y, M), last };
   }
   const { R, last } = autoMemo, TH = WF_T(), raw = new Map(ctx.rawAdh.map(x => [normName(x.name), x.days]));
-  const byPerson = new Map(), edits = attEditsOf(ymKey(Y, M)) || new Map();
+  const byPerson = new Map(), edits = attEditsOf(ymKey(Y, M)) || new Map(), PI = punchIndex(Y, M);
   let people = 0;
   for (const p of ctx.roster) {
-    const exp = normSpace(normSpace(p.sys) ? p.sys : p.name), ek = normName(exp), rv = R.get(ek), ed = edits.get(p._id);
-    if (!rv && !ed) continue;
+    const exp = normSpace(normSpace(p.sys) ? p.sys : p.name), ek = normName(exp), rv = R.get(ek), ed = edits.get(p._id), pp = PI.byPid.get(p._id);
+    if (!rv && !ed && !pp) continue;
     const days = new Array(ND).fill(null), auto = new Array(ND).fill(null);
     if (rv) {
-      const ad = raw.get(ek);
+      // a fingerprint report: a scheduled day with a punch is attended (late from the first punch); a day the timeline does not
+      // reach yet is the report's: no punch on a scheduled day it covers is Absent
+      const ad = raw.get(ek), upto = pp ? Math.max(last, PI.last) : last;
       for (const o of rv.days) {
-        if (o.day > last) continue;
-        const j = Core.judgeDay(o, ad ? ad[o.day - 1] ?? null : null, TH);
+        if (o.day > upto) continue;
+        const pt = pp ? pp.get(o.day) : undefined;
+        if (o.day > last && pt == null) { auto[o.day - 1] = o.leave ? leaveCode(o.leave) : !(o.sched > 0) ? 'OFF' : o.day >= PI.first ? 'Absent' : null; continue; }
+        const j = Core.judgeDay(pt != null ? { ...o, punch: pt } : o, ad ? ad[o.day - 1] ?? null : null, TH);
         auto[o.day - 1] = j.leave ? leaveCode(j.leave) : j.none ? 'OFF' : j.absent ? 'Absent' : j.late ? j.late : 'Attend';
       }
-      for (let i = 0; i < last; i++) if (auto[i] == null) auto[i] = 'OFF';
-    }
+      for (let i = 0; i < upto; i++) if (auto[i] == null) auto[i] = 'OFF';
+    } else if (pp) for (const [day] of pp) auto[day - 1] = 'Attend';   // no schedule for them: the days they came
     for (let i = 0; i < ND; i++) days[i] = auto[i];
     if (ed && ed.days) for (const [d, e] of Object.entries(ed.days)) { const i = +d - 1; if (i >= 0 && i < ND) days[i] = editedDay(days[i], e); }
     const t = days.reduce((a, v) => a + (typeof v === 'number' ? v : 0), 0);
-    byPerson.set(p._id, { days, auto, tardyFile: null, dayTardy: t, srcs: ['Genesys'], filled: days.filter(v => v != null).length, edited: ed ? Object.keys(ed.days || {}).length : 0 });
+    byPerson.set(p._id, { days, auto, tardyFile: null, dayTardy: t, srcs: pp ? ['Genesys', 'Fingerprint'] : ['Genesys'], filled: days.filter(v => v != null).length, edited: ed ? Object.keys(ed.days || {}).length : 0 });
     people++;
   }
   return { byPerson, files: [], unmatched: [], clashes: [], missing: [], partial: [], cross: [], idFills: [], fixes: [], warns: [], auto: true, last,

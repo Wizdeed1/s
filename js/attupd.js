@@ -6,7 +6,7 @@
 // as an update), so the workbook, the final email (its list of what changed) and the agent's page follow. Undo takes them back.
 // An exception (PC loading, an excuse, a time like 4:00 PM - 4:30 PM) is kept on the day as { x: 1, exc, why }: the day stays as the
 // data has it, its lateness excused, and its minutes (or the whole day) come off the conformance deduction in every sheet.
-Object.assign(state, { updText: '', updRes: null, updFrom: '', updPick: {}, updOn: {}, updNote: '', updBusy: false });
+Object.assign(state, { updText: '', updRes: null, updFrom: '', updPick: {}, updOn: {}, updNote: '', updBusy: false, updSame: false, updDoneOpen: false });
 const canUpd = () => canWfmMail();
 const updShown = () => state.ws === 'wfm' && state.wfmTab === 'emails' && state.mailSub !== 'daily' && canUpd();
 /** the month the corrections are for: the deduction email's */
@@ -68,7 +68,9 @@ function renderUpd() {
   let prev = '';
   if (R) {
     const G = updRowsOf(R), n = G.reduce((a, x) => a + x.rows.filter(r => r.on).length, 0), people = G.filter(x => x.rows.some(r => r.on)).length;
-    const grp = G.map(({ g, gi, pid, exact, rows }) => {
+    // the days that are so already (applied before) are hidden unless asked for: what is left is what this paste changes
+    const sameN = G.reduce((a, x) => a + x.rows.filter(r => r.same).length, 0), showSame = !!state.updSame;
+    const grp = G.map(x => ({ ...x, rows: showSame ? x.rows : x.rows.filter(r => !r.same) })).filter(x => x.rows.length || !x.pid).map(({ g, gi, pid, exact, rows }) => {
       const p = pid ? state.roster.find(x => x._id === pid) : null;
       const who = p && !exact ? `<b dir="auto">${esc(supName(pid) || p.name)}</b><span class="sg">${esc([p.brand, p.team].filter(Boolean).join(' · '))}</span>${g.who.name && normName(g.who.name) !== normName(p.name) ? `<span class="sg" dir="auto">from “${esc(g.who.name)}”</span>` : ''}`
         : g.cands && g.cands.length ? `<label class="updpick"><span class="sr">Who is “${esc(g.who.name)}”?</span><select class="cell" data-updwho="${gi}"><option value="">Choose who “${esc(g.who.name)}” is</option>${g.cands.map(c => { const q = state.roster.find(x => x._id === c); return q ? `<option value="${esc(c)}"${c === exact ? ' selected' : ''}>${esc(supName(c) || q.name)} · ${esc([q.brand, q.team].filter(Boolean).join(' '))}</option>` : ''; }).join('')}</select></label>`
@@ -82,7 +84,8 @@ function renderUpd() {
     }).join('');
     const bad = R.bad.length ? `<details class="updbad" open><summary>${plural(R.bad.length, 'line')} not read</summary><ul>${R.bad.slice(0, 30).map(b => `<li><span dir="auto">${esc(b.text)}</span> <span class="subtle">${esc(b.why)}</span></li>`).join('')}</ul></details>` : '';
     const none = !R.groups.length && !R.bad.length ? '<p class="hint">Nothing to change was found. Paste the table (Name and the days, like 27-Oct; or a day, a name and the reason on each line), or type a line like: set Nawaf as absent on 10 Oct.</p>' : '';
-    prev = `<div class="updprev" aria-live="polite"><p class="hint">Read from ${esc(state.updFrom || 'the box')}: ${plural(R.groups.length, 'person', 'people')}${R.table ? ' from a table' : ''}. Untick a day to leave it as it is.</p>${grp}${bad}${none}
+    const sameL = sameN ? `<p class="hint">${plural(sameN, 'day')} already so (applied before) ${showSame ? 'shown' : 'hidden'}. <button type="button" class="linkbtn" data-updsame>${showSame ? 'Hide them' : 'Show them'}</button></p>` : '';
+    prev = `<div class="updprev" aria-live="polite"><p class="hint">Read from ${esc(state.updFrom || 'the box')}: ${plural(R.groups.length, 'person', 'people')}${R.table ? ' from a table' : ''}. Untick a day to leave it as it is.</p>${sameL}${grp}${bad}${none}
       <div class="acts updgo">${n && updCanRebuild() ? '<button class="btn primary" data-updrebuild>Apply and rebuild</button>' : ''}<button class="btn${n && updCanRebuild() ? '' : ' primary'}" data-updapply${n ? '' : ' disabled'}>${n ? `Apply ${plural(n, 'change')}${people > 1 ? ` for ${people} people` : ''}` : 'Nothing to apply'}</button><button class="btn ghost" data-updclear>Clear</button></div></div>`;
   }
   // what was applied from here over the period: each month's days in it (a final month's: the deduction's own corrections)
@@ -108,7 +111,7 @@ function renderUpd() {
       <div class="acts updacts"><button class="btn" data-updread${state.updBusy ? ' disabled' : ''}>${state.updBusy ? '<span class="spin" aria-hidden="true"></span>Reading…' : 'Read'}</button><button class="btn ghost" data-updfile>Choose a file</button><span class="hint">or drop the email or the sheet here</span>
       <input type="file" hidden multiple data-updpick accept=".msg,.eml,.xlsx,.xlsm,.xls,.csv,.txt,.png,.jpg,.jpeg"></div></div>
     ${state.updNote ? `<p class="hint warnline">${esc(state.updNote)}</p>` : ''}${prev}
-    ${done.length ? `<div class="upddone"><h3>Applied from here for ${esc(P.label)}</h3><ul class="ilist">${done.join('')}</ul></div>` : ''}</section>`;
+    ${done.length ? `<details class="upddone" data-upddone${state.updDoneOpen ? ' open' : ''}><summary>Applied from here for ${esc(P.label)} · ${plural(done.length, 'person', 'people')}</summary><ul class="ilist">${done.join('')}</ul></details>` : ''}</section>`;
   if (fsel) { const f = host.querySelector(fsel); if (f) f.focus(); }
 }
 /** read what is in the box */
@@ -234,7 +237,10 @@ $('wfmUpd').addEventListener('click', e => {
   else if (t.matches('[data-updapply]')) updApply();
   else if (t.matches('[data-updrebuild]')) askUpdRebuild(t);
   else if (t.matches('[data-updrm]')) updRemove(t.dataset.updrm);
+  else if (t.matches('[data-updsame]')) { state.updSame = !state.updSame; renderUpd(); const b = $('wfmUpd').querySelector('[data-updsame]'); if (b) b.focus(); }
 });
+// the applied list stays folded unless opened (kept while the page is open)
+$('wfmUpd').addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details[data-upddone]')) state.updDoneOpen = d.open; }, true);
 $('wfmUpd').addEventListener('change', e => {
   const t = e.target;
   if (t.matches('[data-updpick]')) { if (t.files && t.files.length) updFiles(t.files); t.value = ''; return; }

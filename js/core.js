@@ -11,6 +11,11 @@ const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 // ============================================================ small helpers
 const normSpace = s => String(s ?? '').replace(/[ ​‎‏﻿]/g, ' ').replace(/\s+/g, ' ').trim();
+/** an agent's name as the Genesys exports write it, without the mark Genesys adds when someone has left ("Sara K. (Inactive)",
+    "(Deleted)"): the same person as before, so their rows join the rest of their data (HR keeps it) */
+const agentName = s => normSpace(String(s ?? '').replace(/\s*\((inactive|deleted)\)\s*$/i, ''));
+/** Genesys marked this name as someone who has left ("(Inactive)", "(Deleted)") */
+const leftMark = s => /\((inactive|deleted)\)\s*$/i.test(String(s ?? ''));
 const normName = s => normSpace(s).toLowerCase();
 const isBlank = v => v == null || (typeof v === 'string' && normSpace(v) === '');
 const cellStr = v => (v instanceof Date ? v.toISOString().slice(0, 10) : normSpace(v));
@@ -648,7 +653,7 @@ function parseGenesysAdhMulti(rows, today) {
   const people = rows.slice(h + 1).filter(r => r && !isBlank(r[nc]) && !/^total$/i.test(normSpace(r[nc]))).map(r => {
     const byMonth = {};
     for (const c of cols) { if (!byMonth[c.key]) byMonth[c.key] = []; byMonth[c.key].push([c.day, r[c.i]]); }
-    return { name: normSpace(r[nc]), days: byMonth[def.y + '-' + def.m] || [], byMonth };
+    return { name: agentName(r[nc]), ...(leftMark(r[nc]) ? { left: true } : {}), days: byMonth[def.y + '-' + def.m] || [], byMonth };
   });
   return { kind: 'adhGenesys', people, multi: true, months, month: { y: def.y, m: def.m } };
 }
@@ -658,7 +663,7 @@ function parseGenesysAdh(rows) {
   if (h < 0) return parseGenesysAdhMulti(rows);
   const hdr = rows[h].map(cellStr); const nc = hdr.findIndex(x => /agent\s*name/i.test(x));
   const dayCols = hdr.map((x, i) => { const m = x.match(re); return m ? [i, +m[1]] : null; }).filter(Boolean);
-  const people = rows.slice(h + 1).filter(r => r && !isBlank(r[nc])).map(r => ({ name: normSpace(r[nc]), days: dayCols.map(([i, d]) => [d, r[i]]) }));
+  const people = rows.slice(h + 1).filter(r => r && !isBlank(r[nc])).map(r => ({ name: agentName(r[nc]), ...(leftMark(r[nc]) ? { left: true } : {}), days: dayCols.map(([i, d]) => [d, r[i]]) }));
   return { kind: 'adhGenesys', people };
 }
 
@@ -668,7 +673,7 @@ function parseAHT(rows) {
   const hdr = rows[h].map(cellStr);
   const nc = hdr.findIndex(x => /^agent\s*name$/i.test(x)), ac = hdr.findIndex(x => /avg\.?\s*handle|^aht$/i.test(x));
   const mc = hdr.findIndex(x => /media\s*type/i.test(x)), sc = hdr.findIndex(x => /interval\s*start/i.test(x));
-  const people = rows.slice(h + 1).filter(r => r && !isBlank(r[nc])).map(r => ({ name: normSpace(r[nc]), sec: ahtSeconds(r[ac]), media: mc >= 0 ? normSpace(r[mc]).toLowerCase() : '' }));
+  const people = rows.slice(h + 1).filter(r => r && !isBlank(r[nc])).map(r => ({ name: agentName(r[nc]), ...(leftMark(r[nc]) ? { left: true } : {}), sec: ahtSeconds(r[ac]), media: mc >= 0 ? normSpace(r[mc]).toLowerCase() : '' }));
   let month = null;
   if (sc >= 0) for (const r of rows.slice(h + 1)) { const p = parseHeaderDate(String(r[sc] ?? '').split(' ')[0]); if (p && p.y) { month = { y: p.y, m: p.m }; break; } }
   return { kind: 'aht', people, month };
@@ -777,9 +782,27 @@ function parseSchedule(rows) {
     if (!st) continue;
     let en = c.el >= 0 ? parseLocalDT(r[c.el]) : null; if (!en) en = parseLocalDT(r[c.end]);
     const mins = +normSpace(r[c.len]) || 0;
-    segs.push({ name: normSpace(r[c.name]), code: normSpace(r[c.code]), s: st.t, e: st.dateOnly ? null : (en ? en.t : st.t + mins * 60000), full: !!st.dateOnly, mins });
+    segs.push({ name: agentName(r[c.name]), ...(leftMark(r[c.name]) ? { left: 1 } : {}), code: normSpace(r[c.code]), s: st.t, e: st.dateOnly ? null : (en ? en.t : st.t + mins * 60000), full: !!st.dateOnly, mins });
   }
   return { kind: 'schedule', segs, agents: [...new Set(segs.map(x => x.name))] };
+}
+/** A fingerprint (door) report: Name, No., Date/Time, Location ID, one punch a row (the SM team's attendance). Returns
+    { kind: 'punches', punches: [{ name, no, t }], agents, first, last } (t: the local time in UTC terms, as the exports are read;
+    first, last: the first and last day keys), or null. */
+function parsePunches(rows) {
+  const h = headerRow(rows, r => r.some(x => /^name$/i.test(x)) && r.some(x => /^date\s*\/?\s*time$/i.test(x)) && r.some(x => /^(no\.?|location\s*id|emp\.?\s*no\.?|employee\s*no\.?)$/i.test(x)));
+  if (h < 0) return null;
+  const hdr = rows[h].map(cellStr), col = re => hdr.findIndex(x => re.test(x));
+  const c = { name: col(/^name$/i), no: col(/^(no\.?|emp\.?\s*no\.?|employee\s*no\.?)$/i), t: col(/^date\s*\/?\s*time$/i) };
+  const punches = []; let first = 0, last = 0;
+  for (const r of rows.slice(h + 1)) {
+    if (!r || isBlank(r[c.name])) continue;
+    const raw = r[c.t], st = raw instanceof Date ? { t: Date.UTC(raw.getFullYear(), raw.getMonth(), raw.getDate(), raw.getHours(), raw.getMinutes(), raw.getSeconds()) } : typeof raw === 'number' ? { t: Math.round((raw - 25569) * 86400000) } : parseLocalDT(raw);
+    if (!st || !Number.isFinite(st.t)) continue;
+    const dk = dayKey(st.t); if (!first || dk < first) first = dk; if (dk > last) last = dk;
+    punches.push({ name: normSpace(r[c.name]), no: c.no >= 0 ? normSpace(r[c.no]) : '', t: st.t });
+  }
+  return punches.length ? { kind: 'punches', punches, agents: [...new Set(punches.map(x => x.name))], first, last } : null;
 }
 function parseTimeline(rows) {
   const h = headerRow(rows, r => r.some(x => /^agent\s*name$/i.test(x)) && r.some(x => /primary\s*status/i.test(x)) && r.some(x => /^duration$/i.test(x)));
@@ -794,7 +817,7 @@ function parseTimeline(rows) {
     let e = null; const ds = durSec(r[c.dur]);
     if (ds != null) e = st.t + ds * 1000; else { const en = parseLocalDT(r[c.et]); if (en) e = en.t; }
     if (e == null) continue;
-    segs.push({ name: normSpace(r[c.name]), status: normSpace(r[c.status]), s: st.t, e });
+    segs.push({ name: agentName(r[c.name]), ...(leftMark(r[c.name]) ? { left: 1 } : {}), status: normSpace(r[c.status]), s: st.t, e });
   }
   return { kind: 'timeline', segs, month, agents: [...new Set(segs.map(x => x.name))] };
 }
@@ -885,6 +908,11 @@ function computeDayReview(schedDets, tlDets, Y, M) {
 function judgeDay(o, adh, T) {
   if (o.leave) return { day: o.day, leave: o.leave };
   if (!(o.sched > 0)) return { day: o.day, none: true };
+  if (o.punch != null) {   // a fingerprint report: they came; late from their first punch against the shift's start
+    const r = { day: o.day, sched: o.sched, logged: o.logged || 0, adh, start: o.start, firstOn: o.punch, punch: true };
+    if (o.start != null) { const late = Math.round((o.punch - o.start) / 60000); if (late >= T.absentAfter) { r.absent = true; return r; } if (late > T.tardyAfter) r.late = late; }
+    r.worked = true; return r;
+  }
   const logged = o.logged || 0, r = { day: o.day, sched: o.sched, logged, adh, start: o.start, firstOn: o.firstOn, brk: o.brk, brkMin: o.brkMin };
   const noAct = o.firstOn == null && logged < 10, flat = adh != null && adh <= 0.10 && logged < 10;
   r.off = adh != null && adh < 0.65 && logged >= o.sched * 0.5;
@@ -1047,6 +1075,7 @@ function analyzeTables(name, all) {
     if (!d) { const x = parseGenesysAdh(rows); if (x) d = { kind: 'adhGenesys', data: x }; }
     if (!d) { const x = parseSchedule(rows); if (x) d = { kind: 'schedule', data: x }; }
     if (!d) { const x = parseTimeline(rows); if (x) d = { kind: 'timeline', data: x }; }
+    if (!d) { const x = parsePunches(rows); if (x) d = { kind: 'punches', data: x }; }   // a fingerprint report (the SM team's attendance)
     if (!d) { const x = parseDayBlocks(rows); if (x) d = { kind: 'attendance', data: x }; }   // a team's day-by-day workbook (the CT incentive file), never a roster
     if (!d) { const x = parseGrid(rows); if (x) d = x.kind === 'deductionSheet' ? { kind: 'ignored', msg: 'Deduction sheet - not an input' } : { kind: x.kind, data: x }; }
     if (!d) {   // a roster, or HR's joining dates: a name and a hire date with none of a roster's own columns (only the dates are taken)
@@ -1189,7 +1218,7 @@ function buildModel(dets, settings, overrides = {}) {
   };
 }
 
-return { DEP_ORDER, DEP_NAMES, MON, WD, normSpace, normName, cleanId, notAPerson, cleanDate, daysIn, ymdSerial, weekday, colName, ref, round6,
+return { DEP_ORDER, DEP_NAMES, MON, WD, normSpace, normName, agentName, parsePunches, cleanId, notAPerson, cleanDate, daysIn, ymdSerial, weekday, colName, ref, round6,
   readZip, writeZip, crc32, readXlsx, readXlsb, parseCSV, parseHeaderDate, adhVal, ahtSeconds, normAtt, attCat, normDep, normTeam, normStatus, parseAttTemplate, ATT_TPL_MARK,
   analyzeFile, readTables, analyzeTables, parseJoining, parseJoiningText, JOIN_RE, parseDayBlocks, guessMonth, parseGenesysAdhMulti, parsePerf, perfMonth, PERF_KEYS, computeDayReview, judgeDay, reviewMonth, buildModel, personKey, nameScore, computeDaily, parseLocalDT, WORK_CODES, ACTUAL_STATUSES };
 })();

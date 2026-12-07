@@ -57,7 +57,7 @@ let rfMemo = null;
 function rosterScan() {
   if (!isBuilder() || !state.rosterReady) return [];
   asideSync();
-  const sig = [state.model, state.ctx, state.history, state.histVer, state.idSync, state.idsFile, state.dups, state.memoVer, state.roster.length, state.ver, state.rfSkip, state.rfSkip.size, state.matchAsName, state.attRes];
+  const sig = [state.model, state.ctx, state.history, state.histVer, state.idSync, state.idsFile, state.dups, state.memoVer, state.roster.length, state.ver, state.rfSkip, state.rfSkip.size, state.matchAsName, state.attRes, state.notOursVer];
   if (rfMemo && rfMemo.sig.every((x, i) => x === sig[i])) return rfMemo.F;
   let aside = 0;   // the findings put aside that are still true (the count under the list)
   const F = [], R = rosterRows().filter(p => !Core.notAPerson(p.name)), add = f => { if (!state.rfSkip.has(f.id)) F.push(f); else if (f.g !== 'info') aside++; };
@@ -91,8 +91,17 @@ function rosterScan() {
           acts: [{ l: `Yes, ${nameOfPid(r.pid)}`, run: () => applySysMatches([{ pid: r.pid, name: r.name }]) }, { l: 'Not this person', run: () => rfSayNo(r.name, r.pid) }, { l: 'Someone else (Match)', go: () => openMatch(null) }] });
       } else {
         add({ id: 'sys:' + r.key, g: 'check', title: `"${r.name}" in the exports matches nobody on the roster`, who: '', why: [inEx, r.why || 'Nobody on the roster is close: a new joiner, or someone under another name.'].filter(Boolean),
-          acts: [{ l: 'Add as a new person', add: r.name }, { l: 'Find who it is (Match)', go: () => openMatch(null) }] });   // add: the card asks the brand, team and National ID first
+          acts: [{ l: 'Add as a new person', add: r.name }, { l: 'Find who it is (Match)', go: () => openMatch(null) }, { l: 'Delete: not one of ours', run: () => notOursAdd(r.name, where.join(', ')) }] });   // add: the card asks the brand, team and National ID first; Delete: technical staff and others never on the roster
       }
+    }
+    // people who have left: Genesys marks them "(Inactive)". Their month stays theirs (HR keeps it); marked Inactive on the roster,
+    // they go to Resigned people once the exports no longer have them, and stay off the incentive sheet then
+    const LF = new Set((state.ctx && state.ctx.left) || []);
+    if (LF.size) for (const p of R) {
+      if (p.status === 'Inactive' || !LF.has(normName(normSpace(p.sys) ? p.sys : p.name))) continue;
+      add({ id: 'left:' + p._id, g: 'sure', data: { pid: p._id }, title: `${p.name} has left: Genesys marks them inactive`, who: unitOf(p),
+        why: ['Their data this month stays theirs (HR keeps it). Marked Inactive, they go to Resigned people once the exports no longer have them, and stay off the incentive sheet then.'],
+        acts: [{ l: 'Mark as left (Inactive)', main: true, run: () => rfMarkLeft([p._id]) }] });
     }
     for (const x of S.stale) {
       if (Core.notAPerson(x.p.name) || x.p.status === 'Inactive') continue;
@@ -213,6 +222,13 @@ function rfSayNo(name, pid) {
   undoable(`${nameOfPid(pid)} is never offered for "${name}" again`, { undo: run(unsayNo), redo: run(sayNo), keys: ['config/nameLinks'], can: () => isBuilder() });
 }
 function rfIds(a, x, v) { idsAction(a, x, v); refresh(); }
+/** people Genesys marks as having left: Inactive on the roster, one change (Undo) */
+function rfMarkLeft(pids) {
+  const L = pids.map(id => state.roster.find(p => p._id === id)).filter(p => p && p.status !== 'Inactive').map(p => ({ id: p._id, before: { status: p.status || 'Active' }, after: { status: 'Inactive' } }));
+  if (!L.length) return;
+  for (const x of L) updatePerson(x.id, x.after, { quiet: true });
+  refresh(); undoable(`${plural(L.length, 'person', 'people')} marked as left (Inactive)`, uhPatches(L));
+}
 /** every sure fix at once: one change in the history. The finder's plans, Match's names and the IDs go together, each in one go */
 function rfFixSure() {
   const sure = rosterScan().filter(f => f.g === 'sure'); if (!sure.length) return;
@@ -224,6 +240,8 @@ function rfFixSure() {
     if (plans.length) combineApply(plans);
     const sys = sure.filter(f => f.id.startsWith('sys:') && here(f.data.pid)).map(f => ({ pid: f.data.pid, name: f.data.name }));
     if (sys.length) applySysMatches(sys);
+    const lf = sure.filter(f => f.id.startsWith('left:') && here(f.data.pid)).map(f => f.data.pid);
+    if (lf.length) rfMarkLeft(lf);
     const ids = sure.filter(f => f.id.startsWith('idfill:') && here(f.data.pid) && !rfIdOf(state.roster.find(p => p._id === f.data.pid)) && !state.roster.some(p => rfIdOf(p) === f.data.nid));
     if (ids.length) { const L = ids.map(f => { const p = state.roster.find(q => q._id === f.data.pid); return { id: p._id, before: { nid: p.nid ?? '' }, after: { nid: f.data.nid } }; }); for (const x of L) updatePerson(x.id, x.after, { quiet: true }); refresh(); undoable(`${plural(L.length, 'National ID')} filled`, uhPatches(L)); }
   });

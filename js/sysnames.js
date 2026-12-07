@@ -51,15 +51,39 @@ function unsayNo(name, pid) { const k = qKey(name), L = (state.nameMemo.no[k] ||
 // ---------------------------------------------------------------- the Genesys names of this month, and the ones earlier incentive files wrote next to a National ID
 let gnMemo = null;
 /** normName -> { name, key, where: Set('adh'|'aht'|'sch'|'tl'|'perf'), pids: the roster people it matches } */
+// ---- names that are not ours: technical staff and others who are on the exports but never work with the team. Deleted once, they
+// are asked about nowhere again (Resolve, Match system names, the checks); kept in the shared data (config/notours) with who
+// deleted them and when, so one deleted by mistake is restored from Resolve's Deleted list
+Object.assign(state, { notOurs: null, notOursVer: 0, rsvDelOpen: false });
+const notOursList = () => (state.notOurs && Array.isArray(state.notOurs.items) ? state.notOurs.items.filter(x => x && typeof x.k === 'string' && x.k) : []);
+let noMemo = { v: -1, set: new Set() };
+const isNotOurs = k => { if (noMemo.v !== state.notOursVer) noMemo = { v: state.notOursVer, set: new Set(notOursList().map(x => x.k)) }; return !!k && noMemo.set.has(k); };
+function saveNotOurs(items, what, o = {}) {
+  const was = notOursList().map(x => ({ ...x })), now = items.map(x => ({ ...x }));
+  if (!o.nohist) uhRecord({ label: what, keys: ['config/notours'], can: () => isBuilder(), undo: () => saveNotOurs(was, `Undone: ${what}`, { nohist: true }), redo: () => saveNotOurs(now, what, { nohist: true }) });
+  state.notOurs = now.length ? { items: now, at: new Date().toISOString(), by: whoNow() } : null; state.notOursVer++;
+  if (state.db) queueWrite('config/notours', () => (now.length ? state.db.doc('config/notours').set(state.notOurs) : state.db.doc('config/notours').delete())).catch(() => {});
+  state.issues = computeIssues(); render();
+}
+/** "<name>" on the exports is not one of ours: deleted from every question, kept in the Deleted list */
+function notOursAdd(name, where) {
+  const n = normSpace(name), k = normName(n); if (!k || isNotOurs(k)) return;
+  uhSaid(() => saveNotOurs([...notOursList(), { n, k, where: where || '', at: new Date().toISOString(), by: whoNow() }], `Deleted "${n}": not one of ours`), `"${n}" deleted: not one of ours. It is in Resolve's Deleted list.`);
+}
+function notOursRestore(k) {
+  const x = notOursList().find(y => y.k === k); if (!x) return;
+  uhSaid(() => saveNotOurs(notOursList().filter(y => y.k !== k), `Restored "${x.n}"`), `"${x.n}" restored: it is asked about again.`);
+}
 function genesysNames() {
-  if (gnMemo && gnMemo.m === state.model && gnMemo.c === state.ctx && gnMemo.pf === state.perf) return gnMemo.map;
+  if (gnMemo && gnMemo.m === state.model && gnMemo.c === state.ctx && gnMemo.pf === state.perf && gnMemo.no === state.notOursVer) return gnMemo.map;
   const map = new Map(), c = state.ctx;
   const add = (n, w) => { const nm = normSpace(String(n == null ? '' : n).replace(/\s*\((inactive|deleted)\)\s*$/i, '')), k = normName(nm); if (!k) return; let e = map.get(k); if (!e) map.set(k, e = { name: nm, key: k, where: new Set(), pids: [] }); e.where.add(w); };
   if (c) { c.rawAdh.forEach(x => add(x.name, 'adh')); c.rawAht.forEach(x => { if (x.sec != null) add(x.name, 'aht'); }); c.rawSched.forEach(x => add(x.name, 'sch')); }
   if (c) (state.slots.timeline ? state.slots.timeline.dets : []).forEach(d => (d.data.agents || []).forEach(n => add(n, 'tl')));
   if (c && state.perf && state.perf.src !== 'the history') state.perf.rows.forEach(r => add(r.name, 'perf'));
   for (const m of state.model || []) { const e = map.get(m.ek); if (e) e.pids.push(m.p._id); }
-  gnMemo = { m: state.model, c, pf: state.perf, map }; return map;
+  for (const [k, e] of map) if (!e.pids.length && isNotOurs(k)) map.delete(k);   // deleted: not one of ours
+  gnMemo = { m: state.model, c, pf: state.perf, no: state.notOursVer, map }; return map;
 }
 let regMemo = null;
 /** National ID -> { gn: the Genesys name an incentive file wrote next to it, k: that month } (the newest month wins; rows carry gn when a file had both spellings) */
@@ -76,7 +100,7 @@ let propMemo = null;
 /** -> { rows: [{ key, name, where, pid, conf, score, why, alts, conflict, cmsg, tick }], free: [{ p, best }], stale: [{ p, best }], noCtx } */
 function sysPropose(scope) {
   const sc0 = scope ? [...scope].sort().join(',') : '';
-  const sig = `${state.memoVer}|${state.histVer}|${state.roster.length}|${sc0}|${(state.settings.noAutoLink || []).length}`;
+  const sig = `${state.memoVer}|${state.histVer}|${state.roster.length}|${sc0}|${(state.settings.noAutoLink || []).length}|${state.notOursVer}`;
   if (propMemo && propMemo.m === state.model && propMemo.c === state.ctx && propMemo.sig === sig && propMemo.h === state.history) return propMemo.out;
   const R = rosterRows(), reg = idRegistry(), rows = [], done = new Set(), inScope = pid => !scope || scope.includes(pid);
   const row = (e, o) => { const r = { key: e.key, name: e.name, where: e.where, pid: '', conf: 'none', score: 0, why: '', alts: [], conflict: '', cmsg: '', ...o }; rows.push(r); done.add(e.key); return r; };

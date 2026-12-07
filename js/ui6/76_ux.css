@@ -396,3 +396,14 @@ li.uxmoreoff { display: none !important; }
 .inclist .incpaste { display: grid; gap: 8px; margin-top: var(--s3); }
 .inclist .incpaste textarea { width: 100%; min-height: 120px; resize: vertical; font: 500 13px/20px var(--text); }
 .inclist .incpaste .hint { margin: 0; }
+
+/* ---- tables: the glass look clips a table's box (98_glass.css), so a table taller than its box (720 px at most) or wider than the
+   page could not be scrolled, and its last rows and columns were out of reach (Results › Every agent). The boxes with a height of
+   their own scroll again, inside, their heads kept on top; the tables that grow with the page stay as they are */
+.tablewrap:not(.formtab):not(.heat):not(.histtab):not(.wcsum):not(.wcout):not(.updtab):not(.prtab):not(.lvtab):not(.howtab):not(.gxtab) { overflow: auto; }
+
+/* ---- Corrections after the review: the applied list folded; Resolve's Deleted list (names not ours) */
+details.upddone > summary { cursor: pointer; font: 600 13px/18px var(--text); color: var(--ink-2); padding: 4px 0; }
+details.upddone[open] > summary { margin-bottom: 6px; }
+.rsvdel { margin-top: var(--s2); }
+.rsvdel .ilist { margin-top: 6px; }

@@ -68,6 +68,8 @@ const quiet = () => { try { localStorage.setItem('mc-today-toast:u2', '2026-11-0
   ok(/Absenteeism/.test(mail) ? !/Rayan Alexample/.test(mail.split('Absenteeism')[1] || '') : true, 'the deduction email no longer lists Rayan as absent');
   const done = await p.evaluate(() => [...document.querySelectorAll('#wfmUpd .upddone li')].map(li => [...li.children].map(c => c.textContent.trim()).join(' ').replace(/\s+/g, ' ')));
   ok(done.length === 1 && /^Rayan Alexample 27, 28, 29, 31 Oct: SL leave · Noura B\./.test(done[0]), `the list of corrections made from here: ${done[0]}`);
+  const fold = await p.evaluate(() => { const d = document.querySelector('#wfmUpd details[data-upddone]'); return d ? `${d.open ? 'open' : 'folded'} · ${d.querySelector('summary').textContent.trim()}` : 'none'; });
+  ok(fold === 'folded · Applied from here for 13 Oct – 12 Nov · 1 person', `the applied corrections are folded away: "${fold}"`);
   ok(await p.evaluate(() => /^Applied: 4 days for 1 person/.test(document.getElementById('toastMsg').textContent) && !document.getElementById('toastAct').hidden), 'the toast says what was applied, with Undo');
   await p.click('#toastAct'); await p.waitForTimeout(300);
   E = await edits(T[0]); R0 = await row(T[0]);
@@ -93,7 +95,15 @@ const quiet = () => { try { localStorage.setItem('mc-today-toast:u2', '2026-11-0
   const e0 = await edits(T[0]), e1 = await edits(T[1]), e2 = await edits(T[2]);
   ok(e0 && Object.keys(e0).join() === '27,28,29' && e1 && e1[5].v === 20 && e2 && e2[10].v === 'Absent' && e2[10].note === 'nawal absent on 10 Oct', 'Apply: Rayan 27–29 SL (31 left), Omar late 20 min on the 5th, Nawal T. absent on the 10th (the line kept as the note)');
   ok((await row(T[2])).absent === 1 && (await row(T[0])).absent === 1, 'the month follows (Nawal 1 absent, Rayan only the 31st left)');
-  // Remove from the list, then Undo
+  // the same table again: the days applied already are hidden, Show them brings them back
+  await p.fill('#wfmUpd [data-updtext]', 'omar al demo late 20 min on 5 Oct'); await p.click('#wfmUpd [data-updread]'); await p.waitForTimeout(200);
+  const same = await p.evaluate(() => ({ line: (document.querySelector('#wfmUpd .updprev [data-updsame]') || {}).parentElement ? document.querySelector('#wfmUpd .updprev [data-updsame]').parentElement.textContent.replace(/\s+/g, ' ').trim() : '', rows: document.querySelectorAll('#wfmUpd .updtab tbody tr').length, txt: [...document.querySelectorAll('#wfmUpd .updtab tbody tr, #wfmUpd .updwho')].map(r => r.textContent.replace(/\s+/g, ' ').trim()).join(' / ') }));
+  ok(/^1 day already so \(applied before\) hidden\. Show them$/i.test(same.line) && same.rows === 0, `pasted again: the day applied before is hidden ("${same.line}", ${same.rows} rows: ${same.txt})`);
+  await p.click('#wfmUpd [data-updsame]'); await p.waitForTimeout(150);
+  ok((await p.evaluate(() => document.querySelectorAll('#wfmUpd .updtab tbody tr').length)) === 1, 'Show them: the day is listed, "already so"');
+  await p.click('#wfmUpd [data-updclear]').catch(() => p.evaluate(() => { const S = window.__mc.state; S.updRes = null; S.updText = ''; }));
+  // Remove from the list (opened first: it is folded), then Undo
+  await p.click('#wfmUpd details[data-upddone] > summary'); await p.waitForTimeout(150);
   await p.click(`#wfmUpd [data-updrm="${T[0]}"]`); await p.waitForTimeout(250);
   const gone = await edits(T[0]);
   await p.click('#toastAct'); await p.waitForTimeout(250);

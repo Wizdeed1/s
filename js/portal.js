@@ -26,6 +26,18 @@ function srHidden() { return rolesNow().every(r => ['spv', 'user'].includes(r));
 function canCycle() { return hasRole('senior', 'admin'); }
 function whoNow() { const u = Auth.user(); return u ? (u.name || u.username || u.email || '') : ''; }
 const unitOf = p => `${p.brand || '–'} · ${p.team || '–'}`;
+/** a team filter's choice: a team of one brand ('Virgin · CC'), or a department across the brands ('dep:CC') */
+const unitMatch = (unit, U) => !U || (U.startsWith('dep:') ? String(unit).split(' · ').slice(1).join(' · ').toUpperCase() === U.slice(4) : unit === U);
+const unitLabel = U => (U.startsWith('dep:') ? `${U.slice(4)} · all brands` : U);
+/** the team filter's options: All teams; each department that more than one brand has, its brands together (CC · all brands:
+    Virgin, FRiENDi and FRiENDi Pay); then each brand's team */
+function unitOptsHtml(units, cur) {
+  const dep = u => String(u).split(' · ').slice(1).join(' · ').toUpperCase(), D = new Map();
+  for (const u of units) { const d = dep(u); if (d && d !== '–') D.set(d, [...(D.get(d) || []), u]); }
+  const deps = [...D.entries()].filter(([, L]) => L.length > 1).map(([d]) => d);
+  const o = (v, l) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`;
+  return o('', 'All teams') + (deps.length ? `<optgroup label="A department, every brand">${deps.map(d => o('dep:' + d, `${d} · all brands`)).join('')}</optgroup><optgroup label="One brand's team">${units.map(u => o(u, u)).join('')}</optgroup>` : units.map(u => o(u, u)).join(''));
+}
 const unitRank = u => { const [b, t] = u.split(' · '); return (['Virgin', 'Friendi', 'Friendi Pay'].indexOf(b) + 1 || 9) * 100 + (DEP_ORDER.indexOf(t) + 1 || 99); };
 const sortUnits = (a, b) => unitRank(a) - unitRank(b) || a.localeCompare(b);
 const byExp = (a, b) => String(a.exp || a.n || '').localeCompare(String(b.exp || b.n || ''));
@@ -99,6 +111,7 @@ function watchShared(db) {
   watchDaily(db); watchInter(db);
   try { db.doc('config/contacts').get().then(s => { if (s.exists) { state.contacts = s.data(); if (state.ws === 'cycle') renderWs(); } }).catch(() => {}); } catch (e) { /* none: the drafts open with nobody in To */ }
   try { db.doc('config/inclist').get().then(s => { if (s.exists) { const d = s.data(); if (d && Array.isArray(d.items)) { state.incList = d; if (state.ws === 'cycle') renderWs(); } } }).catch(() => {}); } catch (e) { /* the usual list */ }
+  try { db.doc('config/notours').get().then(s => { if (s.exists) { const d = s.data(); if (d && Array.isArray(d.items)) { state.notOurs = d; state.notOursVer++; state.issues = computeIssues(); render(); } } }).catch(() => {}); } catch (e) { /* nobody deleted */ }
   try { db.doc('config/spvcard').get().then(s => { if (s.exists) state.spvCard = s.data(); }).catch(() => {}); } catch (e) { /* none */ }
   try { db.doc('config/calendar').get().then(s => { if (s.exists) { state.calCfg = s.data(); if (state.ws !== 'build') renderWs(); } }).catch(() => {}); } catch (e) { /* none */ }
   loadPeople();
@@ -537,24 +550,28 @@ function renderResults() {
   if (!k || !D) { body.innerHTML = k && upNoteHtml(k) ? `${upNoteHtml(k)}${emptyCard(`${ymLabel(k)} is not counted yet`, 'Its saved uploads are counted in Build, then the month shows here.')}` : emptyCard('No months yet', 'The month appears here as soon as the WFM team starts building it.'); return; }
   if (locked) loadFrozen(k);
   const map = rowsByPid(k), P = rosterRows(), items = P.map(p => { const pp = effP(p._id) || p; return { p, exp: gname(pp) || p.name, unit: unitOf(p), r: map.get(p._id) || null, os: oneStatus(p._id, k), spv: spvOf(p._id).map(a => a.name).join(', ') }; }).filter(x => x.r);
-  const A = aggRows(items.map(x => x.r)), held = items.filter(x => x.os.st === 'held' || x.os.st === 'closed').length;
-  const tiles = tileW(String(items.length), 'agents in the results', ymLabel(k)) + tileW(pct(A.adh, 1), 'adherence', `${A.below} under ${pct(set.target, 0)}`, A.adh != null && A.adh < set.target ? 'alert' : '')
+  // every agent: the filters (a team, a department across the brands, a supervisor, who is shown, a name); the tiles count what
+  // they leave on screen
+  const units = [...new Set(items.map(x => x.unit))].sort(sortUnits);
+  const q = normName(state.resQ), U = state.resUnit, SP = state.resSpv;
+  const SHOW = [['', 'Everyone', () => true], ['no', 'Not eligible', x => !!(x.r._el && !x.r._el.ok)], ['decided', 'Decided by hand', x => !!(x.r._adj && x.r._adj.elig != null)], ['changed', 'Changed by hand', x => !!x.r._adj],
+    ['zero', 'No earned SR', x => !(x.r.earned > 0)], ['below', 'Below the adherence target', x => x.r.adh != null && x.r.adh < set.target]];
+  const shown = SHOW.find(z => z[0] === state.resShow) || SHOW[0];
+  let L = items.filter(x => unitMatch(x.unit, U) && (!SP || (SP === '-' ? !x.spv : x.p.spv === SP)) && (!q || normName(`${x.exp} ${x.p.name} ${(effP(x.p._id) || x.p).nid}`).includes(q)) && shown[2](x));
+  const filtered = L.length !== items.length || !!(U || SP || q || state.resShow);
+  const A = aggRows(L.map(x => x.r)), held = L.filter(x => x.os.st === 'held' || x.os.st === 'closed').length;
+  const what = [U ? unitLabel(U) : '', SP ? (SP === '-' ? 'no supervisor' : (spvList().find(a => a.pid === SP) || {}).name || '') : '', state.resShow ? shown[1].toLowerCase() : '', q ? `"${state.resQ}"` : ''].filter(Boolean).join(' · ');
+  const tiles = tileW(String(L.length), filtered ? 'agents shown' : 'agents in the results', filtered ? `of ${items.length} · ${what}` : ymLabel(k)) + tileW(pct(A.adh, 1), 'adherence', `${A.below} under ${pct(set.target, 0)}`, A.adh != null && A.adh < set.target ? 'alert' : '')
     + tileW(pct1(A.fin), 'final % (KPI)', 'average of the scorecards') + tileW(A.earned == null ? '–' : Math.round(A.earned).toLocaleString('en-US'), 'earned SR', 'incentives in total')
     + tileW(A.ded == null ? '–' : Math.round(A.ded).toLocaleString('en-US'), 'deduction minutes', 'Virgin · CC scope') + tileW(A.exc == null ? '–' : String(A.exc), 'exceptions', 'from the daily review rules')
-    + tileW(`${held} / ${items.length}`, 'one-to-ones held', items.length ? pr1(held / items.length) : '');
+    + tileW(`${held} / ${L.length}`, 'one-to-ones held', L.length ? pr1(held / L.length) : '');
   // by team
-  const units = [...new Set(items.map(x => x.unit))].sort(sortUnits);
   const uRow = (label, L) => { const a = aggRows(L.map(x => x.r)), h = L.filter(x => x.os.st === 'held' || x.os.st === 'closed').length; return `<tr><td>${esc(label)}</td><td class="r">${L.length}</td><td class="r num">${pct(a.adh, 1)}</td><td class="r num">${a.below}</td><td class="r num">${mss(a.aht)}</td><td class="r num">${pct1(a.fin)}</td><td class="r num">${a.earned == null ? '–' : Math.round(a.earned).toLocaleString('en-US')}</td><td class="r num">${a.ded == null ? '–' : Math.round(a.ded).toLocaleString('en-US')}</td><td class="r num">${a.exc == null ? '–' : a.exc.toLocaleString('en-US')}</td><td class="r">${progress(h, L.length)}</td></tr>`; };
   const teamTab = `<div class="card"><h2>By team</h2><div style="overflow-x:auto"><table class="teamtab"><thead><tr><th>Team</th><th class="r">Agents</th><th class="r">Adherence</th><th class="r">Below</th><th class="r">AHT</th><th class="r">Final %</th><th class="r">Earned SR</th><th class="r">Deduction</th><th class="r">Exceptions</th><th class="r">One-to-ones</th></tr></thead><tbody>${units.map(u => uRow(u, items.filter(x => x.unit === u))).join('')}${uRow('All', items)}</tbody></table></div></div>`;
   // by supervisor
   const S = spvList(), sRows = S.map(a => [a.name, items.filter(x => x.p.spv === a.pid)]).concat([['No supervisor', items.filter(x => !x.p.spv || !S.some(a => a.pid === x.p.spv))]]).filter(([, L]) => L.length);
   const spvTab = `<div class="card"><h2>By supervisor</h2><p class="cap">${S.length ? 'Each supervisor\'s agents, from the roster\'s Supervisor column.' : 'No supervisors yet: the WFM team fills the Supervisor column in the roster, or imports the Teams Distribution.'}</p><div style="overflow-x:auto"><table class="teamtab"><thead><tr><th>Supervisor</th><th class="r">Agents</th><th class="r">Adherence</th><th class="r">Below</th><th class="r">AHT</th><th class="r">Final %</th><th class="r">Earned SR</th><th class="r">Deduction</th><th class="r">Exceptions</th><th class="r">One-to-ones</th></tr></thead><tbody>${sRows.map(([n, L]) => uRow(n, L)).join('')}</tbody></table></div></div>`;
   // every agent
-  const q = normName(state.resQ), U = state.resUnit, SP = state.resSpv;
-  const SHOW = [['', 'Everyone', () => true], ['no', 'Not eligible', x => !!(x.r._el && !x.r._el.ok)], ['decided', 'Decided by hand', x => !!(x.r._adj && x.r._adj.elig != null)], ['changed', 'Changed by hand', x => !!x.r._adj],
-    ['zero', 'No earned SR', x => !(x.r.earned > 0)], ['below', 'Below the adherence target', x => x.r.adh != null && x.r.adh < set.target]];
-  const shown = SHOW.find(z => z[0] === state.resShow) || SHOW[0];
-  let L = items.filter(x => (!U || x.unit === U) && (!SP || (SP === '-' ? !x.spv : x.p.spv === SP)) && (!q || normName(`${x.exp} ${x.p.name} ${(effP(x.p._id) || x.p).nid}`).includes(q)) && shown[2](x));
   if (state.resSelK !== k) { state.resSel = new Set(); state.resSelK = k; }
   const keys = new Set(items.map(x => rowKey(x.r))); for (const rk of [...state.resSel]) if (!keys.has(rk)) state.resSel.delete(rk);   // gone from the month
   const COLS = [['name', 'Agent'], ['unit', 'Team'], ['spv', 'Supervisor'], ['adh', 'Adherence'], ['adhUnder', 'Days under'], ['aht', 'AHT'], ['ded', 'Deduction'], ['absent', 'Absent'], ['tardy', 'Tardy'], ['wfExc', 'Exceptions'], ['fin', 'Final %'], ['earned', 'Earned SR'], ['elig', 'Eligible'], ['one', 'One-to-one']];
@@ -583,7 +600,7 @@ function renderResults() {
   const selTd = x => `<td class="uxsel"><input type="checkbox" data-ressel="${esc(rowKey(x.r))}" aria-label="Select ${esc(x.exp)}"${sel.has(rowKey(x.r)) ? ' checked' : ''}></td>`;
   const bulk = sel.size ? `<div class="bulkbar" role="toolbar" aria-label="With the selected agents"><b>${plural(sel.size, 'agent')} selected</b>${canCycle() ? '<span class="bbgrp"><button class="btn sm" data-resbulk="yes">Eligible</button><button class="btn sm" data-resbulk="no">Not eligible</button><button class="btn sm ghost" data-resbulk="">By the rules</button></span>' : ''}<span class="bbgrp"><button class="btn sm ghost" data-resbulk="names"><svg width="14" height="14" aria-hidden="true"><use href="#i-copy"/></svg>Copy names</button><button class="btn sm ghost" data-resbulk="ids"><svg width="14" height="14" aria-hidden="true"><use href="#i-copy"/></svg>Copy IDs</button></span><button class="linkbtn" data-resbulk="clear">Clear</button></div>` : '';
   const agentTab = `<div class="card"><div class="cardhead"><div><h2>Every agent</h2><p class="cap">${edit ? 'The month is final. You can change Final %, Earned SR and who is eligible; each change is logged with your name.' : locked ? 'The month is final.' : `Draft numbers from the shared history.${canCycle() ? ` Eligibility follows the rules (${esc(eligText(k))}) unless you decide otherwise here; each decision is logged.` : ''}`}</p></div>
-    <div class="toolbar"><input type="search" data-resq value="${esc(state.resQ)}" placeholder="Search name or ID" aria-label="Search"><select class="cell" data-resunit aria-label="Team"><option value="">All teams</option>${units.map(u => `<option${u === U ? ' selected' : ''}>${esc(u)}</option>`).join('')}</select><select class="cell" data-resspv aria-label="Supervisor"><option value="">All supervisors</option>${spvList().map(a => `<option value="${esc(a.pid)}"${a.pid === SP ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}<option value="-"${SP === '-' ? ' selected' : ''}>No supervisor</option></select><select class="cell" data-resshow aria-label="Show">${SHOW.map(([v, l, f]) => `<option value="${v}"${v === shown[0] ? ' selected' : ''}>${esc(l)}${v ? ` · ${items.filter(f).length}` : ''}</option>`).join('')}</select></div></div>
+    <div class="toolbar"><input type="search" data-resq value="${esc(state.resQ)}" placeholder="Search name or ID" aria-label="Search"><select class="cell" data-resunit aria-label="Team">${unitOptsHtml(units, U)}</select><select class="cell" data-resspv aria-label="Supervisor"><option value="">All supervisors</option>${spvList().map(a => `<option value="${esc(a.pid)}"${a.pid === SP ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}<option value="-"${SP === '-' ? ' selected' : ''}>No supervisor</option></select><select class="cell" data-resshow aria-label="Show">${SHOW.map(([v, l, f]) => `<option value="${v}"${v === shown[0] ? ' selected' : ''}>${esc(l)}${v ? ` · ${items.filter(f).length}` : ''}</option>`).join('')}</select></div></div>
     ${bulk}<div class="tablewrap restab"><table><thead><tr>${selTh}${COLS.map(th).join('')}</tr></thead><tbody>${L.map(x => `<tr${sel.has(rowKey(x.r)) ? ' class="sel"' : ''}>${selTd(x)}${COLS.map(([c]) => cell(x, c)).join('')}</tr>`).join('') || `<tr><td colspan="${COLS.length + 1}" class="empty">Nobody matches.</td></tr>`}</tbody></table></div></div>`;
   const log = D.final && (D.final.log || []).length ? `<details class="card wslog"><summary>Change log · ${plural(D.final.log.length, 'entry', 'entries')}</summary><ul class="ilist">${D.final.log.slice().reverse().map(e => `<li><span class="nm">${esc(e.what)}</span><span class="sg">${esc(e.by || '')} · ${esc(fmtWhen(e.at))}</span></li>`).join('')}</ul></details>` : '';
   const keepFocus = document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-resq]') ? document.activeElement.selectionStart : null;

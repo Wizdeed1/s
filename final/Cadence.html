@@ -2922,6 +2922,17 @@ li.uxmoreoff { display: none !important; }
 .inclist .incpaste textarea { width: 100%; min-height: 120px; resize: vertical; font: 500 13px/20px var(--text); }
 .inclist .incpaste .hint { margin: 0; }
 
+/* ---- tables: the glass look clips a table's box (98_glass.css), so a table taller than its box (720 px at most) or wider than the
+   page could not be scrolled, and its last rows and columns were out of reach (Results › Every agent). The boxes with a height of
+   their own scroll again, inside, their heads kept on top; the tables that grow with the page stay as they are */
+.tablewrap:not(.formtab):not(.heat):not(.histtab):not(.wcsum):not(.wcout):not(.updtab):not(.prtab):not(.lvtab):not(.howtab):not(.gxtab) { overflow: auto; }
+
+/* ---- Corrections after the review: the applied list folded; Resolve's Deleted list (names not ours) */
+details.upddone > summary { cursor: pointer; font: 600 13px/18px var(--text); color: var(--ink-2); padding: 4px 0; }
+details.upddone[open] > summary { margin-bottom: 6px; }
+.rsvdel { margin-top: var(--s2); }
+.rsvdel .ilist { margin-top: 6px; }
+
 /* ------------------------------------------------------------------------------------------------------------- WFM › Report builder (the analysts) and WFM › Daily emails (the WFM manager) */
 .rb { display: grid; gap: 18px; min-width: 0; }
 .rbgrid { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }
@@ -4537,6 +4548,7 @@ body.presenting .shtry-out { position: static; }
           <div class="seg" id="rseg" role="group" aria-label="Filter people">
           <button data-f="all" aria-pressed="true">All</button>
           <button data-f="inactive" aria-pressed="false">Inactive</button>
+          <button data-f="resigned" aria-pressed="false">Resigned people</button>
           <button data-f="sys" aria-pressed="false">Has system name</button>
           <button data-f="noid" aria-pressed="false">Missing ID</button>
           <button data-f="nomatch" aria-pressed="false">Not in exports</button>
@@ -11210,6 +11222,11 @@ const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 // ============================================================ small helpers
 const normSpace = s => String(s ?? '').replace(/[ ​‎‏﻿]/g, ' ').replace(/\s+/g, ' ').trim();
+/** an agent's name as the Genesys exports write it, without the mark Genesys adds when someone has left ("Sara K. (Inactive)",
+    "(Deleted)"): the same person as before, so their rows join the rest of their data (HR keeps it) */
+const agentName = s => normSpace(String(s ?? '').replace(/\s*\((inactive|deleted)\)\s*$/i, ''));
+/** Genesys marked this name as someone who has left ("(Inactive)", "(Deleted)") */
+const leftMark = s => /\((inactive|deleted)\)\s*$/i.test(String(s ?? ''));
 const normName = s => normSpace(s).toLowerCase();
 const isBlank = v => v == null || (typeof v === 'string' && normSpace(v) === '');
 const cellStr = v => (v instanceof Date ? v.toISOString().slice(0, 10) : normSpace(v));
@@ -11847,7 +11864,7 @@ function parseGenesysAdhMulti(rows, today) {
   const people = rows.slice(h + 1).filter(r => r && !isBlank(r[nc]) && !/^total$/i.test(normSpace(r[nc]))).map(r => {
     const byMonth = {};
     for (const c of cols) { if (!byMonth[c.key]) byMonth[c.key] = []; byMonth[c.key].push([c.day, r[c.i]]); }
-    return { name: normSpace(r[nc]), days: byMonth[def.y + '-' + def.m] || [], byMonth };
+    return { name: agentName(r[nc]), ...(leftMark(r[nc]) ? { left: true } : {}), days: byMonth[def.y + '-' + def.m] || [], byMonth };
   });
   return { kind: 'adhGenesys', people, multi: true, months, month: { y: def.y, m: def.m } };
 }
@@ -11857,7 +11874,7 @@ function parseGenesysAdh(rows) {
   if (h < 0) return parseGenesysAdhMulti(rows);
   const hdr = rows[h].map(cellStr); const nc = hdr.findIndex(x => /agent\s*name/i.test(x));
   const dayCols = hdr.map((x, i) => { const m = x.match(re); return m ? [i, +m[1]] : null; }).filter(Boolean);
-  const people = rows.slice(h + 1).filter(r => r && !isBlank(r[nc])).map(r => ({ name: normSpace(r[nc]), days: dayCols.map(([i, d]) => [d, r[i]]) }));
+  const people = rows.slice(h + 1).filter(r => r && !isBlank(r[nc])).map(r => ({ name: agentName(r[nc]), ...(leftMark(r[nc]) ? { left: true } : {}), days: dayCols.map(([i, d]) => [d, r[i]]) }));
   return { kind: 'adhGenesys', people };
 }
 
@@ -11867,7 +11884,7 @@ function parseAHT(rows) {
   const hdr = rows[h].map(cellStr);
   const nc = hdr.findIndex(x => /^agent\s*name$/i.test(x)), ac = hdr.findIndex(x => /avg\.?\s*handle|^aht$/i.test(x));
   const mc = hdr.findIndex(x => /media\s*type/i.test(x)), sc = hdr.findIndex(x => /interval\s*start/i.test(x));
-  const people = rows.slice(h + 1).filter(r => r && !isBlank(r[nc])).map(r => ({ name: normSpace(r[nc]), sec: ahtSeconds(r[ac]), media: mc >= 0 ? normSpace(r[mc]).toLowerCase() : '' }));
+  const people = rows.slice(h + 1).filter(r => r && !isBlank(r[nc])).map(r => ({ name: agentName(r[nc]), ...(leftMark(r[nc]) ? { left: true } : {}), sec: ahtSeconds(r[ac]), media: mc >= 0 ? normSpace(r[mc]).toLowerCase() : '' }));
   let month = null;
   if (sc >= 0) for (const r of rows.slice(h + 1)) { const p = parseHeaderDate(String(r[sc] ?? '').split(' ')[0]); if (p && p.y) { month = { y: p.y, m: p.m }; break; } }
   return { kind: 'aht', people, month };
@@ -11976,9 +11993,27 @@ function parseSchedule(rows) {
     if (!st) continue;
     let en = c.el >= 0 ? parseLocalDT(r[c.el]) : null; if (!en) en = parseLocalDT(r[c.end]);
     const mins = +normSpace(r[c.len]) || 0;
-    segs.push({ name: normSpace(r[c.name]), code: normSpace(r[c.code]), s: st.t, e: st.dateOnly ? null : (en ? en.t : st.t + mins * 60000), full: !!st.dateOnly, mins });
+    segs.push({ name: agentName(r[c.name]), ...(leftMark(r[c.name]) ? { left: 1 } : {}), code: normSpace(r[c.code]), s: st.t, e: st.dateOnly ? null : (en ? en.t : st.t + mins * 60000), full: !!st.dateOnly, mins });
   }
   return { kind: 'schedule', segs, agents: [...new Set(segs.map(x => x.name))] };
+}
+/** A fingerprint (door) report: Name, No., Date/Time, Location ID, one punch a row (the SM team's attendance). Returns
+    { kind: 'punches', punches: [{ name, no, t }], agents, first, last } (t: the local time in UTC terms, as the exports are read;
+    first, last: the first and last day keys), or null. */
+function parsePunches(rows) {
+  const h = headerRow(rows, r => r.some(x => /^name$/i.test(x)) && r.some(x => /^date\s*\/?\s*time$/i.test(x)) && r.some(x => /^(no\.?|location\s*id|emp\.?\s*no\.?|employee\s*no\.?)$/i.test(x)));
+  if (h < 0) return null;
+  const hdr = rows[h].map(cellStr), col = re => hdr.findIndex(x => re.test(x));
+  const c = { name: col(/^name$/i), no: col(/^(no\.?|emp\.?\s*no\.?|employee\s*no\.?)$/i), t: col(/^date\s*\/?\s*time$/i) };
+  const punches = []; let first = 0, last = 0;
+  for (const r of rows.slice(h + 1)) {
+    if (!r || isBlank(r[c.name])) continue;
+    const raw = r[c.t], st = raw instanceof Date ? { t: Date.UTC(raw.getFullYear(), raw.getMonth(), raw.getDate(), raw.getHours(), raw.getMinutes(), raw.getSeconds()) } : typeof raw === 'number' ? { t: Math.round((raw - 25569) * 86400000) } : parseLocalDT(raw);
+    if (!st || !Number.isFinite(st.t)) continue;
+    const dk = dayKey(st.t); if (!first || dk < first) first = dk; if (dk > last) last = dk;
+    punches.push({ name: normSpace(r[c.name]), no: c.no >= 0 ? normSpace(r[c.no]) : '', t: st.t });
+  }
+  return punches.length ? { kind: 'punches', punches, agents: [...new Set(punches.map(x => x.name))], first, last } : null;
 }
 function parseTimeline(rows) {
   const h = headerRow(rows, r => r.some(x => /^agent\s*name$/i.test(x)) && r.some(x => /primary\s*status/i.test(x)) && r.some(x => /^duration$/i.test(x)));
@@ -11993,7 +12028,7 @@ function parseTimeline(rows) {
     let e = null; const ds = durSec(r[c.dur]);
     if (ds != null) e = st.t + ds * 1000; else { const en = parseLocalDT(r[c.et]); if (en) e = en.t; }
     if (e == null) continue;
-    segs.push({ name: normSpace(r[c.name]), status: normSpace(r[c.status]), s: st.t, e });
+    segs.push({ name: agentName(r[c.name]), ...(leftMark(r[c.name]) ? { left: 1 } : {}), status: normSpace(r[c.status]), s: st.t, e });
   }
   return { kind: 'timeline', segs, month, agents: [...new Set(segs.map(x => x.name))] };
 }
@@ -12084,6 +12119,11 @@ function computeDayReview(schedDets, tlDets, Y, M) {
 function judgeDay(o, adh, T) {
   if (o.leave) return { day: o.day, leave: o.leave };
   if (!(o.sched > 0)) return { day: o.day, none: true };
+  if (o.punch != null) {   // a fingerprint report: they came; late from their first punch against the shift's start
+    const r = { day: o.day, sched: o.sched, logged: o.logged || 0, adh, start: o.start, firstOn: o.punch, punch: true };
+    if (o.start != null) { const late = Math.round((o.punch - o.start) / 60000); if (late >= T.absentAfter) { r.absent = true; return r; } if (late > T.tardyAfter) r.late = late; }
+    r.worked = true; return r;
+  }
   const logged = o.logged || 0, r = { day: o.day, sched: o.sched, logged, adh, start: o.start, firstOn: o.firstOn, brk: o.brk, brkMin: o.brkMin };
   const noAct = o.firstOn == null && logged < 10, flat = adh != null && adh <= 0.10 && logged < 10;
   r.off = adh != null && adh < 0.65 && logged >= o.sched * 0.5;
@@ -12246,6 +12286,7 @@ function analyzeTables(name, all) {
     if (!d) { const x = parseGenesysAdh(rows); if (x) d = { kind: 'adhGenesys', data: x }; }
     if (!d) { const x = parseSchedule(rows); if (x) d = { kind: 'schedule', data: x }; }
     if (!d) { const x = parseTimeline(rows); if (x) d = { kind: 'timeline', data: x }; }
+    if (!d) { const x = parsePunches(rows); if (x) d = { kind: 'punches', data: x }; }   // a fingerprint report (the SM team's attendance)
     if (!d) { const x = parseDayBlocks(rows); if (x) d = { kind: 'attendance', data: x }; }   // a team's day-by-day workbook (the CT incentive file), never a roster
     if (!d) { const x = parseGrid(rows); if (x) d = x.kind === 'deductionSheet' ? { kind: 'ignored', msg: 'Deduction sheet - not an input' } : { kind: x.kind, data: x }; }
     if (!d) {   // a roster, or HR's joining dates: a name and a hire date with none of a roster's own columns (only the dates are taken)
@@ -12388,7 +12429,7 @@ function buildModel(dets, settings, overrides = {}) {
   };
 }
 
-return { DEP_ORDER, DEP_NAMES, MON, WD, normSpace, normName, cleanId, notAPerson, cleanDate, daysIn, ymdSerial, weekday, colName, ref, round6,
+return { DEP_ORDER, DEP_NAMES, MON, WD, normSpace, normName, agentName, parsePunches, cleanId, notAPerson, cleanDate, daysIn, ymdSerial, weekday, colName, ref, round6,
   readZip, writeZip, crc32, readXlsx, readXlsb, parseCSV, parseHeaderDate, adhVal, ahtSeconds, normAtt, attCat, normDep, normTeam, normStatus, parseAttTemplate, ATT_TPL_MARK,
   analyzeFile, readTables, analyzeTables, parseJoining, parseJoiningText, JOIN_RE, parseDayBlocks, guessMonth, parseGenesysAdhMulti, parsePerf, perfMonth, PERF_KEYS, computeDayReview, judgeDay, reviewMonth, buildModel, personKey, nameScore, computeDaily, parseLocalDT, WORK_CODES, ACTUAL_STATUSES };
 })();
@@ -13832,9 +13873,10 @@ function makeContext(dets, roster, settings, Y, M) {
   const ND = C.daysIn(Y, M), of = k => dets.filter(d => d.kind === k);
   const adh = new Map();
   for (const d of of('adhGenesys')) for (const row of d.data.people) {
-    const k = C.normName(row.name); if (adh.has(k)) continue;
-    const days = new Array(ND).fill(null);
+    const k = C.normName(row.name), days = new Array(ND).fill(null);
     for (const [day, v] of (d.data.multi ? row.byMonth[Y + '-' + M] || [] : row.days)) if (day <= ND) { const x = C.adhVal(v); if (x != null) days[day - 1] = x; }
+    const cur = adh.get(k);   // the same person twice (Genesys marks someone who left "(Inactive)"): the days of both rows together
+    if (cur) { days.forEach((x, i) => { if (cur.days[i] == null && x != null) cur.days[i] = x; }); continue; }
     adh.set(k, { name: C.normSpace(row.name), days });
   }
   const aht = new Map();
@@ -13856,7 +13898,11 @@ function makeContext(dets, roster, settings, Y, M) {
     adh: notOn([...adh.values()]), aht: notOn([...aht.values()].filter(x => x.sec != null)), sched: notOn(rawSched),
     noTimeline: of('timeline').length ? rawSched.map(x => x.name).filter(n => !tlNames.has(C.normName(n))) : [],
   };
-  return { year: Y, month: M, settings, roster, rawAdh: [...adh.values()], rawAht: [...aht.values()], rawSched, rawActual, checks };
+  // the names Genesys marks as having left ("(Inactive)"): their data is theirs as before; the roster is told (Resolve)
+  const left = new Set();
+  for (const d of [...of('adhGenesys'), ...of('aht')]) for (const row of d.data.people || []) if (row.left) left.add(C.normName(row.name));
+  for (const d of [...of('schedule'), ...of('timeline')]) for (const x of d.data.segs || []) if (x.left) left.add(C.normName(x.name));
+  return { year: Y, month: M, settings, roster, rawAdh: [...adh.values()], rawAht: [...aht.values()], rawSched, rawActual, checks, left: [...left] };
 }
 return { makeContext };
 })(typeof Core !== 'undefined' ? Core : require('./core.js'));
@@ -25718,7 +25764,7 @@ async function addFiles(list, opts = {}) {
 function place(it, dets, notes, rec) {
   const mine = {};
   if (rec && rec.kind === 'oldDeductionBook') dets = dets.filter(d => d.kind !== 'attendance');   // never this month's attendance unless chosen in the panel
-  if (placeAttendance(it, dets)) { dets = dets.filter(d => d.kind !== 'attendance' || !d.data); state.others = state.others.filter(o => o.name !== it.name); if (!dets.length) return; }
+  if (placeAttendance(it, dets)) { dets = dets.filter(d => (d.kind !== 'attendance' && d.kind !== 'punches') || !d.data); state.others = state.others.filter(o => o.name !== it.name); if (!dets.length) return; }
   const idOk = !rec || ['ids', 'roster', 'unknown'].includes(rec.kind) || rec.level === 'unsure';   // the old final result is never the IDs file
   const idd = idOk ? dets.find(d => d.kind === 'roster' && d.data && looksLikeIds(d)) : null;
   if (idd && !dets.some(d => KIND_BY[d.kind])) { placeIds(it, idd); notes.push({ ids: it.name }); state.others = state.others.filter(o => o.name !== it.name); return; }
@@ -25916,7 +25962,7 @@ function suggestFor(name, where) {
 function computeIssues() {
   const c = state.ctx; if (!c) return [];
   const g = new Map();
-  const add = (list, w) => { for (const n of list) { const k = normName(n); if (state.ignored.has(k)) continue; if (!g.has(k)) g.set(k, { name: n, key: k, where: [] }); if (!g.get(k).where.includes(w)) g.get(k).where.push(w); } };
+  const add = (list, w) => { for (const n of list) { const k = normName(n); if (state.ignored.has(k) || isNotOurs(k)) continue; if (!g.has(k)) g.set(k, { name: n, key: k, where: [] }); if (!g.get(k).where.includes(w)) g.get(k).where.push(w); } };
   add(c.checks.adh, 'adh'); add(c.checks.aht, 'aht'); add(c.checks.sched, 'sch');
   const list = [...g.values()].sort((a, b) => a.name.localeCompare(b.name));
   list.forEach(x => { const g = suggestFor(x.name, x.where); x.sugg = g && g.p ? g.p : null; x.alias = !!(g && g.alias); x.several = g && g.several ? g.several : null; });
@@ -26588,7 +26634,8 @@ function applyJoining(M) {
 
 // ================================================================ STAGE 1: attendance files, notifications, incentive, final emails, logo, forms
 // ---------------------------------------------------------------- attendance files (supervisors' sheets)
-const attDets = () => state.attFiles.flatMap(f => f.dets);
+const attDets = () => state.attFiles.flatMap(f => f.dets).filter(d => d.kind === 'attendance');   // the sheets (a fingerprint report's punches go to the Genesys count: punchDets)
+const punchDets = () => state.attFiles.flatMap(f => f.dets).filter(d => d.kind === 'punches' && d.data);
 const monthKey = () => `${state.y}-${String(state.m).padStart(2, '0')}`;
 let attLoadedFor = null;
 async function loadAttState() {
@@ -26616,7 +26663,7 @@ function persistLinks() {
   queueWrite('config/attLinks', () => state.db.doc('config/attLinks').set(body));
 }
 function placeAttendance(it, dets) {
-  const list = dets.filter(d => d.kind === 'attendance' && d.data).map(d => ({ ...d, file: it.name, _uid: ++uid }));
+  const list = dets.filter(d => (d.kind === 'attendance' || d.kind === 'punches') && d.data).map(d => ({ ...d, file: it.name, _uid: ++uid }));   // a fingerprint report is kept with the sheets
   if (!list.length) return false;
   state.attFiles = state.attFiles.filter(f => f.name !== it.name);
   state.attFiles.push({ fid: it.fid, name: it.name, size: it.size, dets: list });
@@ -26848,12 +26895,16 @@ function withGenesys(R, A) {
 const tplBtn = () => (tplTeams().length ? '<button class="btn sm" id="attTplBtn">Attendance templates</button>' : '');
 function renderAttCard() {
   const el = $('attCard'), F = state.attFiles, R = state.attRes;
-  if (!F.length && R && R.auto) {
+  const isPunch = f => f.dets.some(d => d.kind === 'punches'), PF = F.filter(isPunch);
+  const punchLi = f => { const P = punchIndex(state.y, state.m), mine = P.byFile.get(f.name) || { people: 0, matched: 0, punches: 0 };
+    return `<li><div class="fname" dir="auto">${esc(f.name)}</div><div class="meta">${fmtSize(f.size)} · fingerprint report: ${plural(mine.punches, 'punch', 'punches')} of ${plural(mine.people, 'person', 'people')} in ${esc(MONTH_LONG[state.m - 1])}${mine.people > mine.matched ? ` · <span class="bad">${mine.people - mine.matched} not on the roster</span>` : ''}</div><button class="btn sm ghost" data-unatt="${esc(f.name)}">Remove</button></li>`; };
+  if (F.length === PF.length && R && R.auto) {
     const ed = [...R.byPerson.values()].reduce((t, a) => t + (a.edited || 0), 0);
     el.classList.add('ready');
     el.innerHTML = `<div class="top"><div class="ttl"><span class="ico"><svg><use href="#i-check"/></svg></span><h3>Attendance</h3></div><span class="pill good">From Genesys</span></div>
       <p class="hint uxhelp">Counted from the Schedule and the Agent Status Timeline, as the CC and SM supervisors did: a scheduled day with a sign-on is Attend (or the late minutes), no sign-on is Absent, a leave in the schedule is that leave, no shift is OFF. Days after ${R.last} ${MON[state.m - 1]} stay empty until the next export. Supervisors correct their own team's days in their Team page; sick leave, which the schedule does not have, is corrected there.${tplTeams().length ? ` ${esc(tplTeams().join(', '))} send the attendance template: drop the filled files here and they are used for the people they list.` : ''}</p>
       <div class="kv"><div><b>${R.stats.people}</b><span>people counted</span></div><div><b>${ed}</b><span>days corrected by supervisors</span></div><div><b>${(R.stats.tardy || 0).toLocaleString('en-US')}</b><span>late minutes</span></div><div><b>${R.last || '–'}</b><span>last day with data</span></div></div>
+      ${PF.length ? `<p class="hint">The fingerprint reports count too: a scheduled day with a punch is attended (late from the first punch against the shift's start), and a day the status timeline does not reach yet is theirs.</p><ul class="attfiles">${PF.map(punchLi).join('')}</ul>` : ''}
       <div class="acts">${tplBtn()}<button class="btn sm" id="attPick">Add filled templates or sheets</button></div>`;
     return;
   }
@@ -26864,6 +26915,7 @@ function renderAttCard() {
   const open = state.notes.filter(n => (n.sev === 'decide' || n.sev === 'warn') && /^Attendance/.test(n.group || '')).length;
   const fixes = R ? R.fixes.reduce((t, f) => t + (f.undoable === false ? 0 : f.count), 0) : 0;
   const rows = F.map(f => {
+    if (isPunch(f)) return punchLi(f);   // a fingerprint report: who came, and when (the SM team's attendance)
     const info = R ? R.files.filter(x => x.file === f.name) : [], used = info.filter(x => x.used);
     const kx = ksrcOf(f.name).filter(([, rec]) => Array.isArray(rec.rows)).map(([k, rec]) => `Utilization for ${plural(rec.rows.length, 'person', 'people')}${k !== monthKey() ? ` (${ymLabel(k)})` : ''}`);   // what a team's own workbook gives the scorecards too
     return `<li><div class="fname" dir="auto">${esc(f.name)}</div><div class="meta">${fmtSize(f.size)} · ${used.length ? `used ${esc(used.map(x => `${normSpace(x.sheet)} (${x.filled} people)`).join(', '))}` : 'no tab for this month'}${info.length > used.length ? ` · ${plural(info.length - used.length, 'tab')} for other months skipped` : ''}${kx.length ? ` · ${esc(kx.join(', '))}` : ''}</div><button class="btn sm ghost" data-unatt="${esc(f.name)}">Remove</button></li>`;
@@ -27247,11 +27299,12 @@ function kpiCardHtml(pid) {
     return `<section class="sec"><h3>KPI results</h3><p class="subtle">${cardOf(p, monthKey()) ? 'Not in the reports this month.' : `No scorecard for ${esc(p.team || 'this team')} yet. Add it in Settings › Scorecards.`}</p></section>`;
   }
   const r = K.res, S = kpiSum(r);
+  // the amounts keep their decimals in the counting; people read them as whole SR (481.48 shows 481, 442.96 shows 443)
   return `<section class="sec"><h3>KPI results · ${esc(K.card.title)}</h3>
     <div class="kpicard"><table><thead><tr><th>KPI</th><th class="r">Weight</th><th class="r">Target</th><th class="r">Result</th><th class="r">Ranking</th></tr></thead><tbody>
     ${r.rows.map(x => `<tr><td>${esc(x.k.name)}</td><td class="r num">${+(x.w * 100).toFixed(1)}%</td><td class="r num">${esc(Kpi.target(x.k))}</td><td class="r num"><b>${esc(Kpi.fmtVal(x.k, Kpi.rankedVal(x)))}</b></td><td class="r">${rankChip(x.r)}</td></tr>`).join('')}
     </tbody></table>
-    <div class="kpisum"><div><b>${esc(S.finalRank)}</b><span>Final ranking</span></div><div><b>${esc(S.finalPct)}</b><span>Final %</span></div><div><b>${S.actual ?? '–'} / ${S.sched ?? '–'}</b><span>Actual / scheduled days (${esc(S.daysPct)})</span></div>${srHidden() ? '' : `<div><b>${r.target ?? '–'}</b><span>Incentive target (SR)</span></div><div class="earned"><b>${r.earned ?? '–'}</b><span>Earned (SR)</span></div>`}</div>${r.elig && !r.elig.ok ? `<p class="hint warnline">Not eligible for the incentive: ${esc(r.elig.why.join(', '))}.${srHidden() ? '' : ` Calculated ${r.earnedCalc ?? '–'} SR; the senior manager can override it.`}</p>` : ''}</div>
+    <div class="kpisum"><div><b>${esc(S.finalRank)}</b><span>Final ranking</span></div><div><b>${esc(S.finalPct)}</b><span>Final %</span></div><div><b>${S.actual ?? '–'} / ${S.sched ?? '–'}</b><span>Actual / scheduled days (${esc(S.daysPct)})</span></div>${srHidden() ? '' : `<div><b>${srWhole(r.target) ?? '–'}</b><span>Incentive target (SR)</span></div><div class="earned"><b>${srWhole(r.earned) ?? '–'}</b><span>Earned (SR)</span></div>`}</div>${r.elig && !r.elig.ok ? `<p class="hint warnline">Not eligible for the incentive: ${esc(r.elig.why.join(', '))}.${srHidden() ? '' : ` Calculated ${srWhole(r.earnedCalc) ?? '–'} SR; the senior manager can override it.`}</p>` : ''}</div>
     ${r.missing.length ? `<p class="hint warnline">Missing: ${esc(r.missing.join(', '))}. The final ranking uses the other KPIs until ${r.missing.length > 1 ? 'they have a value' : 'it has a value'}: from the quality EVAL, or typed below (the month\'s figures, or one person\'s value).</p>` : ''}
     <div class="formbtns" style="margin-top:8px"><button class="btn sm" data-kpipdf="${esc(pid)}">PDF card</button><button class="btn sm" data-kpicopy="${esc(pid)}">Copy for email</button><button class="btn sm" data-kpixl="${esc(pid)}">Excel</button></div></section>`;
 }
@@ -28578,14 +28631,19 @@ function undoAutoLink(pid) {
 }
 
 // ---- People: cards (default) or the table for bulk edits
+/** a person who has left (Inactive) and is in none of the month's exports: kept under Resigned people, out of the everyday list and
+    off the incentive sheet; one who left during the month is still in the exports, so their month stays where it is (HR keeps it) */
+const inSheets = p => { const m = state.byId.get(p._id); return !!(m && m.any); };
+const resigned = p => p.status === 'Inactive' && !inSheets(p);
 const RF = {
-  all: () => true,
-  inactive: p => p.status === 'Inactive',
+  all: p => !resigned(p),
+  inactive: p => p.status === 'Inactive' && !resigned(p),
+  resigned,
   sys: p => !!normSpace(p.sys),
   noid: p => !Core.cleanId((effP(p._id) || p).nid),
   nomatch: p => { const m = state.byId.get(p._id); return !!state.ctx && !!normSpace(p.name) && (!m || !m.any); },
 };
-const RF_LABEL = { all: 'All', inactive: 'Inactive', sys: 'Has system name', noid: 'Missing ID', nomatch: 'Not in exports' };
+const RF_LABEL = { all: 'All', inactive: 'Left this month', resigned: 'Resigned people', sys: 'Has system name', noid: 'Missing ID', nomatch: 'Not in exports' };
 function filtered() {
   const q = normName(state.rq), f = RF[state.rf] || RF.all;
   return state.roster.filter(p => (!state.rteam || (p.team || '') === state.rteam) && (!q || normName(`${p.name} ${p.nid} ${p.sys} ${(effP(p._id) || p).nid} ${akaOf(p).join(' ')}`).includes(q)) && f(p));
@@ -29056,7 +29114,7 @@ function ecardHtml(m) {
   return `<button class="ecard" data-open="${esc(p._id)}" data-agent="${esc(p._id)}" aria-label="${esc(nm)}, open the profile">
     <span class="atop"><span class="av" aria-hidden="true"${avStyle(nm)}>${esc(initials(nm))}</span><span class="who"><b dir="auto">${esc(nm)}</b>${spvLine(p._id)}<small>${esc(id || 'No National ID')} · ${esc(p.brand || '–')} · ${esc(p.team || '–')}</small></span></span>
     <span class="big">${m.avg == null ? '<b>–</b>' : below ? belowB(m.avg, pct(m.avg, 1)) : `<b>${pct(m.avg, 1)}</b>`}<i>Adherence</i></span>
-    <span class="astats"><span><b>${K ? pct1(K.res.finalPct) : '–'}</b><i>Final</i></span>${srHidden() ? `<span><b>${K && K.res.elig ? (K.res.elig.ok ? 'Yes' : 'No') : '–'}</b><i>Eligible</i></span>` : `<span><b>${K && K.res.earned != null ? K.res.earned : '–'}</b><i>Earned SR</i></span>`}<span><b>${m.inDed ? (m.ded ?? 0) : mss(m.aht)}</b><i>${m.inDed ? 'Ded. min' : 'AHT'}</i></span></span>${pfl}${wfl}</button>`;
+    <span class="astats"><span><b>${K ? pct1(K.res.finalPct) : '–'}</b><i>Final</i></span>${srHidden() ? `<span><b>${K && K.res.elig ? (K.res.elig.ok ? 'Yes' : 'No') : '–'}</b><i>Eligible</i></span>` : `<span><b>${K ? srWhole(K.res.earned) ?? '–' : '–'}</b><i>Earned SR</i></span>`}<span><b>${m.inDed ? (m.ded ?? 0) : mss(m.aht)}</b><i>${m.inDed ? 'Ded. min' : 'AHT'}</i></span></span>${pfl}${wfl}</button>`;
 }
 function employeesHtml() {
   const L0 = state.model.filter(m => m.shown), teams = teamOrder(L0.map(m => m.p.team || ''));
@@ -30471,6 +30529,18 @@ function srHidden() { return rolesNow().every(r => ['spv', 'user'].includes(r));
 function canCycle() { return hasRole('senior', 'admin'); }
 function whoNow() { const u = Auth.user(); return u ? (u.name || u.username || u.email || '') : ''; }
 const unitOf = p => `${p.brand || '–'} · ${p.team || '–'}`;
+/** a team filter's choice: a team of one brand ('Virgin · CC'), or a department across the brands ('dep:CC') */
+const unitMatch = (unit, U) => !U || (U.startsWith('dep:') ? String(unit).split(' · ').slice(1).join(' · ').toUpperCase() === U.slice(4) : unit === U);
+const unitLabel = U => (U.startsWith('dep:') ? `${U.slice(4)} · all brands` : U);
+/** the team filter's options: All teams; each department that more than one brand has, its brands together (CC · all brands:
+    Virgin, FRiENDi and FRiENDi Pay); then each brand's team */
+function unitOptsHtml(units, cur) {
+  const dep = u => String(u).split(' · ').slice(1).join(' · ').toUpperCase(), D = new Map();
+  for (const u of units) { const d = dep(u); if (d && d !== '–') D.set(d, [...(D.get(d) || []), u]); }
+  const deps = [...D.entries()].filter(([, L]) => L.length > 1).map(([d]) => d);
+  const o = (v, l) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`;
+  return o('', 'All teams') + (deps.length ? `<optgroup label="A department, every brand">${deps.map(d => o('dep:' + d, `${d} · all brands`)).join('')}</optgroup><optgroup label="One brand's team">${units.map(u => o(u, u)).join('')}</optgroup>` : units.map(u => o(u, u)).join(''));
+}
 const unitRank = u => { const [b, t] = u.split(' · '); return (['Virgin', 'Friendi', 'Friendi Pay'].indexOf(b) + 1 || 9) * 100 + (DEP_ORDER.indexOf(t) + 1 || 99); };
 const sortUnits = (a, b) => unitRank(a) - unitRank(b) || a.localeCompare(b);
 const byExp = (a, b) => String(a.exp || a.n || '').localeCompare(String(b.exp || b.n || ''));
@@ -30544,6 +30614,7 @@ function watchShared(db) {
   watchDaily(db); watchInter(db);
   try { db.doc('config/contacts').get().then(s => { if (s.exists) { state.contacts = s.data(); if (state.ws === 'cycle') renderWs(); } }).catch(() => {}); } catch (e) { /* none: the drafts open with nobody in To */ }
   try { db.doc('config/inclist').get().then(s => { if (s.exists) { const d = s.data(); if (d && Array.isArray(d.items)) { state.incList = d; if (state.ws === 'cycle') renderWs(); } } }).catch(() => {}); } catch (e) { /* the usual list */ }
+  try { db.doc('config/notours').get().then(s => { if (s.exists) { const d = s.data(); if (d && Array.isArray(d.items)) { state.notOurs = d; state.notOursVer++; state.issues = computeIssues(); render(); } } }).catch(() => {}); } catch (e) { /* nobody deleted */ }
   try { db.doc('config/spvcard').get().then(s => { if (s.exists) state.spvCard = s.data(); }).catch(() => {}); } catch (e) { /* none */ }
   try { db.doc('config/calendar').get().then(s => { if (s.exists) { state.calCfg = s.data(); if (state.ws !== 'build') renderWs(); } }).catch(() => {}); } catch (e) { /* none */ }
   loadPeople();
@@ -30982,24 +31053,28 @@ function renderResults() {
   if (!k || !D) { body.innerHTML = k && upNoteHtml(k) ? `${upNoteHtml(k)}${emptyCard(`${ymLabel(k)} is not counted yet`, 'Its saved uploads are counted in Build, then the month shows here.')}` : emptyCard('No months yet', 'The month appears here as soon as the WFM team starts building it.'); return; }
   if (locked) loadFrozen(k);
   const map = rowsByPid(k), P = rosterRows(), items = P.map(p => { const pp = effP(p._id) || p; return { p, exp: gname(pp) || p.name, unit: unitOf(p), r: map.get(p._id) || null, os: oneStatus(p._id, k), spv: spvOf(p._id).map(a => a.name).join(', ') }; }).filter(x => x.r);
-  const A = aggRows(items.map(x => x.r)), held = items.filter(x => x.os.st === 'held' || x.os.st === 'closed').length;
-  const tiles = tileW(String(items.length), 'agents in the results', ymLabel(k)) + tileW(pct(A.adh, 1), 'adherence', `${A.below} under ${pct(set.target, 0)}`, A.adh != null && A.adh < set.target ? 'alert' : '')
+  // every agent: the filters (a team, a department across the brands, a supervisor, who is shown, a name); the tiles count what
+  // they leave on screen
+  const units = [...new Set(items.map(x => x.unit))].sort(sortUnits);
+  const q = normName(state.resQ), U = state.resUnit, SP = state.resSpv;
+  const SHOW = [['', 'Everyone', () => true], ['no', 'Not eligible', x => !!(x.r._el && !x.r._el.ok)], ['decided', 'Decided by hand', x => !!(x.r._adj && x.r._adj.elig != null)], ['changed', 'Changed by hand', x => !!x.r._adj],
+    ['zero', 'No earned SR', x => !(x.r.earned > 0)], ['below', 'Below the adherence target', x => x.r.adh != null && x.r.adh < set.target]];
+  const shown = SHOW.find(z => z[0] === state.resShow) || SHOW[0];
+  let L = items.filter(x => unitMatch(x.unit, U) && (!SP || (SP === '-' ? !x.spv : x.p.spv === SP)) && (!q || normName(`${x.exp} ${x.p.name} ${(effP(x.p._id) || x.p).nid}`).includes(q)) && shown[2](x));
+  const filtered = L.length !== items.length || !!(U || SP || q || state.resShow);
+  const A = aggRows(L.map(x => x.r)), held = L.filter(x => x.os.st === 'held' || x.os.st === 'closed').length;
+  const what = [U ? unitLabel(U) : '', SP ? (SP === '-' ? 'no supervisor' : (spvList().find(a => a.pid === SP) || {}).name || '') : '', state.resShow ? shown[1].toLowerCase() : '', q ? `"${state.resQ}"` : ''].filter(Boolean).join(' · ');
+  const tiles = tileW(String(L.length), filtered ? 'agents shown' : 'agents in the results', filtered ? `of ${items.length} · ${what}` : ymLabel(k)) + tileW(pct(A.adh, 1), 'adherence', `${A.below} under ${pct(set.target, 0)}`, A.adh != null && A.adh < set.target ? 'alert' : '')
     + tileW(pct1(A.fin), 'final % (KPI)', 'average of the scorecards') + tileW(A.earned == null ? '–' : Math.round(A.earned).toLocaleString('en-US'), 'earned SR', 'incentives in total')
     + tileW(A.ded == null ? '–' : Math.round(A.ded).toLocaleString('en-US'), 'deduction minutes', 'Virgin · CC scope') + tileW(A.exc == null ? '–' : String(A.exc), 'exceptions', 'from the daily review rules')
-    + tileW(`${held} / ${items.length}`, 'one-to-ones held', items.length ? pr1(held / items.length) : '');
+    + tileW(`${held} / ${L.length}`, 'one-to-ones held', L.length ? pr1(held / L.length) : '');
   // by team
-  const units = [...new Set(items.map(x => x.unit))].sort(sortUnits);
   const uRow = (label, L) => { const a = aggRows(L.map(x => x.r)), h = L.filter(x => x.os.st === 'held' || x.os.st === 'closed').length; return `<tr><td>${esc(label)}</td><td class="r">${L.length}</td><td class="r num">${pct(a.adh, 1)}</td><td class="r num">${a.below}</td><td class="r num">${mss(a.aht)}</td><td class="r num">${pct1(a.fin)}</td><td class="r num">${a.earned == null ? '–' : Math.round(a.earned).toLocaleString('en-US')}</td><td class="r num">${a.ded == null ? '–' : Math.round(a.ded).toLocaleString('en-US')}</td><td class="r num">${a.exc == null ? '–' : a.exc.toLocaleString('en-US')}</td><td class="r">${progress(h, L.length)}</td></tr>`; };
   const teamTab = `<div class="card"><h2>By team</h2><div style="overflow-x:auto"><table class="teamtab"><thead><tr><th>Team</th><th class="r">Agents</th><th class="r">Adherence</th><th class="r">Below</th><th class="r">AHT</th><th class="r">Final %</th><th class="r">Earned SR</th><th class="r">Deduction</th><th class="r">Exceptions</th><th class="r">One-to-ones</th></tr></thead><tbody>${units.map(u => uRow(u, items.filter(x => x.unit === u))).join('')}${uRow('All', items)}</tbody></table></div></div>`;
   // by supervisor
   const S = spvList(), sRows = S.map(a => [a.name, items.filter(x => x.p.spv === a.pid)]).concat([['No supervisor', items.filter(x => !x.p.spv || !S.some(a => a.pid === x.p.spv))]]).filter(([, L]) => L.length);
   const spvTab = `<div class="card"><h2>By supervisor</h2><p class="cap">${S.length ? 'Each supervisor\'s agents, from the roster\'s Supervisor column.' : 'No supervisors yet: the WFM team fills the Supervisor column in the roster, or imports the Teams Distribution.'}</p><div style="overflow-x:auto"><table class="teamtab"><thead><tr><th>Supervisor</th><th class="r">Agents</th><th class="r">Adherence</th><th class="r">Below</th><th class="r">AHT</th><th class="r">Final %</th><th class="r">Earned SR</th><th class="r">Deduction</th><th class="r">Exceptions</th><th class="r">One-to-ones</th></tr></thead><tbody>${sRows.map(([n, L]) => uRow(n, L)).join('')}</tbody></table></div></div>`;
   // every agent
-  const q = normName(state.resQ), U = state.resUnit, SP = state.resSpv;
-  const SHOW = [['', 'Everyone', () => true], ['no', 'Not eligible', x => !!(x.r._el && !x.r._el.ok)], ['decided', 'Decided by hand', x => !!(x.r._adj && x.r._adj.elig != null)], ['changed', 'Changed by hand', x => !!x.r._adj],
-    ['zero', 'No earned SR', x => !(x.r.earned > 0)], ['below', 'Below the adherence target', x => x.r.adh != null && x.r.adh < set.target]];
-  const shown = SHOW.find(z => z[0] === state.resShow) || SHOW[0];
-  let L = items.filter(x => (!U || x.unit === U) && (!SP || (SP === '-' ? !x.spv : x.p.spv === SP)) && (!q || normName(`${x.exp} ${x.p.name} ${(effP(x.p._id) || x.p).nid}`).includes(q)) && shown[2](x));
   if (state.resSelK !== k) { state.resSel = new Set(); state.resSelK = k; }
   const keys = new Set(items.map(x => rowKey(x.r))); for (const rk of [...state.resSel]) if (!keys.has(rk)) state.resSel.delete(rk);   // gone from the month
   const COLS = [['name', 'Agent'], ['unit', 'Team'], ['spv', 'Supervisor'], ['adh', 'Adherence'], ['adhUnder', 'Days under'], ['aht', 'AHT'], ['ded', 'Deduction'], ['absent', 'Absent'], ['tardy', 'Tardy'], ['wfExc', 'Exceptions'], ['fin', 'Final %'], ['earned', 'Earned SR'], ['elig', 'Eligible'], ['one', 'One-to-one']];
@@ -31028,7 +31103,7 @@ function renderResults() {
   const selTd = x => `<td class="uxsel"><input type="checkbox" data-ressel="${esc(rowKey(x.r))}" aria-label="Select ${esc(x.exp)}"${sel.has(rowKey(x.r)) ? ' checked' : ''}></td>`;
   const bulk = sel.size ? `<div class="bulkbar" role="toolbar" aria-label="With the selected agents"><b>${plural(sel.size, 'agent')} selected</b>${canCycle() ? '<span class="bbgrp"><button class="btn sm" data-resbulk="yes">Eligible</button><button class="btn sm" data-resbulk="no">Not eligible</button><button class="btn sm ghost" data-resbulk="">By the rules</button></span>' : ''}<span class="bbgrp"><button class="btn sm ghost" data-resbulk="names"><svg width="14" height="14" aria-hidden="true"><use href="#i-copy"/></svg>Copy names</button><button class="btn sm ghost" data-resbulk="ids"><svg width="14" height="14" aria-hidden="true"><use href="#i-copy"/></svg>Copy IDs</button></span><button class="linkbtn" data-resbulk="clear">Clear</button></div>` : '';
   const agentTab = `<div class="card"><div class="cardhead"><div><h2>Every agent</h2><p class="cap">${edit ? 'The month is final. You can change Final %, Earned SR and who is eligible; each change is logged with your name.' : locked ? 'The month is final.' : `Draft numbers from the shared history.${canCycle() ? ` Eligibility follows the rules (${esc(eligText(k))}) unless you decide otherwise here; each decision is logged.` : ''}`}</p></div>
-    <div class="toolbar"><input type="search" data-resq value="${esc(state.resQ)}" placeholder="Search name or ID" aria-label="Search"><select class="cell" data-resunit aria-label="Team"><option value="">All teams</option>${units.map(u => `<option${u === U ? ' selected' : ''}>${esc(u)}</option>`).join('')}</select><select class="cell" data-resspv aria-label="Supervisor"><option value="">All supervisors</option>${spvList().map(a => `<option value="${esc(a.pid)}"${a.pid === SP ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}<option value="-"${SP === '-' ? ' selected' : ''}>No supervisor</option></select><select class="cell" data-resshow aria-label="Show">${SHOW.map(([v, l, f]) => `<option value="${v}"${v === shown[0] ? ' selected' : ''}>${esc(l)}${v ? ` · ${items.filter(f).length}` : ''}</option>`).join('')}</select></div></div>
+    <div class="toolbar"><input type="search" data-resq value="${esc(state.resQ)}" placeholder="Search name or ID" aria-label="Search"><select class="cell" data-resunit aria-label="Team">${unitOptsHtml(units, U)}</select><select class="cell" data-resspv aria-label="Supervisor"><option value="">All supervisors</option>${spvList().map(a => `<option value="${esc(a.pid)}"${a.pid === SP ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}<option value="-"${SP === '-' ? ' selected' : ''}>No supervisor</option></select><select class="cell" data-resshow aria-label="Show">${SHOW.map(([v, l, f]) => `<option value="${v}"${v === shown[0] ? ' selected' : ''}>${esc(l)}${v ? ` · ${items.filter(f).length}` : ''}</option>`).join('')}</select></div></div>
     ${bulk}<div class="tablewrap restab"><table><thead><tr>${selTh}${COLS.map(th).join('')}</tr></thead><tbody>${L.map(x => `<tr${sel.has(rowKey(x.r)) ? ' class="sel"' : ''}>${selTd(x)}${COLS.map(([c]) => cell(x, c)).join('')}</tr>`).join('') || `<tr><td colspan="${COLS.length + 1}" class="empty">Nobody matches.</td></tr>`}</tbody></table></div></div>`;
   const log = D.final && (D.final.log || []).length ? `<details class="card wslog"><summary>Change log · ${plural(D.final.log.length, 'entry', 'entries')}</summary><ul class="ilist">${D.final.log.slice().reverse().map(e => `<li><span class="nm">${esc(e.what)}</span><span class="sg">${esc(e.by || '')} · ${esc(fmtWhen(e.at))}</span></li>`).join('')}</ul></details>` : '';
   const keepFocus = document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-resq]') ? document.activeElement.selectionStart : null;
@@ -31477,12 +31552,14 @@ function ksrcRowK(k, p, r) {
   }
   return null;
 }
+/** a person's own DRC-CSAT for a month, from the CSAT results file (null when the file does not have them) */
+function csatOwn(k, p) { const Q = k && p ? state.quality[k] : null, x = Q && Q.csatRows ? Q.csatRows[p._id] : null; return x && typeof x.v === 'number' && Number.isFinite(x.v) ? x.v : null; }
 /** DRC-CSAT is the same for every agent: one number per month, typed once (null when nobody typed it) */
 function csatAll(k) { const Q = k ? state.quality[k] : null, v = Q ? Q.csat : null; return typeof v === 'number' && Number.isFinite(v) ? v : null; }
 function fileValues(card, k, p, r) {
   const fr = kpiFileRowK(k, p, r), q = p ? qRow(k, p._id) : null, out = {}, csat = csatAll(k);
   for (const kk of card.kpis) if (kk.src === 'file') {
-    if (kk.id === 'csat' && csat != null) { out.csat = csat; continue; }
+    if (kk.id === 'csat') { const own = csatOwn(k, p); if (own != null) { out.csat = own; continue; } if (csat != null) { out.csat = csat; continue; } }   // their own CSAT (the CSAT file), else the month's typed score
     const fromQ = q && q.kpi ? q.kpi[kk.id] : null, fromF = Kpi.fileValue(kk, fr && fr.cols);
     out[kk.id] = ownerOf(kk) === 'quality' ? (fromQ != null ? fromQ : fromF) : (fromF != null ? fromF : fromQ);
     if (out[kk.id] == null) { const xr = ksrcRowK(k, p, r); out[kk.id] = Kpi.fileValue(kk, xr && xr.cols); }   // what the KPI file has not: a team's own workbook (the CT file's Utilization)
@@ -31607,6 +31684,39 @@ let autoMemo = null;
  * Signed on = Attend (or the late minutes, as the sheets had them), no sign-on = Absent, a leave activity = that leave,
  * no shift = OFF. Days after the last day in the timeline stay empty. The supervisor's corrections go on top.
  */
+// ---------------------------------------------------------------- the fingerprint reports (the SM team's attendance)
+let punchMemo = null;
+/** the month's punches by person: { byPid: Map(pid -> Map(day -> first punch time)), byFile: Map(file -> { people, matched, punches }),
+    first, last (the days of the month the reports cover), left: [names not on the roster] } */
+function punchIndex(Y, M) {
+  const D = punchDets(), key = D.map(d => d._uid).join(',') + '|' + Y + '-' + M + '|' + state.roster.length + '|' + state.ver + '|' + state.memoVer;
+  if (punchMemo && punchMemo.key === key) return punchMemo.out;
+  const byPid = new Map(), byFile = new Map(), left = new Set(), who = punchWho(rosterRows()); let first = 0, last = 0;
+  for (const d of D) {
+    const F = byFile.get(d.file) || { people: new Set(), matched: new Set(), punches: 0 }; byFile.set(d.file, F);
+    for (const x of d.data.punches) {
+      const t = new Date(x.t); if (t.getUTCFullYear() !== Y || t.getUTCMonth() + 1 !== M) continue;
+      const day = t.getUTCDate(); F.punches++; F.people.add(x.name); if (!first || day < first) first = day; if (day > last) last = day;
+      const pid = who(x.name); if (!pid) { left.add(x.name); continue; }
+      F.matched.add(x.name); if (!byPid.has(pid)) byPid.set(pid, new Map());
+      const m = byPid.get(pid); if (!m.has(day) || x.t < m.get(day)) m.set(day, x.t);   // the day's first punch: when they came
+    }
+  }
+  const out = { byPid, byFile: new Map([...byFile].map(([f, v]) => [f, { people: v.people.size, matched: v.matched.size, punches: v.punches }])), first, last, left: [...left] };
+  punchMemo = { key, out }; return out;
+}
+/** a fingerprint name -> the roster person: an attendance link made before, the same name (or system name, or a name they go by),
+    or one clear spelling; '' for nobody */
+function punchWho(R) {
+  const ex = new Map(); for (const p of R) for (const n of [p.name, p.sys, ...akaOf(p)]) { const k = normName(n); if (k) ex.set(k, ex.has(k) && ex.get(k) !== p._id ? '' : p._id); }
+  const memo = new Map();
+  return name => {
+    const k = normName(name); if (memo.has(k)) return memo.get(k);
+    let pid = (state.attLinks && state.attLinks.get(k)) || ex.get(k) || '';
+    if (!pid) { let best = null, bs = 0, sec = 0; for (const p of R) { const sc = Math.max(0, ...[p.name, p.sys].filter(x => normSpace(x)).map(x => Core.nameScore(name, x))); if (sc > bs) { sec = bs; bs = sc; best = p; } else if (sc > sec) sec = sc; } if (best && bs >= 0.86 && bs - sec >= 0.08) pid = best._id; }
+    memo.set(k, pid); return pid;
+  };
+}
 function autoAttendance(ctx) {
   const S = state.slots.schedule, TL = state.slots.timeline; if (!S || !TL || !ctx) return null;
   const Y = state.y, M = state.m, ND = Core.daysIn(Y, M);
@@ -31617,25 +31727,29 @@ function autoAttendance(ctx) {
     autoMemo = { key, R: Core.computeDayReview(S.dets, TL.dets, Y, M), last };
   }
   const { R, last } = autoMemo, TH = WF_T(), raw = new Map(ctx.rawAdh.map(x => [normName(x.name), x.days]));
-  const byPerson = new Map(), edits = attEditsOf(ymKey(Y, M)) || new Map();
+  const byPerson = new Map(), edits = attEditsOf(ymKey(Y, M)) || new Map(), PI = punchIndex(Y, M);
   let people = 0;
   for (const p of ctx.roster) {
-    const exp = normSpace(normSpace(p.sys) ? p.sys : p.name), ek = normName(exp), rv = R.get(ek), ed = edits.get(p._id);
-    if (!rv && !ed) continue;
+    const exp = normSpace(normSpace(p.sys) ? p.sys : p.name), ek = normName(exp), rv = R.get(ek), ed = edits.get(p._id), pp = PI.byPid.get(p._id);
+    if (!rv && !ed && !pp) continue;
     const days = new Array(ND).fill(null), auto = new Array(ND).fill(null);
     if (rv) {
-      const ad = raw.get(ek);
+      // a fingerprint report: a scheduled day with a punch is attended (late from the first punch); a day the timeline does not
+      // reach yet is the report's: no punch on a scheduled day it covers is Absent
+      const ad = raw.get(ek), upto = pp ? Math.max(last, PI.last) : last;
       for (const o of rv.days) {
-        if (o.day > last) continue;
-        const j = Core.judgeDay(o, ad ? ad[o.day - 1] ?? null : null, TH);
+        if (o.day > upto) continue;
+        const pt = pp ? pp.get(o.day) : undefined;
+        if (o.day > last && pt == null) { auto[o.day - 1] = o.leave ? leaveCode(o.leave) : !(o.sched > 0) ? 'OFF' : o.day >= PI.first ? 'Absent' : null; continue; }
+        const j = Core.judgeDay(pt != null ? { ...o, punch: pt } : o, ad ? ad[o.day - 1] ?? null : null, TH);
         auto[o.day - 1] = j.leave ? leaveCode(j.leave) : j.none ? 'OFF' : j.absent ? 'Absent' : j.late ? j.late : 'Attend';
       }
-      for (let i = 0; i < last; i++) if (auto[i] == null) auto[i] = 'OFF';
-    }
+      for (let i = 0; i < upto; i++) if (auto[i] == null) auto[i] = 'OFF';
+    } else if (pp) for (const [day] of pp) auto[day - 1] = 'Attend';   // no schedule for them: the days they came
     for (let i = 0; i < ND; i++) days[i] = auto[i];
     if (ed && ed.days) for (const [d, e] of Object.entries(ed.days)) { const i = +d - 1; if (i >= 0 && i < ND) days[i] = editedDay(days[i], e); }
     const t = days.reduce((a, v) => a + (typeof v === 'number' ? v : 0), 0);
-    byPerson.set(p._id, { days, auto, tardyFile: null, dayTardy: t, srcs: ['Genesys'], filled: days.filter(v => v != null).length, edited: ed ? Object.keys(ed.days || {}).length : 0 });
+    byPerson.set(p._id, { days, auto, tardyFile: null, dayTardy: t, srcs: pp ? ['Genesys', 'Fingerprint'] : ['Genesys'], filled: days.filter(v => v != null).length, edited: ed ? Object.keys(ed.days || {}).length : 0 });
     people++;
   }
   return { byPerson, files: [], unmatched: [], clashes: [], missing: [], partial: [], cross: [], idFills: [], fixes: [], warns: [], auto: true, last,
@@ -32050,6 +32164,8 @@ function qSaved() {
   return { links, no };
 }
 const qKey = n => normSpace(String(n || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, ''));
+/** the month's quality record holds the Final EVAL (its file, or rows typed by hand), not only the DRC-CSAT */
+const qHasEval = Q => !!(Q && (Q.src || Object.keys(Q.rows || {}).length || Object.keys(Q.leaders || {}).length));
 const qBrand = sheet => (/virgin/i.test(sheet || '') ? 'Virgin' : /fr[i]?endi/i.test(sheet || '') ? 'Friendi' : '');
 const qTeam = sec => { const m = /^\s*(CC|SM|CT|QA|WF)\b/i.exec(sec || ''); return m ? m[1].toUpperCase() : ''; };
 /** names in the EVAL -> roster people: the tool links every name it is sure of, links the likely ones for a glance,
@@ -32161,7 +32277,8 @@ async function importEval(ev, k, fileName) {
   for (const r of M.rows) { rows[r.pid] = qRowOf(r, rows[r.pid]); links[qKey(r.name)] = r.pid; }
   const leaders = { ...((cur && cur.leaders) || {}) };
   for (const l of M.leaders) { leaders[l.pid] = { n: l.name, items: l.items, how: l.how }; links[qKey(l.name)] = l.pid; }
-  const body = { k, src: fileName, at: new Date().toISOString(), by: whoNow(), rows, leaders, links, no: (cur && cur.no) || {}, check: M.check, unmatched: M.unmatched.map(qLeft), rsig: rosterSig(), log: (cur && cur.log) || [] };
+  const keep = {}; for (const f of ['csat', 'csatRows', 'csatLeft', 'csatSrc', 'csatLinks']) if (cur && cur[f] != null) keep[f] = cur[f];   // the DRC-CSAT stays with a newer EVAL
+  const body = { k, src: fileName, at: new Date().toISOString(), by: whoNow(), rows, leaders, links, no: (cur && cur.no) || {}, check: M.check, unmatched: M.unmatched.map(qLeft), rsig: rosterSig(), log: (cur && cur.log) || [], ...keep };
   await qWrite(k, body);
   const n = M.rows.length + M.leaders.length;
   markFresh('quality', `${ymLabel(k)}, ${plural(M.rows.length, 'agent')}${M.leaders.length ? `, ${plural(M.leaders.length, 'team lead')}` : ''}`);
@@ -32196,15 +32313,92 @@ function qMonths() { const s = new Set([...wsMonths(), ...Object.keys(state.qual
 function qMonthNow() { const L = qMonths(); if (!L.includes(state.qMonth)) { const w = wsMonthNow(); state.qMonth = w && L.includes(w) ? w : L[L.length - 1] || monthKey(); } return state.qMonth; }
 /** the KPIs the quality team owns somewhere in the scorecards: [{id, name}] */
 function qualityKpis() { const m = new Map(); for (const c of [...Object.values(curCards().teams), ...allTeamCards()]) for (const k of c.kpis) if (k.src === 'file' && ownerOf(k) === 'quality' && !m.has(k.id)) m.set(k.id, k.name); return [...m].map(([id, name]) => ({ id, name })); }
+// ---------------------------------------------------------------- DRC-CSAT by agent: the CSAT results workbook
+// The DRC's "CSAT" sheet (#, Name, Count Of Response, CSAT): each agent's own DRC-CSAT for the month, dropped with the Final EVAL
+// (one drop takes both) or alone. An agent's own CSAT counts for them; the month's score typed in the box counts for everyone the
+// file does not have. Names are linked as the EVAL's are (a name linked before keeps its link); the others are chosen by hand.
+const CSAT_V = /^(drc[\s-]*)?c[\s-]*sat(\s*%|\s*score)?$/i, CSAT_N = /count\s*of\s*respon|^responses?$|^surveys?$/i;
+/** the CSAT sheet's rows -> [{ name, v (0 to 1), c (responses) }], or null when the sheet is not that layout */
+function parseCsat(rows) {
+  const R = rows || [], t = v => normSpace(String(v ?? ''));
+  const h = R.findIndex(r => r && r.some(v => /^name$/i.test(t(v))) && r.some(v => CSAT_V.test(t(v))) && r.some(v => CSAT_N.test(t(v))));
+  if (h < 0) return null;
+  const H = R[h].map(t), cN = H.findIndex(v => /^name$/i.test(v)), cV = H.findIndex(v => CSAT_V.test(v)), cC = H.findIndex(v => CSAT_N.test(v)), out = [];
+  for (const r of R.slice(h + 1)) {
+    const name = t(r && r[cN]); if (!name || /^(total|grand total|overall|average)$/i.test(name)) continue;
+    const raw = r[cV]; let v = typeof raw === 'number' ? raw : parseFloat(String(raw ?? '').replace('%', ''));
+    if (!Number.isFinite(v)) continue;
+    if (typeof raw === 'string' && /%/.test(raw)) v /= 100; else if (v > 1.0001 && v <= 100) v /= 100;   // 91.3 or "91.3%" is 0.913
+    if (v < 0 || v > 1.0001) continue;
+    const c = cC >= 0 ? Number(r[cC]) : NaN;
+    out.push({ name, v: Math.round(Math.min(1, v) * 10000) / 10000, c: Number.isFinite(c) ? c : null });
+  }
+  return out.length ? out : null;
+}
+/** the month a CSAT file's name says ("CSAT Results - November": the latest November up to now), or '' */
+function csatMonthOf(fileName) {
+  const s = String(fileName || '').toLowerCase(), F = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+  const m = s.match(/(?:^|[^a-z])(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)(?![a-z])/); if (!m) return '';   // "CSAT_Results___November": underscores part the words too
+  const mi = F.findIndex(x => x.startsWith(m[1].slice(0, 3))) + 1, y0 = s.match(/(?:^|\D)(20\d\d)(?!\d)/), now = new Date();
+  return ymKey(y0 ? +y0[1] : mi <= now.getMonth() + 1 ? now.getFullYear() : now.getFullYear() - 1, mi);
+}
+/** a CSAT name -> the roster person: a link made before (the EVAL's or a CSAT name chosen by hand), the same name or system name,
+    or one clear spelling (nobody else almost as close); '' when it is to be chosen by hand */
+function csatWho(name, Q) {
+  const key = qKey(name), pid = ((Q && Q.links) || {})[key] || ((Q && Q.csatLinks) || {})[key] || qSaved().links[key];
+  if (pid && state.roster.some(p => p._id === pid)) return pid;
+  const R = rosterRows(), n = normName(name), ex = R.filter(p => [p.name, p.sys, ...akaOf(p)].some(x => x && normName(x) === n));
+  if (ex.length === 1) return ex[0]._id;
+  let best = null, bs = 0, sec = 0;
+  for (const p of R) { const sc = Math.max(0, ...[p.name, p.sys].filter(x => normSpace(x)).map(x => Core.nameScore(name, x))); if (sc > bs) { sec = bs; bs = sc; best = p; } else if (sc > sec) sec = sc; }
+  return best && bs >= 0.86 && bs - sec >= 0.08 ? best._id : '';
+}
+async function tryCsatFile(it, kForce) {
+  let sheets; try { sheets = await parseRaw(it.name, await it.file.arrayBuffer()); } catch (e) { return false; }
+  let L = null; for (const S of sheets || []) { const x = parseCsat(S.rows); if (x && (!L || x.length > L.length)) L = x; }
+  if (!L) return false;
+  if (!canQuality()) { toast('This is the DRC-CSAT results. The quality team (or an analyst) drops it on the Quality page.'); return true; }
+  const k = csatMonthOf(it.name) || kForce || qMonthNow();
+  await importCsat(L, k, it.name); state.qMonth = k; renderWs();
+  return true;
+}
+async function importCsat(L, k, fileName) {
+  if (monthLocked(k)) { toast(`${ymLabel(k)} is final; its DRC-CSAT cannot change any more.`); return; }
+  const cur = await qFresh(k), rows = {}, left = [], used = new Set();
+  for (const r of L) {
+    const pid = csatWho(r.name, cur), x = { n: r.name, v: r.v, ...(r.c != null ? { c: r.c } : {}) };
+    if (pid && !used.has(pid)) { used.add(pid); rows[pid] = x; } else left.push(x);
+  }
+  const src = { file: fileName, at: new Date().toISOString(), by: whoNow(), n: L.length }, n = Object.keys(rows).length;
+  await qEdit(k, Q => { Q.csatRows = rows; Q.csatLeft = left; Q.csatSrc = src; }, `DRC-CSAT by agent from ${fileName}: ${plural(n, 'agent')}${left.length ? `, ${left.length} to choose` : ''}`);
+  toast(`DRC-CSAT for ${ymLabel(k)}: ${plural(n, 'agent')} linked${left.length ? `, ${left.length} to choose by hand` : ''}. Each agent's own CSAT counts for them.`);
+}
+/** a CSAT name chosen by hand: its value goes to that person, and the link is kept for the next months */
+function csatPick(k, i, pid) {
+  const Q = state.quality[k], x = Q && (Q.csatLeft || [])[i]; if (!x || !pid) return;
+  const p = state.roster.find(q => q._id === pid); if (!p) return;
+  qEdit(k, Q2 => { const left = Q2.csatLeft || [], j = left.findIndex(y => y.n === x.n); if (j < 0) return; const [y] = left.splice(j, 1); Q2.csatRows = { ...(Q2.csatRows || {}), [pid]: y }; Q2.csatLinks = { ...(Q2.csatLinks || {}), [qKey(y.n)]: pid }; },
+    `DRC-CSAT: "${x.n}" is ${gname(effP(pid) || p) || p.name}`);
+}
+/** the CSAT file's part of the DRC-CSAT step: where it came from, the response-weighted overall, the names to choose */
+function csatFileHtml(k) {
+  const Q = state.quality[k], S = Q && Q.csatSrc; if (!S) return '';
+  const R = Object.values(Q.csatRows || {}), left = Q.csatLeft || [], can = canQuality() && !monthLocked(k);
+  const all = [...R, ...left], w = all.reduce((a, x) => a + (x.c || 0), 0), ov = w ? all.reduce((a, x) => a + x.v * (x.c || 0), 0) / w : null;
+  const opts = rosterRows().filter(p => p.status !== 'Inactive').sort((a, b) => (gname(a) || a.name).localeCompare(gname(b) || b.name)).map(p => `<option value="${esc(p._id)}">${esc(gname(effP(p._id) || p) || p.name)} · ${esc(unitOf(p))}</option>`).join('');
+  return `<div class="csatfile"><p class="hint"><b>${esc(S.file)}</b>: ${plural(R.length, 'agent')} with their own DRC-CSAT${left.length ? `, <span class="bad">${left.length} to choose</span>` : ''}${ov != null ? ` · overall ${pct(ov, 1)} over ${w.toLocaleString('en-US')} responses` : ''} · ${esc(S.by || '')} ${esc(S.at ? fmtWhen(S.at) : '')}</p>
+    ${left.length ? `<ul class="ilist csatleft">${left.map((x, i) => `<li><span class="nm" dir="auto">${esc(x.n)}</span><span class="sg">${pct(x.v, 1)}${x.c != null ? ` · ${plural(x.c, 'response')}` : ''}</span><span class="sp"></span>${can ? `<span class="acts"><select class="cell" data-csatpick="${i}" aria-label="Who ${esc(x.n)} is"><option value="">Choose who it is…</option>${opts}</select></span>` : ''}</li>`).join('')}</ul>` : ''}</div>`;
+}
+
 // ---------------------------------------------------------------- DRC-CSAT: one score for every agent, typed once a month
 /** the scorecards of a month that have DRC-CSAT ('CC, CT, QA') */
 function csatTeams(k) { const C = curCards(k); return Object.entries((C && C.teams) || {}).filter(([, c]) => (c.kpis || []).some(x => x.id === 'csat')).map(([t]) => t); }
 function csatBoxHtml(k, ctx) {
   const T = k ? csatTeams(k) : []; if (!T.length) return '';
-  const v = csatAll(k), can = canQuality() && !monthLocked(k), id = 'csat-' + ctx;
-  return `<div class="csatbox${v == null ? ' empty' : ''}"><label for="${id}"><b>DRC-CSAT</b><span>${esc(ymLabel(k))} · every agent</span></label>
+  const v = csatAll(k), can = canQuality() && !monthLocked(k), id = 'csat-' + ctx, Qf = state.quality[k], hasF = !!(Qf && Qf.csatSrc);
+  return `<div class="csatbox${v == null ? ' empty' : ''}"><label for="${id}"><b>DRC-CSAT</b><span>${esc(ymLabel(k))} · ${hasF ? 'everyone the CSAT file does not have' : 'every agent'}</span></label>
     ${can ? `<span class="csatin"><input id="${id}" class="cell" data-csat="${esc(k)}" value="${v == null ? '' : +(v * 100).toFixed(2)}" inputmode="decimal" placeholder="–" aria-describedby="${id}-h"><span aria-hidden="true">%</span></span>` : `<b class="num">${v == null ? '–' : esc(pct(v, 1))}</b>`}
-    <small id="${id}-h" class="uxhelp">${v == null ? `One score for the month: type it once and it counts for every agent in ${esc(T.join(', '))}. Empty: DRC-CSAT has no value this month.` : `Counts for every agent in ${esc(T.join(', '))}.`}</small></div>`;
+    <small id="${id}-h" class="uxhelp">${hasF ? (v == null ? `Each agent in the CSAT file has their own. One score typed here counts for everyone in ${esc(T.join(', '))} the file does not have. Empty: they have no DRC-CSAT this month.` : `Counts for everyone in ${esc(T.join(', '))} the CSAT file does not have; each agent in it has their own.`) : v == null ? `One score for the month: type it once and it counts for every agent in ${esc(T.join(', '))}. Empty: DRC-CSAT has no value this month. Or drop the CSAT results file: each agent gets their own.` : `Counts for every agent in ${esc(T.join(', '))}.`}</small></div>`;
 }
 /** the box on WFM team › Import and Review › KPI results, for the month being built; never redrawn under the cursor */
 function renderCsat() {
@@ -32261,22 +32455,25 @@ function renderQuality() {
   $('qualityBar').innerHTML = `<label class="wsfield"><span>Month</span><select class="cell" data-qmonth aria-label="Month">${qMonths().slice().reverse().map(x => `<option value="${x}"${x === k ? ' selected' : ''}>${esc(ymLabel(x))}${monthLocked(x) ? ' · final' : ''}</option>`).join('')}</select></label>
     <div class="wsacts"><button class="btn sm" data-x="quality"${Q || (monthData(k) || { rows: [] }).rows.length ? '' : ' disabled'} title="Quality results: a sheet per department, everyone with a quality KPI"><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Excel</button></div>`;
   const body = $('qualityBody');
-  const head = Q ? `<div class="wsstatus ${locked ? 'final' : 'draft'}"><span class="dot"></span><div><b>${locked ? 'Final' : 'Open'}</b> · Final EVAL <b>${esc(Q.src || 'typed by hand')}</b>, ${esc(Q.by || '')} ${esc(Q.at ? fmtWhen(Q.at) : '')}.${locked ? ` ${esc(ymLabel(k))} was ${esc(finalBy(k))}; nothing here can change.` : ' Changes count straight away in every scorecard.'}</div></div>`
+  const head = qHasEval(Q) ? `<div class="wsstatus ${locked ? 'final' : 'draft'}"><span class="dot"></span><div><b>${locked ? 'Final' : 'Open'}</b> · Final EVAL <b>${esc(Q.src || 'typed by hand')}</b>, ${esc(Q.by || '')} ${esc(Q.at ? fmtWhen(Q.at) : '')}.${locked ? ` ${esc(ymLabel(k))} was ${esc(finalBy(k))}; nothing here can change.` : ' Changes count straight away in every scorecard.'}</div></div>`
     + (qFixed(k) ? `<div class="banner info">${esc(ymLabel(k))}'s results came from the incentive file, so its scorecards are fixed: these numbers show on each agent's page but do not change the final %.${can ? ` If this EVAL is for another month, choose it: <select class="cell" data-qmove aria-label="Count it for">${qMonths().filter(x => x !== k && !monthLocked(x)).reverse().map(x => `<option value="${x}"${x === qMoveTo ? ' selected' : ''}>${esc(ymLabel(x))}${qFixed(x) ? '' : ' · built by the tool'}</option>`).join('')}</select> <button class="btn sm" data-qmovego>Count it for that month</button>` : ''}</div>` : '')
     : '';
   // the month's quality work, in the order it is done: the template, the Final EVAL, the names, the DRC-CSAT, the check, the objections
   const qSteps = o => {
-    const ofx = safeHtml(objFixHtml, 'quality'), csat = csatAll(k) != null, U0 = Q ? (Q.unmatched || []) : [];
+    const ofx = safeHtml(objFixHtml, 'quality'), csatF = !!(Q && Q.csatSrc), csat = csatAll(k) != null || (csatF && !(Q.csatLeft || []).length), U0 = Q ? (Q.unmatched || []) : [];
+    const EV = qHasEval(Q);   // a record that holds only the DRC-CSAT is not an EVAL yet
     const L = [
-      { id: 'qs-tpl', short: 'EVAL template', title: 'Get the EVAL template', done: !!Q, cap: 'An EVAL workbook with every agent\'s national ID: filled in and dropped back, every row links by its ID.',
+      { id: 'qs-tpl', short: 'EVAL template', title: 'Get the EVAL template', done: EV, cap: 'An EVAL workbook with every agent\'s national ID: filled in and dropped back, every row links by its ID.',
         acts: canQuality() ? '<button class="btn sm" data-qtpl><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>EVAL template with IDs</button>' : '' },
-      { id: 'qs-drop', short: 'Final EVAL', title: 'Drop the Final EVAL', done: !!Q, note: Q ? `${Q.src || 'typed by hand'} · ${Q.by || ''} ${Q.at ? fmtWhen(Q.at) : ''}` : '',
-        cap: 'The month\'s Final EVAL workbook (Virgin, FRiENDi and Leaders sheets). Names are matched to the roster; anything left over is linked in the next step.',
-        acts: can ? `<button class="btn sm${Q ? '' : ' primary'}" data-qdrop><svg width="14" height="14" aria-hidden="true"><use href="#i-up"/></svg>${Q ? 'Drop a newer EVAL' : 'Drop the Final EVAL'}</button>` : '',
-        body: Q ? '' : can ? '<div class="card qdrop" data-qdropzone><svg width="22" height="22" aria-hidden="true"><use href="#i-up"/></svg><b>Drop the Final EVAL here</b><span>or use the button above</span></div>' : `<div class="card empty"><b>No quality results for ${esc(ymLabel(k))} yet</b>The quality team has not added them yet.</div>` },
+      { id: 'qs-drop', short: 'Final EVAL', title: 'Drop the Final EVAL and the DRC-CSAT', done: EV, note: EV ? `${Q.src || 'typed by hand'} · ${Q.by || ''} ${Q.at ? fmtWhen(Q.at) : ''}${csatF ? ` · CSAT: ${Q.csatSrc.file}` : ''}` : csatF ? `CSAT: ${Q.csatSrc.file}; the Final EVAL still to come` : '',
+        cap: 'The month\'s Final EVAL workbook (Virgin, FRiENDi and Leaders sheets) and the DRC\'s CSAT results (each agent\'s CSAT): drop both at once, or one at a time. Names are matched to the roster; anything left over is linked in the next steps.',
+        acts: can ? `<button class="btn sm${EV ? '' : ' primary'}" data-qdrop><svg width="14" height="14" aria-hidden="true"><use href="#i-up"/></svg>${EV ? 'Drop newer files' : 'Drop the files'}</button>` : '',
+        body: EV ? '' : can ? '<div class="card qdrop" data-qdropzone><svg width="22" height="22" aria-hidden="true"><use href="#i-up"/></svg><b>Drop the Final EVAL and the CSAT results here</b><span>both at once, or one at a time · or use the button above</span></div>' : `<div class="card empty"><b>No quality results for ${esc(ymLabel(k))} yet</b>The quality team has not added them yet.</div>` },
       { id: 'qs-names', short: 'Names', title: 'Link every name', done: !!Q && !U0.length, note: Q ? (U0.length ? `${plural(U0.length, 'name')} need you` : 'every name linked') : '',
         cap: Q ? '' : 'The names the tool could not match to the roster show here, to link by hand.', body: o.unm || '' },
-      { id: 'qs-csat', short: 'DRC-CSAT', title: 'Type the month\'s DRC-CSAT', done: csat, body: csatBoxHtml(k, 'q') },   // only when a scorecard has DRC-CSAT
+      { id: 'qs-csat', short: 'DRC-CSAT', title: csatF ? 'The month\'s DRC-CSAT' : 'Type the month\'s DRC-CSAT', done: csat, note: csatF ? `${plural(Object.keys(Q.csatRows || {}).length, 'agent')} from the CSAT file${(Q.csatLeft || []).length ? `, ${(Q.csatLeft || []).length} to choose` : ''}` : '',
+        acts: can ? `<button class="btn sm" data-qdrop><svg width="14" height="14" aria-hidden="true"><use href="#i-up"/></svg>${csatF ? 'Drop a newer CSAT file' : 'Drop the CSAT file'}</button>` : '',
+        body: (csatBoxHtml(k, 'q') ? `${safeHtml(csatFileHtml, k)}${csatBoxHtml(k, 'q')}` : '') },   // only when a scorecard has DRC-CSAT
       { id: 'qs-check', short: 'Check and correct', title: 'Check and correct the quality KPIs', done: locked, note: locked ? 'the month is final' : '',
         cap: 'Each team\'s table and the team leads\' items. A change counts straight away in every scorecard, until the senior manager finalizes the month.', body: `${o.tab || ''}${o.lead || ''}` },
       { id: 'qs-obj', short: 'Objections', title: 'Fix the accepted objections', done: !ofx, note: ofx ? '' : 'none to fix', cap: 'Objections on a quality KPI the supervisors accepted: correct the value, then mark it fixed.', body: ofx },
@@ -32409,7 +32606,7 @@ async function exportQuality() {
     const rows = L.map(o => {
       const x = o.x, mine = new Set(((cardOf(o.p, k) || {}).kpis || []).map(z => z.id)), tpl = qTplOf(o.p, k);
       const own = f => (f === 'callqa' || f === 'emp' || f === 'fcr' ? tpl !== 'ct' : f === 'qa' ? tpl === 'ct' : f === 'final' ? true : mine.has(f));   // a column that is not this person's stays empty
-      const val = f => { if (!own(f) || (x && x.status)) return null; const v = x ? qVal(x, f) : null; return v != null ? v : f === 'csat' && mine.has('csat') ? csat : null; };
+      const val = f => { if (!own(f) || (x && x.status)) return null; const v = x ? qVal(x, f) : null; return v != null ? v : f === 'csat' && mine.has('csat') ? csatOwn(k, o.p) ?? csat : null; };   // their own CSAT (the CSAT file), else the month's
       const note = x && x.status ? x.status : x ? '' : leads.has(o.pid) ? 'Team lead: items on the Team leads sheet' : [...mine].some(id => ['qobs', 'emp', 'fcr', 'qa'].includes(id)) ? 'No evaluation' : '';
       const n = ((x && x.crit) || []).reduce((a, c) => a + (+c.n || 1), 0);
       return [nm(o), Core.cleanId((effP(o.pid) || o.p).nid) || '', o.p.brand || '', o.p.team || '', spvOf(o.pid).map(a => a.name).join(', '),
@@ -32423,10 +32620,21 @@ async function exportQuality() {
 }
 // events
 $('qualityBar').addEventListener('change', e => { if (e.target.matches('[data-qmonth]')) { state.qMonth = e.target.value; renderWs(); } });
-$('qualityBody').addEventListener('change', e => { if (e.target.matches('[data-qmove]')) qMoveTo = e.target.value; });
+$('qualityBody').addEventListener('change', e => { if (e.target.matches('[data-qmove]')) qMoveTo = e.target.value; if (e.target.matches('[data-csatpick]') && e.target.value) csatPick(qMonthNow(), +e.target.dataset.csatpick, e.target.value); });
 $('qualityBody').addEventListener('click', e => { if (e.target.closest('[data-qmovego]')) { const s = $('qualityBody').querySelector('[data-qmove]'); qMove(qMonthNow(), (s && s.value) || qMoveTo); } });
-const qPicker = Object.assign(document.createElement('input'), { type: 'file', accept: '.xlsx,.xlsm,.xlsb', hidden: true, id: 'qPicker' }); document.body.appendChild(qPicker);
-qPicker.addEventListener('change', async () => { const f = qPicker.files[0]; qPicker.value = ''; if (!f) return; const ok = await tryEvalFile({ name: f.name, file: f }, null, qMonthNow()); if (!ok) toast(`${f.name} does not look like the Final EVAL (no "Agent Name" with Call QA or Final Score).`); });
+const qPicker = Object.assign(document.createElement('input'), { type: 'file', accept: '.xlsx,.xlsm,.xlsb', multiple: true, hidden: true, id: 'qPicker' }); document.body.appendChild(qPicker);
+/** files for the Quality page, one drop or one choice: each is the Final EVAL or the DRC-CSAT results; anything else is said */
+async function qFiles(list) {
+  const no = [];
+  for (const f of [...list]) {
+    const it = { name: f.name, file: f };
+    if (await tryEvalFile(it, null, qMonthNow())) continue;
+    if (await tryCsatFile(it, qMonthNow())) continue;
+    no.push(f.name);
+  }
+  if (no.length) toast(`${no.join(', ')}: not the Final EVAL (no "Agent Name" with Call QA or Final Score) and not the CSAT results (no Name, Count Of Response and CSAT).`);
+}
+qPicker.addEventListener('change', async () => { const L = [...qPicker.files]; qPicker.value = ''; if (L.length) await qFiles(L); });
 $('v-quality').addEventListener('click', e => {
   if (e.target.closest('[data-qdrop], [data-qdropzone]')) { qPicker.click(); return; }
   if (e.target.closest('[data-x="quality"]')) { exportQuality(); return; }
@@ -37092,7 +37300,7 @@ function renderAgentsWs() {
     <div class="wsacts"><button class="btn sm" data-x="agents"${k ? '' : ' disabled'}><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Excel</button></div>`;
   const body = $('wfmBody');
   if (!k) { body.innerHTML = emptyCard('No months yet', 'The agents show here as soon as a month is saved.'); return; }
-  const q = normName(state.agQ), L = L0.filter(x => (!state.agUnit || x.unit === state.agUnit) && (!state.agSpv || x.p.spv === state.agSpv) && (!q || normName(`${x.exp} ${x.p.name} ${x.spv}`).includes(q)));
+  const q = normName(state.agQ), L = L0.filter(x => unitMatch(x.unit, state.agUnit) && (!state.agSpv || x.p.spv === state.agSpv) && (!q || normName(`${x.exp} ${x.p.name} ${x.spv}`).includes(q)));
   const hasInter = L.some(x => x.I), cols = AGC.filter(c => !(c[0] === 'earned' && srHidden()) && (state.agCols === 'all' || c[5] === state.agCols || (state.agCols === 'core' && c[5] === 'core')) && (c[5] !== 'inter' || hasInter) && L.some(x => c[2](x.r, x.I) != null));
   // quartiles: the best and worst quarter of each measure
   const qs = {}; for (const c of cols) { if (!c[4]) continue; const v = L.map(x => c[2](x.r, x.I)).filter(x => x != null).sort((a, b) => a - b); if (v.length >= 8) qs[c[0]] = [v[Math.floor(v.length * 0.25)], v[Math.floor(v.length * 0.75)]]; }
@@ -37106,7 +37314,7 @@ function renderAgentsWs() {
   const th = (c, l, r) => `<th class="${r ? 'r' : ''}"><button class="linkbtn" data-agsort="${c}">${esc(l)}${sc === c ? (dir < 0 ? ' ↓' : ' ↑') : ''}</button></th>`;
   const keep = document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-agq]') ? document.activeElement.selectionStart : null;
   body.innerHTML = `${statusBanner(k)}<div class="tiles wstiles">${tiles}</div><div class="card"><div class="cardhead"><div><h2>Every agent · ${esc(ymLabel(k))}</h2><p class="cap">Green: the best quarter of the month on that measure; red: the worst quarter. ${hasInter ? 'The interactions columns come from the interactions export.' : 'Add the interactions export (Interactions tab) for calls, hang-ups, drops and repeat callers per agent.'}</p></div>
-    <div class="toolbar"><input type="search" data-agq value="${esc(state.agQ)}" placeholder="Search name or supervisor" aria-label="Search"><select class="cell" data-agunit aria-label="Team"><option value="">All teams</option>${units.map(u => `<option${u === state.agUnit ? ' selected' : ''}>${esc(u)}</option>`).join('')}</select><select class="cell" data-agspv aria-label="Supervisor"><option value="">All supervisors</option>${S.map(a => `<option value="${esc(a.pid)}"${a.pid === state.agSpv ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div></div>
+    <div class="toolbar"><input type="search" data-agq value="${esc(state.agQ)}" placeholder="Search name or supervisor" aria-label="Search"><select class="cell" data-agunit aria-label="Team">${unitOptsHtml(units, state.agUnit)}</select><select class="cell" data-agspv aria-label="Supervisor"><option value="">All supervisors</option>${S.map(a => `<option value="${esc(a.pid)}"${a.pid === state.agSpv ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div></div>
     <div class="tablewrap restab agtab"><table><thead><tr>${th('name', 'Agent')}${th('unit', 'Team')}${th('spv', 'Supervisor')}${cols.map(c => th(c[0], c[1], true)).join('')}</tr></thead><tbody>
     ${L.map(x => `<tr><td><button class="linkbtn nm" data-open="${esc(x.p._id)}" data-agent="${esc(x.p._id)}" dir="auto">${esc(x.exp)}</button></td><td>${esc(x.unit)}</td><td>${esc(x.spv || '–')}</td>${cols.map(c => { const v = c[2](x.r, x.I); return `<td class="r num${tag(c, v)}">${v == null ? '–' : esc(c[3](v))}</td>`; }).join('')}</tr>`).join('') || `<tr><td colspan="${3 + cols.length}" class="empty">Nobody matches.</td></tr>`}
     </tbody></table></div></div>${scatterHtml(L, k)}`;
@@ -37180,6 +37388,7 @@ async function wsDrop(files) {
     if (K.route === 'rb' && canDailyTool() && v.level === 'sure') { rb.push(f); continue; }
     if (state.ws === 'results' && K.old) { old.push(f); continue; }
     if (state.ws === 'quality' && v.kind === 'evalBook' && canQuality()) { const ok = await tryEvalFile({ name: f.name, file: f }, null, qMonthNow()); if (ok) continue; }
+    if (state.ws === 'quality' && canQuality() && /\.(xlsx|xlsm|xlsb)$/i.test(f.name) && await tryCsatFile({ name: f.name, file: f }, qMonthNow())) continue;   // the DRC-CSAT results, with the EVAL or alone
     what.push({ file: f, v });
   }
   if (rb.length) { if (state.wfmTab !== 'run') { state.wfmTab = 'run'; renderWs(); } rbAddFiles(rb); }
@@ -37463,7 +37672,7 @@ function meLeaveHtml(S) {
 // as an update), so the workbook, the final email (its list of what changed) and the agent's page follow. Undo takes them back.
 // An exception (PC loading, an excuse, a time like 4:00 PM - 4:30 PM) is kept on the day as { x: 1, exc, why }: the day stays as the
 // data has it, its lateness excused, and its minutes (or the whole day) come off the conformance deduction in every sheet.
-Object.assign(state, { updText: '', updRes: null, updFrom: '', updPick: {}, updOn: {}, updNote: '', updBusy: false });
+Object.assign(state, { updText: '', updRes: null, updFrom: '', updPick: {}, updOn: {}, updNote: '', updBusy: false, updSame: false, updDoneOpen: false });
 const canUpd = () => canWfmMail();
 const updShown = () => state.ws === 'wfm' && state.wfmTab === 'emails' && state.mailSub !== 'daily' && canUpd();
 /** the month the corrections are for: the deduction email's */
@@ -37525,7 +37734,9 @@ function renderUpd() {
   let prev = '';
   if (R) {
     const G = updRowsOf(R), n = G.reduce((a, x) => a + x.rows.filter(r => r.on).length, 0), people = G.filter(x => x.rows.some(r => r.on)).length;
-    const grp = G.map(({ g, gi, pid, exact, rows }) => {
+    // the days that are so already (applied before) are hidden unless asked for: what is left is what this paste changes
+    const sameN = G.reduce((a, x) => a + x.rows.filter(r => r.same).length, 0), showSame = !!state.updSame;
+    const grp = G.map(x => ({ ...x, rows: showSame ? x.rows : x.rows.filter(r => !r.same) })).filter(x => x.rows.length || !x.pid).map(({ g, gi, pid, exact, rows }) => {
       const p = pid ? state.roster.find(x => x._id === pid) : null;
       const who = p && !exact ? `<b dir="auto">${esc(supName(pid) || p.name)}</b><span class="sg">${esc([p.brand, p.team].filter(Boolean).join(' · '))}</span>${g.who.name && normName(g.who.name) !== normName(p.name) ? `<span class="sg" dir="auto">from “${esc(g.who.name)}”</span>` : ''}`
         : g.cands && g.cands.length ? `<label class="updpick"><span class="sr">Who is “${esc(g.who.name)}”?</span><select class="cell" data-updwho="${gi}"><option value="">Choose who “${esc(g.who.name)}” is</option>${g.cands.map(c => { const q = state.roster.find(x => x._id === c); return q ? `<option value="${esc(c)}"${c === exact ? ' selected' : ''}>${esc(supName(c) || q.name)} · ${esc([q.brand, q.team].filter(Boolean).join(' '))}</option>` : ''; }).join('')}</select></label>`
@@ -37539,7 +37750,8 @@ function renderUpd() {
     }).join('');
     const bad = R.bad.length ? `<details class="updbad" open><summary>${plural(R.bad.length, 'line')} not read</summary><ul>${R.bad.slice(0, 30).map(b => `<li><span dir="auto">${esc(b.text)}</span> <span class="subtle">${esc(b.why)}</span></li>`).join('')}</ul></details>` : '';
     const none = !R.groups.length && !R.bad.length ? '<p class="hint">Nothing to change was found. Paste the table (Name and the days, like 27-Oct; or a day, a name and the reason on each line), or type a line like: set Nawaf as absent on 10 Oct.</p>' : '';
-    prev = `<div class="updprev" aria-live="polite"><p class="hint">Read from ${esc(state.updFrom || 'the box')}: ${plural(R.groups.length, 'person', 'people')}${R.table ? ' from a table' : ''}. Untick a day to leave it as it is.</p>${grp}${bad}${none}
+    const sameL = sameN ? `<p class="hint">${plural(sameN, 'day')} already so (applied before) ${showSame ? 'shown' : 'hidden'}. <button type="button" class="linkbtn" data-updsame>${showSame ? 'Hide them' : 'Show them'}</button></p>` : '';
+    prev = `<div class="updprev" aria-live="polite"><p class="hint">Read from ${esc(state.updFrom || 'the box')}: ${plural(R.groups.length, 'person', 'people')}${R.table ? ' from a table' : ''}. Untick a day to leave it as it is.</p>${sameL}${grp}${bad}${none}
       <div class="acts updgo">${n && updCanRebuild() ? '<button class="btn primary" data-updrebuild>Apply and rebuild</button>' : ''}<button class="btn${n && updCanRebuild() ? '' : ' primary'}" data-updapply${n ? '' : ' disabled'}>${n ? `Apply ${plural(n, 'change')}${people > 1 ? ` for ${people} people` : ''}` : 'Nothing to apply'}</button><button class="btn ghost" data-updclear>Clear</button></div></div>`;
   }
   // what was applied from here over the period: each month's days in it (a final month's: the deduction's own corrections)
@@ -37565,7 +37777,7 @@ function renderUpd() {
       <div class="acts updacts"><button class="btn" data-updread${state.updBusy ? ' disabled' : ''}>${state.updBusy ? '<span class="spin" aria-hidden="true"></span>Reading…' : 'Read'}</button><button class="btn ghost" data-updfile>Choose a file</button><span class="hint">or drop the email or the sheet here</span>
       <input type="file" hidden multiple data-updpick accept=".msg,.eml,.xlsx,.xlsm,.xls,.csv,.txt,.png,.jpg,.jpeg"></div></div>
     ${state.updNote ? `<p class="hint warnline">${esc(state.updNote)}</p>` : ''}${prev}
-    ${done.length ? `<div class="upddone"><h3>Applied from here for ${esc(P.label)}</h3><ul class="ilist">${done.join('')}</ul></div>` : ''}</section>`;
+    ${done.length ? `<details class="upddone" data-upddone${state.updDoneOpen ? ' open' : ''}><summary>Applied from here for ${esc(P.label)} · ${plural(done.length, 'person', 'people')}</summary><ul class="ilist">${done.join('')}</ul></details>` : ''}</section>`;
   if (fsel) { const f = host.querySelector(fsel); if (f) f.focus(); }
 }
 /** read what is in the box */
@@ -37691,7 +37903,10 @@ $('wfmUpd').addEventListener('click', e => {
   else if (t.matches('[data-updapply]')) updApply();
   else if (t.matches('[data-updrebuild]')) askUpdRebuild(t);
   else if (t.matches('[data-updrm]')) updRemove(t.dataset.updrm);
+  else if (t.matches('[data-updsame]')) { state.updSame = !state.updSame; renderUpd(); const b = $('wfmUpd').querySelector('[data-updsame]'); if (b) b.focus(); }
 });
+// the applied list stays folded unless opened (kept while the page is open)
+$('wfmUpd').addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details[data-upddone]')) state.updDoneOpen = d.open; }, true);
 $('wfmUpd').addEventListener('change', e => {
   const t = e.target;
   if (t.matches('[data-updpick]')) { if (t.files && t.files.length) updFiles(t.files); t.value = ''; return; }
@@ -41881,15 +42096,39 @@ function unsayNo(name, pid) { const k = qKey(name), L = (state.nameMemo.no[k] ||
 // ---------------------------------------------------------------- the Genesys names of this month, and the ones earlier incentive files wrote next to a National ID
 let gnMemo = null;
 /** normName -> { name, key, where: Set('adh'|'aht'|'sch'|'tl'|'perf'), pids: the roster people it matches } */
+// ---- names that are not ours: technical staff and others who are on the exports but never work with the team. Deleted once, they
+// are asked about nowhere again (Resolve, Match system names, the checks); kept in the shared data (config/notours) with who
+// deleted them and when, so one deleted by mistake is restored from Resolve's Deleted list
+Object.assign(state, { notOurs: null, notOursVer: 0, rsvDelOpen: false });
+const notOursList = () => (state.notOurs && Array.isArray(state.notOurs.items) ? state.notOurs.items.filter(x => x && typeof x.k === 'string' && x.k) : []);
+let noMemo = { v: -1, set: new Set() };
+const isNotOurs = k => { if (noMemo.v !== state.notOursVer) noMemo = { v: state.notOursVer, set: new Set(notOursList().map(x => x.k)) }; return !!k && noMemo.set.has(k); };
+function saveNotOurs(items, what, o = {}) {
+  const was = notOursList().map(x => ({ ...x })), now = items.map(x => ({ ...x }));
+  if (!o.nohist) uhRecord({ label: what, keys: ['config/notours'], can: () => isBuilder(), undo: () => saveNotOurs(was, `Undone: ${what}`, { nohist: true }), redo: () => saveNotOurs(now, what, { nohist: true }) });
+  state.notOurs = now.length ? { items: now, at: new Date().toISOString(), by: whoNow() } : null; state.notOursVer++;
+  if (state.db) queueWrite('config/notours', () => (now.length ? state.db.doc('config/notours').set(state.notOurs) : state.db.doc('config/notours').delete())).catch(() => {});
+  state.issues = computeIssues(); render();
+}
+/** "<name>" on the exports is not one of ours: deleted from every question, kept in the Deleted list */
+function notOursAdd(name, where) {
+  const n = normSpace(name), k = normName(n); if (!k || isNotOurs(k)) return;
+  uhSaid(() => saveNotOurs([...notOursList(), { n, k, where: where || '', at: new Date().toISOString(), by: whoNow() }], `Deleted "${n}": not one of ours`), `"${n}" deleted: not one of ours. It is in Resolve's Deleted list.`);
+}
+function notOursRestore(k) {
+  const x = notOursList().find(y => y.k === k); if (!x) return;
+  uhSaid(() => saveNotOurs(notOursList().filter(y => y.k !== k), `Restored "${x.n}"`), `"${x.n}" restored: it is asked about again.`);
+}
 function genesysNames() {
-  if (gnMemo && gnMemo.m === state.model && gnMemo.c === state.ctx && gnMemo.pf === state.perf) return gnMemo.map;
+  if (gnMemo && gnMemo.m === state.model && gnMemo.c === state.ctx && gnMemo.pf === state.perf && gnMemo.no === state.notOursVer) return gnMemo.map;
   const map = new Map(), c = state.ctx;
   const add = (n, w) => { const nm = normSpace(String(n == null ? '' : n).replace(/\s*\((inactive|deleted)\)\s*$/i, '')), k = normName(nm); if (!k) return; let e = map.get(k); if (!e) map.set(k, e = { name: nm, key: k, where: new Set(), pids: [] }); e.where.add(w); };
   if (c) { c.rawAdh.forEach(x => add(x.name, 'adh')); c.rawAht.forEach(x => { if (x.sec != null) add(x.name, 'aht'); }); c.rawSched.forEach(x => add(x.name, 'sch')); }
   if (c) (state.slots.timeline ? state.slots.timeline.dets : []).forEach(d => (d.data.agents || []).forEach(n => add(n, 'tl')));
   if (c && state.perf && state.perf.src !== 'the history') state.perf.rows.forEach(r => add(r.name, 'perf'));
   for (const m of state.model || []) { const e = map.get(m.ek); if (e) e.pids.push(m.p._id); }
-  gnMemo = { m: state.model, c, pf: state.perf, map }; return map;
+  for (const [k, e] of map) if (!e.pids.length && isNotOurs(k)) map.delete(k);   // deleted: not one of ours
+  gnMemo = { m: state.model, c, pf: state.perf, no: state.notOursVer, map }; return map;
 }
 let regMemo = null;
 /** National ID -> { gn: the Genesys name an incentive file wrote next to it, k: that month } (the newest month wins; rows carry gn when a file had both spellings) */
@@ -41906,7 +42145,7 @@ let propMemo = null;
 /** -> { rows: [{ key, name, where, pid, conf, score, why, alts, conflict, cmsg, tick }], free: [{ p, best }], stale: [{ p, best }], noCtx } */
 function sysPropose(scope) {
   const sc0 = scope ? [...scope].sort().join(',') : '';
-  const sig = `${state.memoVer}|${state.histVer}|${state.roster.length}|${sc0}|${(state.settings.noAutoLink || []).length}`;
+  const sig = `${state.memoVer}|${state.histVer}|${state.roster.length}|${sc0}|${(state.settings.noAutoLink || []).length}|${state.notOursVer}`;
   if (propMemo && propMemo.m === state.model && propMemo.c === state.ctx && propMemo.sig === sig && propMemo.h === state.history) return propMemo.out;
   const R = rosterRows(), reg = idRegistry(), rows = [], done = new Set(), inScope = pid => !scope || scope.includes(pid);
   const row = (e, o) => { const r = { key: e.key, name: e.name, where: e.where, pid: '', conf: 'none', score: 0, why: '', alts: [], conflict: '', cmsg: '', ...o }; rows.push(r); done.add(e.key); return r; };
@@ -42500,7 +42739,7 @@ let rfMemo = null;
 function rosterScan() {
   if (!isBuilder() || !state.rosterReady) return [];
   asideSync();
-  const sig = [state.model, state.ctx, state.history, state.histVer, state.idSync, state.idsFile, state.dups, state.memoVer, state.roster.length, state.ver, state.rfSkip, state.rfSkip.size, state.matchAsName, state.attRes];
+  const sig = [state.model, state.ctx, state.history, state.histVer, state.idSync, state.idsFile, state.dups, state.memoVer, state.roster.length, state.ver, state.rfSkip, state.rfSkip.size, state.matchAsName, state.attRes, state.notOursVer];
   if (rfMemo && rfMemo.sig.every((x, i) => x === sig[i])) return rfMemo.F;
   let aside = 0;   // the findings put aside that are still true (the count under the list)
   const F = [], R = rosterRows().filter(p => !Core.notAPerson(p.name)), add = f => { if (!state.rfSkip.has(f.id)) F.push(f); else if (f.g !== 'info') aside++; };
@@ -42534,8 +42773,17 @@ function rosterScan() {
           acts: [{ l: `Yes, ${nameOfPid(r.pid)}`, run: () => applySysMatches([{ pid: r.pid, name: r.name }]) }, { l: 'Not this person', run: () => rfSayNo(r.name, r.pid) }, { l: 'Someone else (Match)', go: () => openMatch(null) }] });
       } else {
         add({ id: 'sys:' + r.key, g: 'check', title: `"${r.name}" in the exports matches nobody on the roster`, who: '', why: [inEx, r.why || 'Nobody on the roster is close: a new joiner, or someone under another name.'].filter(Boolean),
-          acts: [{ l: 'Add as a new person', add: r.name }, { l: 'Find who it is (Match)', go: () => openMatch(null) }] });   // add: the card asks the brand, team and National ID first
+          acts: [{ l: 'Add as a new person', add: r.name }, { l: 'Find who it is (Match)', go: () => openMatch(null) }, { l: 'Delete: not one of ours', run: () => notOursAdd(r.name, where.join(', ')) }] });   // add: the card asks the brand, team and National ID first; Delete: technical staff and others never on the roster
       }
+    }
+    // people who have left: Genesys marks them "(Inactive)". Their month stays theirs (HR keeps it); marked Inactive on the roster,
+    // they go to Resigned people once the exports no longer have them, and stay off the incentive sheet then
+    const LF = new Set((state.ctx && state.ctx.left) || []);
+    if (LF.size) for (const p of R) {
+      if (p.status === 'Inactive' || !LF.has(normName(normSpace(p.sys) ? p.sys : p.name))) continue;
+      add({ id: 'left:' + p._id, g: 'sure', data: { pid: p._id }, title: `${p.name} has left: Genesys marks them inactive`, who: unitOf(p),
+        why: ['Their data this month stays theirs (HR keeps it). Marked Inactive, they go to Resigned people once the exports no longer have them, and stay off the incentive sheet then.'],
+        acts: [{ l: 'Mark as left (Inactive)', main: true, run: () => rfMarkLeft([p._id]) }] });
     }
     for (const x of S.stale) {
       if (Core.notAPerson(x.p.name) || x.p.status === 'Inactive') continue;
@@ -42656,6 +42904,13 @@ function rfSayNo(name, pid) {
   undoable(`${nameOfPid(pid)} is never offered for "${name}" again`, { undo: run(unsayNo), redo: run(sayNo), keys: ['config/nameLinks'], can: () => isBuilder() });
 }
 function rfIds(a, x, v) { idsAction(a, x, v); refresh(); }
+/** people Genesys marks as having left: Inactive on the roster, one change (Undo) */
+function rfMarkLeft(pids) {
+  const L = pids.map(id => state.roster.find(p => p._id === id)).filter(p => p && p.status !== 'Inactive').map(p => ({ id: p._id, before: { status: p.status || 'Active' }, after: { status: 'Inactive' } }));
+  if (!L.length) return;
+  for (const x of L) updatePerson(x.id, x.after, { quiet: true });
+  refresh(); undoable(`${plural(L.length, 'person', 'people')} marked as left (Inactive)`, uhPatches(L));
+}
 /** every sure fix at once: one change in the history. The finder's plans, Match's names and the IDs go together, each in one go */
 function rfFixSure() {
   const sure = rosterScan().filter(f => f.g === 'sure'); if (!sure.length) return;
@@ -42667,6 +42922,8 @@ function rfFixSure() {
     if (plans.length) combineApply(plans);
     const sys = sure.filter(f => f.id.startsWith('sys:') && here(f.data.pid)).map(f => ({ pid: f.data.pid, name: f.data.name }));
     if (sys.length) applySysMatches(sys);
+    const lf = sure.filter(f => f.id.startsWith('left:') && here(f.data.pid)).map(f => f.data.pid);
+    if (lf.length) rfMarkLeft(lf);
     const ids = sure.filter(f => f.id.startsWith('idfill:') && here(f.data.pid) && !rfIdOf(state.roster.find(p => p._id === f.data.pid)) && !state.roster.some(p => rfIdOf(p) === f.data.nid));
     if (ids.length) { const L = ids.map(f => { const p = state.roster.find(q => q._id === f.data.pid); return { id: p._id, before: { nid: p.nid ?? '' }, after: { nid: f.data.nid } }; }); for (const x of L) updatePerson(x.id, x.after, { quiet: true }); refresh(); undoable(`${plural(L.length, 'National ID')} filled`, uhPatches(L)); }
   });
@@ -42742,7 +42999,7 @@ const RSV_ORDER = { names: 0, dups: 1, ids: 2, status: 3, values: 4, other: 5 };
 const RSV_LABEL = { names: 'Name', dups: 'Duplicate', ids: 'National ID', status: 'Status', values: 'Value', other: 'Check' };
 function rsvKindOf(id) {
   const s = String(id);
-  return /^sys:/.test(s) ? 'names' : /^(dup:|np$)/.test(s) ? 'dups' : /^(id(bad|fill|len|none):|ids:)/.test(s) ? 'ids' : /^(on:|off:|stale:|nojoin$|nospv$)/.test(s) ? 'status' : /^kpi:miss$/.test(s) ? 'values' : 'other';
+  return /^sys:/.test(s) ? 'names' : /^(dup:|np$)/.test(s) ? 'dups' : /^(id(bad|fill|len|none):|ids:)/.test(s) ? 'ids' : /^(on:|off:|stale:|left:|nojoin$|nospv$)/.test(s) ? 'status' : /^kpi:miss$/.test(s) ? 'values' : 'other';
 }
 /** the queue now: { sure: the roster scan's sure fixes, cards: [{ id, kind, src: rf | chk, title, who, why, acts }], info } */
 function rsvQueue() {
@@ -42766,12 +43023,12 @@ function renderResolve() {
   if (!isBuilder() || !state.rosterReady) { el.hidden = true; el.innerHTML = ''; return; }
   const Q = rsvQueue(), n = Q.cards.length, s = Q.sure.length, skipped = Q.aside;
   if (state.rsvAdding && !Q.cards.some(c => c.id === state.rsvAdding)) state.rsvAdding = '';   // its question is gone (answered elsewhere, Undo)
-  if (!n && !s && !skipped) { el.hidden = !state.ctx; el.innerHTML = state.ctx ? `<div class="rsvhead"><h2 id="h-rsv">Resolve</h2><span class="cnt good" aria-label="No decision waiting">0</span></div><p class="hint rsvnone">No open question: the month's files agree with the roster.</p>` : ''; return; }
+  if (!n && !s && !skipped) { el.hidden = !state.ctx && !notOursList().length; el.innerHTML = state.ctx || notOursList().length ? `<div class="rsvhead"><h2 id="h-rsv">Resolve</h2><span class="cnt good" aria-label="No decision waiting">0</span></div><p class="hint rsvnone">No open question: the month's files agree with the roster.</p>${rsvDelHtml()}` : ''; return; }
   el.hidden = false;
   const kinds = RSV_KINDS.filter(([k]) => k === 'all' || Q.cards.some(c => c.kind === k));
   if (!kinds.some(([k]) => k === state.rsvKind)) state.rsvKind = 'all';
   const K = state.rsvKind, L = K === 'all' ? Q.cards : Q.cards.filter(c => c.kind === K);
-  const what = [...new Set(Q.sure.map(f => f.id === 'np' ? 'rows that are not people' : f.id.startsWith('dup:') ? 'duplicates' : f.id.startsWith('sys:') ? 'Genesys names' : f.id.startsWith('idfill:') ? 'National IDs' : 'other fixes'))];
+  const what = [...new Set(Q.sure.map(f => f.id === 'np' ? 'rows that are not people' : f.id.startsWith('dup:') ? 'duplicates' : f.id.startsWith('sys:') ? 'Genesys names' : f.id.startsWith('idfill:') ? 'National IDs' : f.id.startsWith('left:') ? 'people who have left' : 'other fixes'))];
   let i = 0;
   const card = c => {
     const t = `rsv-t-${++i}`, first = i === 1, add = state.rsvAdding === c.id && c.acts.find(a => a.add);
@@ -42782,7 +43039,14 @@ function renderResolve() {
     ${s ? `<div class="rsvsure"><p><b>${plural(s, 'sure fix', 'sure fixes')} ready</b>${what.length ? `: ${esc(what.join(', '))}` : ''}. One click, one Undo.</p><button type="button" class="btn primary sm" data-rsvall>Apply sure fixes</button></div>` : ''}
     ${n ? `${kinds.length > 2 ? `<div class="seg rsvkinds" role="group" aria-label="Show one kind of question">${kinds.map(([k, l]) => `<button type="button" data-rsvk="${k}" aria-pressed="${K === k}">${esc(l)} <span class="cnt">${k === 'all' ? n : Q.cards.filter(c => c.kind === k).length}</span></button>`).join('')}</div>` : ''}
       <ol class="rsvlist">${L.map(card).join('')}</ol>` : `<p class="hint rsvnone">No question left${s ? ' but the sure fixes above' : ''}.</p>`}
-    ${skipped ? `<p class="hint">${plural(skipped, 'question')} put aside for ${esc(ymLabel(monthKey()))}. <button type="button" class="linkbtn" data-rsvunskip>Show again</button></p>` : ''}`;
+    ${skipped ? `<p class="hint">${plural(skipped, 'question')} put aside for ${esc(ymLabel(monthKey()))}. <button type="button" class="linkbtn" data-rsvunskip>Show again</button></p>` : ''}${rsvDelHtml()}`;
+}
+/** the names deleted as not ours (technical staff and others on the exports): folded, each with Restore */
+function rsvDelHtml() {
+  const L = notOursList(); if (!L.length) return '';
+  const open = !!state.rsvDelOpen;
+  return `<div class="rsvdel"><p class="hint">${plural(L.length, 'name')} deleted as not ours: not asked about again. <button type="button" class="linkbtn" data-rsvdel aria-expanded="${open}">${open ? 'Hide' : 'Show'} the Deleted list</button></p>
+    ${open ? `<ul class="ilist">${L.slice().sort((a, b) => String(a.n).localeCompare(String(b.n))).map(x => `<li><span class="nm" dir="auto">${esc(x.n)}</span><span class="sg">${x.where ? `in the ${esc(x.where)} export · ` : ''}deleted${x.by ? ` by ${esc(x.by)}` : ''}${x.at ? `, ${esc(fmtWhen(x.at))}` : ''}</span><span class="sp"></span><span class="acts"><button type="button" class="btn sm" data-rsvrestore="${esc(x.k)}">Restore</button></span></li>`).join('')}</ul>` : ''}</div>`;
 }
 function rsvRefresh() { renderResolve(); try { renderRosterFixBadge(); renderWfmHead(); } catch (e) { /* drawn with the page */ } }
 function rsvFocus(at) {
@@ -42802,6 +43066,8 @@ function rsvAnswer(li, what) {
   a.run(); rsvRefresh(); rsvFocus(at);
 }
 $('rsvCard').addEventListener('click', e => {
+  const dl = e.target.closest('[data-rsvdel]'); if (dl) { state.rsvDelOpen = !state.rsvDelOpen; renderResolve(); const b = $('rsvCard').querySelector('[data-rsvdel]'); if (b) b.focus(); return; }
+  const rs = e.target.closest('[data-rsvrestore]'); if (rs) { notOursRestore(rs.dataset.rsvrestore); rsvRefresh(); const b = $('rsvCard').querySelector('[data-rsvdel]'); if (b) b.focus(); return; }
   if (e.target.closest('[data-rsvall]')) { rfFixSure(); rsvRefresh(); rsvFocus(0); return; }
   const k = e.target.closest('[data-rsvk]');
   if (k) { state.rsvKind = k.dataset.rsvk; renderResolve(); const b = $('rsvCard').querySelector(`[data-rsvk="${state.rsvKind}"]`); if (b) b.focus(); return; }
@@ -44722,7 +44988,9 @@ initStorage();
 if (window.__mcBoot) window.__mcBoot.ran = true;   // the start guard: the page's script ran to its end
 window.__mc = { state, rep: () => REP, todayGo: g => todayGo(g), renderWs, setWs, setStep, setTab, renderDash, startViewAs, endViewAs, viewing, queueWrite, showGo, impLog: () => IMP_LOG.slice(), askBuild, openPerson, spvScore, monthFromDays, interAgg, formHash, liveRows, refresh, renderHistory, histAll, renderKpiTab, kpiEmailHtml, usesWorker: () => !!worker, pwCheck: Auth.check, curMail, incMailModel, mailModel, formPdf, openForm, snapNow, emlFile, openNotes, openRules, rulesFor, calSteps, objList, mtdProj, todayItems, fuBuild, fuStats, rowsByPid, teamReady, incListNow, mciModel, mciBytes, buildMci, mciBlocker, incRows, srHidden, formFlow, replyNew, storeDay, rbAgentsDayOf: M => { RB.agentsModel = null; if (window.WFM) window.WFM._state.model = M; rbAgentsDay(); }, dmUnsent, qRow, eligFrom, rb: () => RB, wc: () => ({ WC, model: wcModel, deckBytes: wcDeckBytes, addFiles: wcAddFiles, paste: wcPasteRows }), upd: () => ({ ctx: updCtx, read: updRead, files: updFiles, apply: updApply, now: updNow }), pr: () => ({ PR, read: prRead, files: prFiles }), dedData: () => dedMailData(), applySettings,
   peopleSet: P => { state.people = P; watchSigs(); watchReplies(); watchObjs(); }, publishAgent: (pid, k) => publishAgent(pid, k), roleApply: () => applyRole(),
-  leaves: () => ({ lvOf, lvAgentCopy, meLeaveHtml, lvParse, lvPlanSave, lvStart }) };   // for testing
+  leaves: () => ({ lvOf, lvAgentCopy, meLeaveHtml, lvParse, lvPlanSave, lvStart }),
+  csat: () => ({ own: (k, pid) => csatOwn(k, state.roster.find(p => p._id === pid)), all: csatAll, parse: parseCsat, monthOf: csatMonthOf }),
+  scan: () => rosterScan().map(f => ({ id: f.id, g: f.g, title: f.title })), punches: (y, m) => { const P = punchIndex(y, m); return { byPid: Object.fromEntries([...P.byPid].map(([k, v]) => [k, Object.fromEntries(v)])), first: P.first, last: P.last, left: P.left }; } };   // for testing
 Object.assign(window.__mc, { cmpFiles, rcRun, rcPasted });   // reconcile: for testing
 Object.assign(window.__mc, { howHtml });   // How this was counted: for testing
 Object.assign(window.__mc, { watchDaily });   // the daily watch on a store (what connecting one does): for testing

@@ -99,6 +99,18 @@ const ok = (c, m) => { if (!c) { console.log('✗ ' + m); process.exitCode = 1; 
   ok((await rowOf(who.fid)).base === 1100, 'a new base for FRiENDi on the SPVs\' card: 1100 SR');
   await p.click('#toastAct'); await p.waitForTimeout(300);
   ok((await rowOf(who.fid)).base === 1000, 'Undo: 1000 SR again');
+  // the WF, Quality and Digital experience managers' cards: 1600 SR for every brand, as the final October 2026 workbook pays them; a
+  // base cleared by hand is the brand's, and stays so when the rules are read again (null), while a card saved with no base takes 1600
+  await p.click('#scTeams button[data-f="QA-MGR"]');
+  ok((await p.$$eval('#scoreBody input[data-cpay]', L => L.map(i => i.value))).join() === '1600,1600,1600', 'the Quality manager\'s card: 1600 SR for every brand');
+  for (const br of ['Virgin', 'Friendi', 'Friendi Pay']) { await p.fill(`#scoreBody input[data-cpay="${br}"]`, ''); await p.press(`#scoreBody input[data-cpay="${br}"]`, 'Tab'); await p.waitForTimeout(150); }
+  const cleared = await p.evaluate(() => { const C = window.__mc.state.cards, c = C.teams['QA-MGR']; return { pay: c.pay, has: 'pay' in c, shown: [...document.querySelectorAll('#scoreBody input[data-cpay]')].map(i => i.value + '/' + i.placeholder).join() }; });
+  ok(cleared.has && cleared.pay === null && cleared.shown === '/1000,/500,/500', `cleared: the brand's base, kept as null (${JSON.stringify(cleared)})`);
+  const mig = await p.evaluate(() => { const t = { 'QA-MGR': { title: 'Q', kpis: [] }, 'WF-MGR': { title: 'W', pay: null, kpis: [] }, 'DE-MGR': { title: 'D', pay: { Virgin: 1200 }, kpis: [] } }; window.__mc.migrateCards(t); return [t['QA-MGR'].pay, t['WF-MGR'].pay, t['DE-MGR'].pay]; });
+  ok(JSON.stringify(mig) === '[1600,null,{"Virgin":1200}]', `rules read again: a manager's card saved with no base takes 1600, a cleared one and a typed one stay (${JSON.stringify(mig)})`);
+  for (let i = 0; i < 3; i++) await p.evaluate(() => window.__mc.undo());
+  await p.waitForTimeout(300);
+  ok((await p.$$eval('#scoreBody input[data-cpay]', L => L.map(i => i.value))).join() === '1600,1600,1600', 'Undo three times: 1600 SR again');
   await p.screenshot({ path: path.join(out, 'depts-rules.png') });
   await p.keyboard.press('Escape');
 

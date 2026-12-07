@@ -20,6 +20,7 @@ quality|$PAGE|$OUT
 signin|$PAGE|$OUT
 agent|$PAGE|$OUT
 recon|$PAGE|$OUT
+recbook|$PAGE|$OUT
 recog|$PAGE|$EX|$OUT
 caps|$PAGE
 theme|$PAGE|$OUT

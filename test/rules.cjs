@@ -251,6 +251,7 @@ ok('every department has a card: the weights add up to 100%, the bands are in or
   assert.deepEqual(Kpi.validate({ teams: D }), []);
   assert.deepEqual(Object.keys(D).filter(Kpi.isRoleCard), ['OP-DIG', 'CT-SPV', 'CT-CCM', 'CT-SGM', 'QA-MGR', 'WF-MGR', 'DE-MGR']);
   assert.deepEqual(D.OP.pay, { Virgin: 1600, Friendi: 1000, 'Friendi Pay': 1000 }); assert.equal(D.TS.pay, 1000); assert.equal(D.QA.scope, 'brand');
+  assert.deepEqual(['QA-MGR', 'WF-MGR', 'DE-MGR'].map(t => D[t].pay), [1600, 1600, 1600], 'the WF, Quality and Digital experience managers on 1600 SR, as the final October 2026 workbook pays them');
   assert.deepEqual(D.OP.kpis.map(k => [k.id, k.src, k.weight, !!k.fig]), [['tperf', 'team', 0.25, false], ['sl', 'file', 0.3, true], ['aht', 'aht', 0.1, true], ['qow', 'file', 0.25, false], ['ssmc', 'file', 0.1, false]]);
 });
 ok('an SPV at 87% / 88% / 152.5 s / 99% / 82% is 98% and 1568 SR on 1600; a Tele Sales champion with NA', () => {

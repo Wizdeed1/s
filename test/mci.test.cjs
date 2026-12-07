@@ -11,6 +11,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
 const Kpi = require(path.join(__dirname, '..', 'js', 'kpi.js'));
 const WriterMCI = require(path.join(__dirname, '..', 'js', 'writer_mci.js'));
+const Core = require(path.join(__dirname, '..', 'js', 'core.js')), Recon = require(path.join(__dirname, '..', 'js', 'recon.js'));
 const tests = []; const ok = (name, fn) => tests.push([name, fn]);
 
 const { unzip, wellFormed, book, recheck, colL } = require('./xlsxcalc.cjs');
@@ -98,10 +99,10 @@ function model(cfg0 = {}) {
 }
 
 const md = model(), md2 = model({ money: 'round', absentExtra: 1, lateOver: 15 });
-let Z, B, Z2, B2;
+let Z, B, Z2, B2, BK;
 const ready = (async () => {
   const bytes = Buffer.from(await WriterMCI.build(md)); if (process.argv[2]) fs.writeFileSync(process.argv[2], bytes);
-  Z = unzip(bytes); B = book(Z);
+  Z = unzip(bytes); B = book(Z); BK = Recon.readBook(await Core.readXlsx(new Uint8Array(bytes)));   // read back as Results › Reconcile reads it
   const bytes2 = Buffer.from(await WriterMCI.build(md2)); if (process.argv[2]) fs.writeFileSync(process.argv[2].replace(/(\.xlsx)?$/, ' (whole SR).xlsx'), bytes2);
   Z2 = unzip(bytes2); B2 = book(Z2);
 })();
@@ -253,6 +254,27 @@ ok('whole SR, an absence penalty and late days counted as absent: still every fo
   assert.equal(Fx(ta, 'AT' + ra), `MIN(AR${ra},MAX(0,AR${ra}-(1*AQ${ra})))`, 'the actual days less the absence penalty');
   assert.equal(Fx(ta, 'AR' + rl), null, 'a day late beyond the limit counts as absent: Cadence\'s count, typed'); assert.equal(Fx(ta, 'AQ' + rl), null);
   assert.equal(V(ta, 'AQ' + rl), md2.att.find(x => x.name === 'Lama G.').counts[7]); assert.equal(V(ta, 'AR' + rl), md2.att.find(x => x.name === 'Lama G.').attend);
+});
+
+ok('read back as Results › Reconcile reads the final workbook: every person once, with the Final %, earned SR, days, base and ranks Cadence wrote', () => {
+  assert.ok(BK && BK.book, 'read as the final incentive workbook');
+  assert.deepEqual(BK.book.sheets, ['Operation', 'WF', 'Quality', 'TS and Digital', 'Complaint team', 'SM Team', 'CC']);
+  const near = (a, b) => typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-6;
+  let n = 0;
+  for (const p of md.people) {
+    const L = BK.rows.filter(x => Core.normName(x.name) === Core.normName(p.name)); assert.equal(L.length, 1, `${p.name} once`); const x = L[0];
+    const listed = p.what !== 'offList', card = md.cards[p.card];
+    assert.ok(near(x.v.fin, p.finalPct), `${p.name}: Final % ${x.v.fin} / ${p.finalPct}`);
+    assert.ok(near(x.v.earned, listed ? p.earned : p.earnedCalc), `${p.name}: earned ${x.v.earned} / ${listed ? p.earned : p.earnedCalc}${listed ? ' (paid)' : ''}`);
+    assert.deepEqual([x.v.ks, x.v.ka], [p.sched, p.actual], `${p.name}: days`);
+    if (p.actual > 0) assert.ok(Math.abs(x.base - p.base) < 0.01, `${p.name}: base ${x.base} / ${p.base}`);
+    assert.deepEqual(x.kpis.map(k => k.r), card.kpis.map(k => p.ranks[k.id]), `${p.name}: the ranks`);
+    if (!p.ok) assert.equal(x.why, p.why, `${p.name}: why they are paid nothing`);
+    assert.equal(x.listed, listed, `${p.name}: on the Virgin or FRiENDi sheet`);
+    n++;
+  }
+  assert.equal(BK.rows.length, n, 'nobody else (the band tables, the figures and the leaders\' quality table are not people)');
+  assert.deepEqual(BK.rows.filter(x => x.slips.length).map(x => x.name), [], 'the Virgin and FRiENDi sheets show what the department sheets work out');
 });
 
 (async () => {

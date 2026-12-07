@@ -605,20 +605,79 @@ person's two rows, who has left), `js/extras.js` (the punches in the month's att
 `js/resolve.js` (Delete), `js/rosterfix.js` (has left), `js/ui3.js` (People, the attendance card, whole SR), `js/attupd.js`,
 `js/ui3_body.html`, `js/ui6/76_ux.css`.
 
+## After the six phases · the October workbook, every department (7 December 2026)
+
+The final October 2026 incentive workbook was sent again with the question of why some agents' earned SR in Cadence is not the
+workbook's. It was read again in the session's scratch space only (nothing from it is in the repository: no names, no IDs, no
+amounts), this time with the band table each department sheet has under its people and with every formula of every block.
+
+**The calculation, department by department.** Every card's table in the workbook (KPI, scope, target, weight, the band of each
+ranking) is Cadence's scorecard: the same weights, the same bands, the same figures (all brands, or the person's brand for the
+Quality specialists), on all fifteen cards. The formulas are Cadence's too: the final ranking is each rank by its weight, the final %
+is the final ranking ÷ 5, the days % is actual ÷ scheduled days (counted from the attendance codes as Cadence counts them), the target
+is the base × the days %, the amount is the final % × the target. One rule was not Cadence's: **the WF, Quality and Digital
+experience managers are paid on 1600 SR** (their target formulas), and Cadence paid their cards on the brand's base. Their cards now
+pay 1600 SR (`js/kpi.js`); scorecards saved before then take it when they are read (`migrateCards`), and a card's base cleared by
+hand is kept as cleared (null: the brand's base), so it is not given 1600 again. With the workbook's own inputs (each KPI's value, the
+days, the base), Cadence now gives the workbook's final % and amount to 91 of its 93 people, and the same base and days to all 93.
+
+**What the workbook says otherwise, by its own tables.** The other 2 are ranks typed by hand: a Contact Rate typed 5 where the
+Tele Sales table gives that value 4 (its 5 starts at 100), and three quality ranks typed for an agent on annual leave who has no
+EVAL values (Cadence leaves those KPIs out and scales the others; the agent was away nearly all month and is on no paid list). Cadence keeps
+the tables' ranks. Three notes for the senior manager: the CC table's DRC-CSAT band says 4.5–5 for a 5 while its target says
+≥ 85% and its typed ranks give 85% a 5, as every other card's table does (4.25–5): Cadence ranks 85% and up as 5; the Digital
+experience champion's table says 1,000 SAR while its formula pays 1,600 (Cadence pays as the formula); and one leader's Final % on
+the Virgin sheet (and so on the approval form) is another row's cell, while their amount is their own. The WF, Quality, Digital
+experience, Complaint and Control and Complaint Management managers are worked out on their department sheets but are on neither the
+Virgin nor the FRiENDi sheet.
+
+**Results › Reconcile reads the final workbook.** Dropped on Results, the workbook was read as its attendance sheet only (the table
+with the most rows), so Final % and earned SR were never compared. Now (`Recon.readBook`) every department sheet is read block by
+block (a header row with ID, Name and Earned SR; the people under it; the next header or an empty row ending the block; the band
+tables and the leaders' quality items never read as people), and the Virgin and FRiENDi sheets and the approval form say who is paid.
+Each person once, lined up by ID (a name spelled otherwise on the Virgin sheet is the same person; two people sharing an ID are told
+apart by name): the amount paid (0 for someone not eligible, with the Comment), and from their department sheet the Final % the
+amount is worked out with, the days, the base (the incentive target ÷ the days %) and each KPI with its ranking. The file chip says
+**Final incentive workbook**. What it adds to the causes:
+
+| | |
+|---|---|
+| A different Final % | names the KPIs ranked otherwise: "Contact Rate: 95 ranked 5 in the old Excel, 95 ranked 4 in the tool" (a made-up value), or a value the tool has no rank for. The person-by-person table has a row for each, and the Excel too. |
+| An own incentive base | the base the workbook says, read, not worked out from the amount. **Use these bases** saves it as the person's own base. |
+| Not paid in the old Excel (new) | the workbook pays 0 (its Comment says why), the tool pays: **Take the old earned SR**, with Undo. |
+| On no paid list | someone worked out on a department sheet but on neither the Virgin nor the FRiENDi sheet: the amounts worked out are compared, and nothing says the old Excel paid them. |
+| Slips in the final incentive workbook (new) | a Final % or amount on the Virgin or FRiENDi sheet that is not the department sheet's, listed apart and never compared. |
+
+With the October workbook's own inputs, the page lines up all 93, finds 91 the same, names the KPI for the other 2, and lists the
+one slip. With October's data in Cadence, dropping the workbook on Results shows, for each agent whose amount is not the
+workbook's, which value, rank, base or day count makes the difference.
+
+**Proof.** `test/recbook.cjs` (16 checks, new): a made-up final workbook (approval form, Virgin sheet, CC sheet with its band
+table) dropped on Results with a draft August: the file chip, the tiles, the KPI named, the base read, the Comment, the days, the
+agent on no paid list, the slip, the band table not read as people, the person-by-person row, taking the workbook's 0 SR (Undo,
+Redo) and saving the base. `test/recon_unit.cjs` (22, 5 new): the blocks, who is paid, the line-up by ID and by name, a shared ID,
+the KPI pairing, the causes. `test/mci.test.cjs` (16, 1 new): Cadence's own incentive workbook read back gives every person once with
+the Final %, amount, days, base and ranks Cadence wrote. `test/rules.cjs` and `test/depts.cjs`: the three managers' cards on 1600 SR,
+a cleared base kept, a saved card given 1600 when read, Undo.
+
+**Code.** `js/kpi.js` (the managers' base), `js/ui3.js` (`migrateCards`; a cleared base kept as null), `js/recon.js` (`readBook`,
+`bookBlocks`, `kpiDiffs`, the read base and the unpaid in `explain`), `js/compare.js` (the causes, the slips, the Excel).
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the
   workbook for higher management, now delivered (phase 3). Building October again and comparing the result with that file cell by
   cell needs October's source exports (the four Genesys exports, the attendance, October's Final EVAL and DRC-CSAT). The
-  calculation itself is checked person by person from the file's own inputs (phase 3): the same for 91 of the 93 people, the
-  other 2 being the typed ranks below.
+  calculation itself is checked person by person from the file's own inputs (phase 3; again on 7 December with the managers' base):
+  the same for 91 of the 93 people, the other 2 being the typed ranks below. With October's data in Cadence, Results › Reconcile now
+  reads the workbook and names the cause for each person (7 December).
 - **Four ranks typed in October differ from the bands**: a Contact Rate under 100 typed as 5, which the bands give as 4 (6.6),
   and three quality ranks typed for an agent on leave with no EVAL values (Cadence leaves those KPIs out and scales the others).
-  Cadence's workbook writes the ranks the bands give; to confirm with the senior manager.
-- **The WF, Quality and Digital experience managers' base**: 1,600 in the October file. Their cards (WF-MGR, QA-MGR, DE-MGR)
-  have no base of their own, so Cadence pays them on the Virgin base (1,000) unless a base is set for the card (Scorecards › Base
-  for this scorecard) or for the person (the roster). Giving the three cards 1,600 in Cadence's defaults is a one-line change; it
-  changes their amounts, so it waits for your approval.
+  Cadence's workbook writes the ranks the bands give. The workbook's own Tele Sales table gives that Contact Rate a 4 (7 December).
+- **DRC-CSAT on the CC card**: the October CC table says 4.5–5 for a 5, its target ≥ 85%, and its typed ranks give 85% a 5. Cadence
+  ranks 85% and up as 5, as every other card's table does (4.25–5). Now that each agent's own CSAT counts, to confirm with the senior
+  manager.
+- **The WF, Quality and Digital experience managers' base**: settled on 7 December 2026: 1600 SR, as the October workbook pays them.
 - The bands' edge readings (an AHT of exactly 170 s, an SM-AHT of 180 s, a resolution time of 35:00 or 45:00) are Cadence's, to
   confirm with the senior manager (6.4).
 - **Quality of Work's bands** follow 6.4 on every card (98% and up is 5). Settled: the final October 2026 workbook ranks every

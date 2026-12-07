@@ -1,6 +1,6 @@
 // ================================================================ RECONCILE: the old Excel of a month next to the tool, and why they differ
 // While the old way still runs beside the tool, drop the old Excel of a month on Results (up to three files at once: the final
-// result, the incentive data workbook, the deduction workbook) or paste the results table from the email. Each file is recognised
+// result, the final incentive workbook, the incentive data workbook, the deduction workbook) or paste the results table from the email. Each file is recognised
 // (what it is and the month it holds: its dates and title beat its name), every person is lined up (national ID, then name) and
 // each difference is put down to its cause (js/recon.js): an own incentive base, days taken off for absences, days counted
 // differently, a Final % the tool cannot reproduce, a month the tool has no result for. The senior manager or an admin fixes the
@@ -11,6 +11,10 @@ const RC_MEAS = ['fin', 'earned', 'adh', 'aht', 'absent', 'tardy', 'ka', 'ks'];
 const rcFmt = (m, v) => { const t = Recon.meas(m).t; return v == null ? '–' : t === 'pct' ? `${+(v * 100).toFixed(2)}%` : t === 'sec' ? mss(v) : String(Math.round(v * 100) / 100); };
 const rcD = (m, d) => { const t = Recon.meas(m).t; return `${d > 0 ? '+' : '−'}${t === 'pct' ? `${+Math.abs(d * 100).toFixed(2)} pt` : t === 'sec' ? mss(Math.abs(d)) : Math.round(Math.abs(d) * 100) / 100}`; };
 const rcSR = v => (v == null ? '–' : Math.round(v).toLocaleString('en-US'));
+/** a KPI the final incentive workbook ranks otherwise: 'Contact Rate: 95 ranked 5 in the old Excel, 95 ranked 4 in the tool' (a made-up value) */
+const rcKpiLine = d => `${d.name}: ${d.oldV} ranked ${d.oldR} in the old Excel, ${d.toolR == null ? (d.toolV === '–' ? 'no value' : `${d.toolV}, not ranked,`) : `${d.toolV} ranked ${d.toolR}`} in the tool`;
+/** the KPIs of a person's 'different Final %' cause that the old workbook ranks otherwise */
+const rcKd = x => ((x.causes.find(z => z.kind === 'fin') || {}).kpis || []);
 /** the senior manager or an admin fixes; a final month only the senior manager */
 const rcCan = k => canRules() && (!monthLocked(k) || isSenior());
 
@@ -86,7 +90,7 @@ function rcRun(k) {
   const tabs = files.filter(e => e.table), incs = files.filter(e => e.inc), dedF = files.find(e => e.ded);
   const old = new Map(), onlyOld = [];
   const put = (rows, file, val) => { const m = rcMatch(rows); rows.forEach((x, i) => { const pid = m.get(i); if (!pid) { onlyOld.push({ name: x.name, id: x.id || x.idRaw || '', file, why: 'not found in the roster' }); return; } const cur = old.get(pid) || { o: {}, name: x.name, id: x.id || '', files: [] }; for (const [f, v] of Object.entries(val(x))) if (v != null && cur.o[f] == null) cur.o[f] = v; if (!cur.files.includes(file)) cur.files.push(file); old.set(pid, cur); }); };
-  for (const e of tabs) put(e.table.rows, e.name, x => x.v);
+  for (const e of tabs) put(e.table.rows, e.name, x => (e.table.book ? { ...x.v, base: x.base, kpis: x.kpis, why: x.why || null, listed: x.listed } : x.v));   // the final workbook: the base, each KPI, the Comment and whether it pays them too
   for (const e of incs) put(e.inc.rows.map(r => ({ id: Core.cleanId(r.id) || '', name: r.n, r })), e.name, ({ r }) => ({ adh: r.adh ?? null, aht: r.aht ?? null, absent: r.absent ?? null, tardy: r.tardy ?? null, ks: r.xl && r.xl.ks != null ? r.xl.ks : null, ka: r.xl && r.xl.ka != null ? r.xl.ka : null, issues: r.codeIssues ? r.codeIssues.length : null }));
   const D = monthData(k), map = rowsByPid(k), rec = D && D.rec;
   const scored = !!D && (D.final ? (D.final.rows || []).some(r => r.fin != null) : !!(rec && (rec.tool || rec.auto || rec.page || rec.daily)));
@@ -95,15 +99,16 @@ function rcRun(k) {
     const p = state.roster.find(q => q._id === pid), r = map.get(pid) || null;
     if (!r) { onlyOld.push({ name: x.name, id: x.id, file: x.files[0], why: `in the roster, but not in the tool's ${ymLabel(k)}` }); continue; }
     const team = normSpace((p && p.team) || r.team || ''), nm = p ? gname(effP(pid) || p) || p.name : x.name;
-    const t = { fin: r.fin ?? null, earned: r.earned ?? null, ks: r.ks ?? null, ka: r.kat ?? r.ka ?? null, absent: +r.absent || 0, runs: r.kr ?? null, base: r.base ?? baseOf(p, r, k), card: !!(p ? cardOf(p, k) : cardFor(team, k)), team, scored, missing: (r.kpi || []).filter(z => z[4] == null).map(z => z[0]) };
+    const cd = p ? cardOf(p, k) : cardFor(team, k), unl = x.o.listed === false;   // worked out on a department sheet, paid by neither: the amounts worked out
+    const t = { fin: r.fin ?? null, earned: unl ? r.earnedCalc ?? r.earned ?? null : r.earned ?? null, ks: r.ks ?? null, ka: r.kat ?? r.ka ?? null, absent: +r.absent || 0, runs: r.kr ?? null, base: r.base ?? baseOf(p, r, k), card: !!cd, team, scored, missing: (r.kpi || []).filter(z => z[4] == null).map(z => z[0]), kpi: r.kpi || [], kpis: (cd && cd.kpis) || [] };
     const toolV = { fin: t.fin, earned: t.earned, adh: r.adh ?? null, aht: r.aht ?? null, absent: r.absent ?? null, tardy: r.tardy == null ? null : Math.round(r.tardy), ka: t.ka, ks: t.ks };
     const cells = Recon.cellsOf(x.o, toolV, RC_MEAS.filter(m => x.o[m] != null), dp), st = Recon.statusOf(cells);
     const ex = st === 'same' || st === 'none' ? { causes: [], ref: null } : Recon.explain(x.o, t, { cfg, dp }), cE = cells.find(c => c.m === 'earned');
     if (st === 'diff' && t.earned === 0 && x.o.earned > 0 && r._el && !r._el.ok) ex.causes.unshift({ kind: 'elig', why: (r._el.why || []).join(', ') });
-    if (cE && cE.same) ex.causes = ex.causes.filter(c => !['absence', 'base', 'rounding', 'other', 'elig'].includes(c.kind));   // the tool pays the old amount already (a fix or a taken value)
+    if (cE && cE.same) ex.causes = ex.causes.filter(c => !['absence', 'base', 'rounding', 'other', 'elig', 'oldElig'].includes(c.kind));   // the tool pays the old amount already (a fix or a taken value)
     const ms = cells.filter(c => c.d != null && ['adh', 'aht', 'absent', 'tardy'].includes(c.m)).map(c => c.m);
     if (ms.length) ex.causes.push({ kind: 'meas', ms });
-    people.push({ pid, rk: rowKey(r), name: nm, oldName: x.name, id: x.id || Core.cleanId(((p && effP(pid)) || p || {}).nid) || '', team, o: x.o, t, cells, st, causes: ex.causes, ref: ex.ref, adj: r._adj && r._adj.src === 'old-excel' ? r._adj : null });
+    people.push({ pid, rk: rowKey(r), name: nm, oldName: x.name, id: x.id || Core.cleanId(((p && effP(pid)) || p || {}).nid) || '', team, o: x.o, t, cells, st, causes: ex.causes, ref: ex.ref, adj: r._adj && r._adj.src === 'old-excel' ? r._adj : null, unl });
   }
   const seenOld = new Set(), oo = onlyOld.filter(x => { const key = normName(x.name) + '|' + (x.id || ''); if (seenOld.has(key)) return false; seenOld.add(key); return true; });
   const inOld = new Set(people.map(x => x.pid));
@@ -112,11 +117,12 @@ function rcRun(k) {
   const absCases = (G.absence || []).map(({ x }) => ({ absent: x.t.absent, runs: x.t.runs ?? (x.t.absent > 0 ? 1 : 0), ka: x.t.ka, ks: x.t.ks, F: x.o.fin, base: x.t.base, E: x.o.earned }));
   const fits = absCases.length ? Recon.fitAbsence(absCases, cfg) : null;
   const picks = Recon.pickBases((G.base || []).map(({ x, c }) => ({ key: x.pid, ints: c.ints, lo: c.lo, hi: c.hi })));
-  const lined = people.filter(x => x.o.earned != null), sum = L => L.reduce((a, v) => a + (+v || 0), 0);
+  const lined = people.filter(x => x.o.earned != null && !x.unl), sum = L => L.reduce((a, v) => a + (+v || 0), 0);   // what is paid: not the amounts only worked out
   const res = { k, files, others: R.files.filter(e => e.month !== k), people, onlyOld: oo, onlyTool, G, fits, picks, cfg, dp, scored, absRows: rcAbsRows(map),
     tot: { n: lined.length, old: sum(lined.map(x => x.o.earned)), tool: sum(lined.map(x => x.t.earned)) },
     n: { lined: people.length, same: people.filter(x => x.st === 'same').length, diff: people.filter(x => x.st === 'diff').length, noTool: people.filter(x => x.st === 'noTool').length, taken: people.filter(x => x.adj).length },
-    ded: dedF ? { file: dedF.name, ...dedF.ded } : null, inc: incs[0] ? { file: incs[0].name, ...incs[0].inc.problems } : null };
+    ded: dedF ? { file: dedF.name, ...dedF.ded } : null, inc: incs[0] ? { file: incs[0].name, ...incs[0].inc.problems } : null,
+    bookSlips: tabs.filter(e => e.table.book).flatMap(e => e.table.rows.filter(x => x.slips && x.slips.length).map(x => ({ file: e.name, name: x.name, slips: x.slips }))) };
   rcMemo = { sig, res }; return res;
 }
 /** everyone absent in the tool's month, with what the absence rule would make of their earned SR */
@@ -221,7 +227,7 @@ function cmpCardHtml(k) {
   if (!k) return '';
   if (state.db && !(k in state.cmpSaved)) { state.cmpSaved[k] = null; state.db.doc('cmp/' + k).get().then(s => { if (s.exists) { state.cmpSaved[k] = s.data(); if (state.ws === 'results') renderWs(); } }).catch(() => {}); }
   const S = rcRun(k), saved = state.cmpSaved[k], all = state.recon ? state.recon.files : [], can = rcCan(k);
-  const head = `<div class="cardhead"><div><h2>Reconcile with the old Excel · ${esc(ymLabel(k))}</h2><p class="cap">Drop the old Excel of the month (the final result, the incentive data workbook, the deduction workbook: up to three at once) or paste the results table from the email. Every person is lined up by national ID, then by name; each difference is explained by its cause, with the fix.</p></div>
+  const head = `<div class="cardhead"><div><h2>Reconcile with the old Excel · ${esc(ymLabel(k))}</h2><p class="cap">Drop the old Excel of the month (the final incentive workbook, the final result, the incentive data workbook, the deduction workbook: up to three at once) or paste the results table from the email. Every person is lined up by national ID, then by name; each difference is explained by its cause, with the fix.</p></div>
     <div class="wsacts"><button class="btn sm" data-cmppick><svg width="14" height="14" aria-hidden="true"><use href="#i-up"/></svg>Choose files</button>${S && S.files.length ? '<button class="btn sm" data-cmpx><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Excel</button>' : ''}${all.length ? '<button class="btn sm ghost" data-rcclear>Clear</button>' : ''}</div></div>`;
   const drop = `<div class="cmpdrop${all.length ? ' slim' : ''}" data-cmpdrop tabindex="0" role="button" aria-label="Drop the old Excel here, or choose the files">Drop the old Excel here · up to three files at once</div>
     <details class="rpaste"${all.length ? '' : ' open'}><summary>Paste the table from the email</summary><p class="hint">Select the table in the email (ID, Name, Final %, Earned SR), copy it with Ctrl+C and paste it here with Ctrl+V.</p><textarea class="cell" id="rcPaste" rows="4" spellcheck="false" placeholder="ID	Name	Final %	Earned SR" aria-label="The results table from the email"></textarea><div class="ractions"><button class="btn sm" data-rcpaste>Compare</button></div></details>`;
@@ -231,7 +237,7 @@ function cmpCardHtml(k) {
     const n = S.n, dSR = S.tot.tool - S.tot.old;
     body = `<div class="tiles wstiles cmptiles"><div class="tile"><span class="tl">lined up</span><b>${n.lined}</b><span class="ts">${S.onlyOld.length} only in the old · ${S.onlyTool.length} only in the tool</span></div><div class="tile good"><span class="tl">the same</span><b>${n.same}</b><span class="ts">${n.taken ? `${n.taken} taken from the old Excel` : `of ${n.lined}`}</span></div><div class="tile${n.diff ? ' alert' : ''}"><span class="tl">different</span><b>${n.diff}</b><span class="ts">each with its cause below</span></div>${n.noTool ? `<div class="tile alert"><span class="tl">no value in the tool</span><b>${n.noTool}</b><span class="ts">${S.scored ? 'a KPI or a scorecard missing' : 'the month came from the incentive data file'}</span></div>` : ''}${S.tot.n ? `<div class="tile"><span class="tl">earned SR, old / tool</span><b>${rcSR(S.tot.old)} / ${rcSR(S.tot.tool)}</b><span class="ts">${dSR ? `the tool pays ${rcSR(Math.abs(dSR))} SR ${dSR > 0 ? 'more' : 'less'}` : 'the same total'} for ${plural(S.tot.n, 'person', 'people')}</span></div>` : ''}</div>
       ${n.diff || n.noTool ? '' : n.lined ? '<p class="good">Every person lined up has the same numbers in both.</p>' : ''}
-      ${rcGroupsHtml(S)}${rcPeopleHtml(S)}${rcOnlyHtml(S)}${rcDedHtml(S)}${rcSlipsHtml(S)}`;
+      ${rcGroupsHtml(S)}${rcPeopleHtml(S)}${rcOnlyHtml(S)}${rcDedHtml(S)}${rcSlipsHtml(S)}${rcBookSlipsHtml(S)}`;
   } else if (saved) body = `<p class="hint">Last reconciled ${esc(fmtWhen(saved.at))} by ${esc(saved.by || '')} with ${esc(saved.file)}: ${saved.same} of ${saved.matched} the same, ${saved.diff} different${saved.noTool ? `, ${saved.noTool} with no value in the tool` : ''}. Drop the files again to see the people.</p>`;
   else if (all.length) body = `<p class="hint">None of these files is for ${esc(ymLabel(k))}.</p>`;
   if (S && S.files.length && !can) body += `<p class="hint">${monthLocked(k) ? `${esc(ymLabel(k))} is final: only the senior manager changes it.` : 'The senior manager or an admin makes the fixes; you see what they would change.'}</p>`;
@@ -261,12 +267,15 @@ function rcGroupsHtml(S) {
   out.push(rcGroup(S, 'days', 'Days counted differently', `The old Excel has other scheduled or attended days for ${(S.G.days || []).length === 1 ? 'this person' : 'these people'}.${(S.G.days || []).some(({ x }) => x.o.issues) ? ' Day cells typed with a space (\'SL \' for example) are not counted by the old workbook\'s formulas; the tool counts them.' : ''} The tool's count stays unless you take the old one.`,
     [['Old days', x => esc(x.o.ka != null && x.o.ks != null ? `${x.o.ka} of ${x.o.ks}` : '–'), 'r num'], ['Tool days', x => esc(x.t.ka != null && x.t.ks != null ? `${x.t.ka} of ${x.t.ks}` : '–'), 'r num'], ['Cells typed with a space', x => esc(x.o.issues ? String(x.o.issues) : '–'), 'r num']],
     monthLocked(k) ? '' : takeB('days', 'days', 'Take the old days')));
-  out.push(rcGroup(S, 'fin', 'A different Final %', 'The tool works the Final % out itself, from the exports, the attendance, the quality EVAL, the month\'s figures and the scorecard; the old Excel has another one. A KPI with no value, an EVAL that is not the one the old Excel used, or a value rounded before it was ranked usually explain it.',
-    [['Team', x => esc(x.team)], ['Old Final %', x => pctC(x.o.fin), 'r num'], ['Tool Final %', x => pctC(x.t.fin), 'r num'], ['KPIs with no value', (x, c) => esc((c.missing || []).join(', ') || '–'), 'subtle']],
+  out.push(rcGroup(S, 'fin', 'A different Final %', 'The tool works the Final % out itself, from the exports, the attendance, the quality EVAL, the month\'s figures and the scorecard; the old Excel has another one. A KPI with no value, an EVAL that is not the one the old Excel used, or a value rounded before it was ranked usually explain it. The final incentive workbook has each KPI with its ranking, so the ones the tool ranks otherwise are named: a ranking typed by hand that the bands do not give, or another value.',
+    [['Team', x => esc(x.team)], ['Old Final %', x => pctC(x.o.fin), 'r num'], ['Tool Final %', x => pctC(x.t.fin), 'r num'], ['Where it differs', (x, c) => esc((c.kpis && c.kpis.length ? c.kpis.map(rcKpiLine) : (c.missing || []).length ? [`no value: ${c.missing.join(', ')}`] : ['–']).join(' · ')), 'subtle']],
     takeB('fin', 'fin', 'Take the old Final %')));
   out.push(rcGroup(S, 'elig', 'Not eligible in the tool', 'The tool pays these people nothing because of the eligibility rules; the old Excel paid them.',
     [['Why', (x, c) => esc(c.why || '–'), 'subtle'], ['Old earned SR', x => srC(x.o.earned), 'r num']],
     takeB('elig', 'earned', 'Take the old earned SR')));
+  out.push(rcGroup(S, 'oldElig', 'Not paid in the old Excel', 'The old Excel pays these people nothing (its Comment says why, where it has one); the tool pays them. Check the eligibility in the incentive rules, or take the old earned SR.',
+    [['Why in the old Excel', (x, c) => esc(c.why || '–'), 'subtle'], ['Old Final %', x => pctC(x.o.fin), 'r num'], ['Tool Final %', x => pctC(x.t.fin), 'r num'], ['Tool earned SR', x => srC(x.t.earned), 'r num']],
+    takeB('oldElig', 'earned', 'Take the old earned SR')));
   out.push(rcGroup(S, 'meas', 'Other Genesys or attendance numbers', 'The tool reads the Genesys exports and the supervisors\' attendance corrections; the old workbook has other numbers for these people: another export, another range of days, or a correction made in one and not in the other. The tool\'s numbers stay.',
     [['What', (x, c) => esc(c.ms.map(m => Recon.meas(m).l).join(', ')), ''], ['Old Excel', (x, c) => esc(c.ms.map(m => rcFmt(m, x.o[m])).join(' · ')), 'r num'], ['Tool', (x, c) => esc(c.ms.map(m => rcFmt(m, (x.cells.find(z => z.m === m) || {}).tool)).join(' · ')), 'r num']],
     '', { closed: true }));
@@ -284,10 +293,12 @@ function rcPreviewHtml(S, params) {
   if (!L.length) return '';
   return `<details class="rprev"><summary>With this rule, ${plural(L.length, 'absent person', 'absent people')} in ${esc(ymLabel(S.k))} earn${L.length === 1 ? 's' : ''} less</summary><div class="tablewrap restab"><table><thead><tr><th>Agent</th><th class="r">Absent days</th><th class="r">Earned SR now</th><th class="r">With the rule</th></tr></thead><tbody>${L.map(x => `<tr><td><button class="linkbtn nm" data-open="${esc(x.pid)}" dir="auto">${esc(x.name)}</button>${x.ok ? '' : ' <small class="subtle">not eligible</small>'}</td><td class="r num">${x.absent}</td><td class="r num">${rcSR(x.now)}</td><td class="r num"><b>${rcSR(x.w)}</b></td></tr>`).join('')}</tbody></table></div></details>`;
 }
-const RC_CAUSE = { noTool: 'no value in the tool', noCard: 'no scorecard for the team', base: 'an own base', absence: 'days taken off for absences', days: 'days counted differently', fin: 'a different Final %', elig: 'not eligible in the tool', meas: 'other Genesys or attendance numbers', rounding: '1 SR apart', other: 'not explained' };
+const RC_CAUSE = { noTool: 'no value in the tool', noCard: 'no scorecard for the team', base: 'an own base', absence: 'days taken off for absences', days: 'days counted differently', fin: 'a different Final %', elig: 'not eligible in the tool', oldElig: 'not paid in the old Excel', meas: 'other Genesys or attendance numbers', rounding: '1 SR apart', other: 'not explained' };
 function rcPeopleHtml(S) {
   const L = S.people.filter(x => x.st === 'diff' || x.st === 'noTool'); if (!L.length) return '';
-  return `<details class="rgroup"><summary><span class="rgt">Every difference, person by person</span><span class="cnt">${L.length}</span></summary><div class="tablewrap restab"><table><thead><tr><th>Agent</th><th>What</th><th class="r">Old Excel</th><th class="r">Tool</th><th class="r">Difference</th><th>Cause</th></tr></thead><tbody>${L.map(x => x.cells.filter(c => !c.same).map((c, j) => `<tr>${j ? '<td></td>' : `<td>${rcName(x)}</td>`}<td>${esc(Recon.meas(c.m).l)}</td><td class="r num">${esc(rcFmt(c.m, c.old))}</td><td class="r num"><b>${esc(rcFmt(c.m, c.tool))}</b></td><td class="r num">${c.missing ? '–' : esc(rcD(c.m, c.d))}</td><td class="subtle">${j ? '' : esc(x.causes.map(z => RC_CAUSE[z.kind]).join('; ') || '–')}</td></tr>`).join('')).join('')}</tbody></table></div></details>`;
+  const line = x => [...x.cells.filter(c => !c.same).map(c => [c.m === 'earned' && x.unl ? 'Earned SR worked out (on no Virgin or FRiENDi sheet)' : Recon.meas(c.m).l, rcFmt(c.m, c.old), rcFmt(c.m, c.tool), c.missing ? '–' : rcD(c.m, c.d)]),
+    ...rcKd(x).map(d => [d.name, `${d.oldV} · ranking ${d.oldR}`, `${d.toolV} · ranking ${d.toolR ?? '–'}`, d.toolR == null ? '–' : `${d.toolR > d.oldR ? '+' : '−'}${Math.abs(d.toolR - d.oldR)} ranking`])];
+  return `<details class="rgroup"><summary><span class="rgt">Every difference, person by person</span><span class="cnt">${L.length}</span></summary><div class="tablewrap restab"><table><thead><tr><th>Agent</th><th>What</th><th class="r">Old Excel</th><th class="r">Tool</th><th class="r">Difference</th><th>Cause</th></tr></thead><tbody>${L.map(x => line(x).map(([w, o, t, d], j) => `<tr>${j ? '<td></td>' : `<td>${rcName(x)}</td>`}<td>${esc(w)}</td><td class="r num">${esc(o)}</td><td class="r num"><b>${esc(t)}</b></td><td class="r num">${esc(d)}</td><td class="subtle">${j ? '' : esc(x.causes.map(z => RC_CAUSE[z.kind]).join('; ') || '–')}</td></tr>`).join('')).join('')}</tbody></table></div></details>`;
 }
 function rcOnlyHtml(S) {
   return `${S.onlyOld.length ? `<details class="cmpmore"><summary>Only in the old Excel · ${S.onlyOld.length}</summary><ul class="ilist">${S.onlyOld.map(x => `<li><span class="nm" dir="auto">${esc(x.name)}</span><span class="sg">${esc(x.id || 'no ID')} · ${esc(x.why)}</span></li>`).join('')}</ul></details>` : ''}
@@ -310,15 +321,27 @@ function rcSlipsHtml(S) {
     ${li('IDs that are not numbers', P.badId, x => `${x.n} (${x.badId})`)}</ul></details>`;
 }
 
+/** a slip of the final incentive workbook, in words: the Final % or amount its Virgin or FRiENDi sheet shows is not the department sheet's */
+const rcSlipLine = (x, z) => (z.what === 'fin' ? `${x.name}: the ${z.sheet} sheet shows a Final % of ${rcFmt('fin', z.shown)}; the ${z.depSheet} sheet works the amount out with ${rcFmt('fin', z.dep)}`
+  : `${x.name}: the ${z.sheet} sheet pays ${rcSR(z.shown)} SR; the ${z.depSheet} sheet works out ${rcSR(z.dep)} SR`);
+function rcBookSlipsHtml(S) {
+  const L = S.bookSlips || []; if (!L.length) return '';
+  return `<details class="rgroup" open><summary><span class="rgt">Slips in the final incentive workbook</span><span class="cnt">${L.length}</span></summary>
+    <p class="hint">${esc([...new Set(L.map(x => x.file))].join(', '))}. A Final % or an amount on the Virgin or FRiENDi sheet (and so on the approval form) that is not the one the person's department sheet works out: usually a cell that reads another row. The tool compares the department sheet's.</p>
+    <ul class="ilist">${L.flatMap(x => x.slips.map(z => `<li dir="auto">${esc(rcSlipLine(x, z))}</li>`)).join('')}</ul></details>`;
+}
+
 // ---------------------------------------------------------------- Excel
 async function exportCmp() {
   const S = rcRun(wsMonthNow()); if (!S || !S.files.length) return;
   const files = S.files.map(e => e.name).join(', '), cause = x => x.causes.map(z => RC_CAUSE[z.kind]).join('; ');
   await xlBook(`Reconcile - ${ymLabel(S.k)}.xlsx`, [
     { name: 'Differences', title: `Old Excel against the tool - ${ymLabel(S.k)}`, sub: `${files} · ${S.n.same} of ${S.n.lined} the same · ${fmtWhen(state.recon.at)} by ${state.recon.by}`, cols: [{ h: 'Agent', t: 'text', w: 30 }, { h: 'Name in the old Excel', t: 'text', w: 30 }, { h: 'ID', t: 'text', w: 13 }, { h: 'What', t: 'text', w: 14 }, { h: 'Old Excel', t: 'text', w: 12 }, { h: 'Tool', t: 'text', w: 12 }, { h: 'Difference', t: 'text', w: 12 }, { h: 'Cause', t: 'text', w: 40 }],
-      rows: S.people.filter(x => x.st === 'diff' || x.st === 'noTool').flatMap(x => x.cells.filter(c => !c.same).map(c => [x.name, x.oldName, x.id, Recon.meas(c.m).l, rcFmt(c.m, c.old), rcFmt(c.m, c.tool), c.missing ? '' : rcD(c.m, c.d), cause(x)])) },
+      rows: S.people.filter(x => x.st === 'diff' || x.st === 'noTool').flatMap(x => [...x.cells.filter(c => !c.same).map(c => [x.name, x.oldName, x.id, Recon.meas(c.m).l, rcFmt(c.m, c.old), rcFmt(c.m, c.tool), c.missing ? '' : rcD(c.m, c.d), cause(x)]),
+        ...rcKd(x).map(d => [x.name, x.oldName, x.id, d.name, `${d.oldV} · ranking ${d.oldR}`, `${d.toolV} · ranking ${d.toolR ?? '–'}`, d.toolR == null ? '' : `${d.toolR > d.oldR ? '+' : '−'}${Math.abs(d.toolR - d.oldR)} ranking`, cause(x)])]) },
     { name: 'Causes', title: 'Each difference and its cause', sub: files, cols: [{ h: 'Cause', t: 'text', w: 30 }, { h: 'Agent', t: 'text', w: 30 }, { h: 'Team', t: 'text', w: 8 }, { h: 'Old Final %', t: 'text', w: 11 }, { h: 'Old earned SR', t: 'text', w: 12 }, { h: 'Tool earned SR', t: 'text', w: 12 }, { h: 'Detail', t: 'text', w: 44 }],
-      rows: Object.entries(S.G).flatMap(([g, L]) => L.map(({ x, c }) => [RC_CAUSE[g], x.name, x.team, rcFmt('fin', x.o.fin), rcSR(x.o.earned), rcSR(x.t.earned), g === 'base' ? `base ${S.picks.get(x.pid) || '–'} SR (the tool: ${x.t.base})` : g === 'absence' ? `${c.P} days taken off for ${x.t.absent} absent days` : g === 'days' ? `old ${x.o.ka}/${x.o.ks}, tool ${x.t.ka}/${x.t.ks}` : g === 'fin' ? `tool ${rcFmt('fin', x.t.fin)}` : g === 'elig' ? c.why : g === 'other' ? `the tool with the old Final %: ${rcSR(c.ref)}` : ''])) },
+      rows: Object.entries(S.G).flatMap(([g, L]) => L.map(({ x, c }) => [RC_CAUSE[g], x.name, x.team, rcFmt('fin', x.o.fin), rcSR(x.o.earned), rcSR(x.t.earned), g === 'base' ? `base ${S.picks.get(x.pid) || '–'} SR (the tool: ${x.t.base})` : g === 'absence' ? `${c.P} days taken off for ${x.t.absent} absent days` : g === 'days' ? `old ${x.o.ka}/${x.o.ks}, tool ${x.t.ka}/${x.t.ks}` : g === 'fin' ? `tool ${rcFmt('fin', x.t.fin)}${c.kpis && c.kpis.length ? ' · ' + c.kpis.map(rcKpiLine).join(' · ') : ''}` : g === 'elig' ? c.why : g === 'oldElig' ? c.why || 'paid nothing' : g === 'other' ? `the tool with the old Final %: ${rcSR(c.ref)}` : ''])) },
+    ...((S.bookSlips || []).length ? [{ name: 'Workbook slips', title: 'Slips in the final incentive workbook', sub: files, cols: [{ h: 'Name in the workbook', t: 'text', w: 30 }, { h: 'Slip', t: 'text', w: 90 }], rows: S.bookSlips.flatMap(x => x.slips.map(z => [x.name, rcSlipLine(x, z)])) }] : []),
     { name: 'Only in the old Excel', title: 'Only in the old Excel', sub: files, cols: [{ h: 'Name', t: 'text', w: 32 }, { h: 'ID', t: 'text', w: 13 }, { h: 'Why', t: 'text', w: 40 }], rows: S.onlyOld.map(x => [x.name, x.id, x.why]) },
     { name: 'Only in the tool', title: 'Only in the tool', sub: ymLabel(S.k), cols: [{ h: 'Name', t: 'text', w: 32 }, { h: 'Earned SR', t: 'text', w: 12 }], rows: S.onlyTool.map(x => [x.name, rcSR(x.earned)]) },
     ...(S.ded ? [{ name: 'Deduction workbook', title: `Diff cells typed over the rule - ${S.ded.file}`, sub: `sheet ${S.ded.sheetTotal} min · rule ${S.ded.ruleTotal} min`, cols: [{ h: 'Agent', t: 'text', w: 30 }, { h: 'Day', t: 'text', w: 6 }, { h: 'Sched.', t: 'text', w: 8 }, { h: 'Actual', t: 'text', w: 8 }, { h: 'Diff in the sheet', t: 'text', w: 14 }, { h: 'By the rule', t: 'text', w: 12 }], rows: S.ded.exceptions.map(x => [x.name, String(x.day), String(x.S ?? ''), String(x.A ?? ''), String(x.D ?? ''), String(x.rule ?? '')]) }] : [])]);

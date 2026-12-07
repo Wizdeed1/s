@@ -17,7 +17,7 @@ const MEAS = [
   { k: 'absent', l: 'Absent days', re: /^(absent( days)?|absence|absences)$/i, t: 'int' },
   { k: 'tardy', l: 'Tardy (min)', re: /^(tardy( \(min\)| minutes)?|tardiness)$/i, t: 'int' },
   { k: 'ka', l: 'Days attended', re: /^(actual days|days attended)$/i, t: 'int' },
-  { k: 'ks', l: 'Scheduled days', re: /^(scheduled days|days scheduled)$/i, t: 'int' },
+  { k: 'ks', l: 'Scheduled days', re: /^(scheduled days?|days scheduled)$/i, t: 'int' },
 ];
 const meas = k => MEAS.find(m => m.k === k);
 /** one cell of an old table in the measure's unit (a percentage as 0.95, AHT in seconds) */
@@ -36,8 +36,120 @@ function val(m, raw) {
   return s;
 }
 const NAME_RE = /^(name|agent( name)?|employee( name)?|member care champions|full name)$/i, ID_RE = /^(id|national id|nid|iqama( no)?|id number|employee id)$/i;
-/** an old table with an ID or Name column and measures next to it (the final result, or any results table) -> {rows:[{id, idRaw, name, v}], meas, sheet} */
+// ---------------------------------------------------------------- the final incentive workbook (the October 2026 layout)
+// A sheet per department, each holding blocks: a header row (ID, Name, then each KPI with its Ranking, Final ranking %, Final %,
+// Scheduled day, Actual days, Actual Days %, Incentive Target, Earned SR), the block's people under it, and the next block's header
+// or an empty row ending it (the band tables further down are never read). The Virgin and FRiENDi sheets and the approval form list
+// who is paid: ID, Name, Final %, Earned SR (0 for someone not eligible).
+const RANK_RE = /^rank(ing)?$/i, FRANK_RE = /^final ranking( %)?$/i, TGT_RE = /^incentive target( sr)?$/i, DPCT_RE = /^actual days ?%$/i;
+/** a header row of the workbook: an ID or Name column in the first cells and an Earned SR column -> its columns, or null */
+function bookHead(r) {
+  const Hd = Array.from(r || [], v => normSpace(v)), col = re => Hd.findIndex(v => re.test(v));
+  const id = Hd.findIndex((v, j) => j < 3 && ID_RE.test(v)), name = Hd.findIndex((v, j) => j < 4 && NAME_RE.test(v));
+  if (id < 0 && name < 0) return null;
+  const c = { id, name, fin: col(meas('fin').re), earned: col(meas('earned').re), ks: col(meas('ks').re), ka: col(meas('ka').re), tgt: col(TGT_RE), dp: col(DPCT_RE), fr: col(FRANK_RE), why: col(/^(comments?|why|reason|notes?)$/i) };
+  const end = c.fr >= 0 ? c.fr : c.fin, kpis = [];
+  for (let j = Math.max(id, name) + 1; end >= 0 && j < end - 1; j++) if (Hd[j] && !RANK_RE.test(Hd[j]) && RANK_RE.test(Hd[j + 1] || '')) kpis.push({ h: Hd[j], c: j, rc: j + 1 });
+  return { Hd, c, kpis, head: true };
+}
+/** one sheet's blocks of people: [{ c (columns), kpis (each KPI's value and rank columns), rows: [{id, idRaw, name, v, base, kpis}] }] */
+function bookBlocks(S) {
+  const R = S.rows || [], out = [];
+  for (let i = 0; i < R.length; i++) {
+    const H0 = bookHead(R[i]); if (!H0 || H0.c.earned < 0) continue;
+    const { c } = H0, b = { c, kpis: H0.kpis, rows: [] }, at = (r, j) => (j >= 0 ? r[j] : null);
+    let j = i + 1;
+    for (; j < R.length; j++) {
+      const r = R[j] || [];
+      if (bookHead(r)) break;   // the next block's header, or a table of another kind (the leaders' Quality of Work items)
+      const idRaw = c.id >= 0 ? normSpace(r[c.id]) : '', name = c.name >= 0 ? normSpace(r[c.name]) : '', id = c.id >= 0 ? C.cleanId(r[c.id]) || '' : '';
+      if (!idRaw && !name) break;   // an empty row ends the block
+      if (/^(total|grand total|sum|average|all)$/i.test(name)) continue;
+      const v = {}; for (const m of ['fin', 'earned', 'ks', 'ka']) v[m] = c[m] >= 0 ? val(meas(m), at(r, c[m])) : null;
+      if (Object.values(v).every(x => x == null)) continue;
+      const tgt = num(at(r, c.tgt)), dp = num(at(r, c.dp)), base = tgt != null && dp > 0 ? Math.round(tgt / dp * 100) / 100 : null;
+      const kpis = b.kpis.map(k => { const raw = r[k.c], rk = num(r[k.rc]); return { h: k.h, v: raw == null || raw === '' ? null : typeof raw === 'string' ? normSpace(raw) : raw, r: rk }; });
+      b.rows.push({ id, idRaw, name, v, base, kpis, why: c.why >= 0 ? normSpace(r[c.why]) : '' });
+    }
+    if (b.rows.length) out.push(b);
+    i = j - 1;
+  }
+  return out;
+}
+/** the final incentive workbook: every person once (lined up by ID, then name), the earned SR paid from the Virgin and FRiENDi sheets,
+    and from their department sheet the Final % (the one the amount is worked out with), the days, the base (the incentive target ÷ the
+    days %) and each KPI's value and rank. A Final % or an amount on the Virgin or FRiENDi sheet that is not their department sheet's
+    is a slip of the workbook (a cell reading another row): kept in slips, never compared. listed: on the Virgin or FRiENDi sheet (false:
+    worked out on a department sheet, but not paid by this workbook; null when it has no such sheet).
+    -> { rows: [{id, idRaw, name, v: {fin, earned, ks, ka}, base, kpis: [{h, v, r}], dep, why (the Comment), listed, slips: [{what: 'fin' | 'earned',
+    sheet, shown, dep, depSheet}]}], meas, sheet, book: {blocks, sheets} } or null (not this layout: fewer than two blocks, or none with
+    the days and the target) */
+function readBook(sheets) {
+  const blocks = [];
+  for (const S of sheets) for (const b of bookBlocks(S)) blocks.push({ ...b, sheet: S.name || '' });
+  const dep = b => b.c.ks >= 0 && b.c.tgt >= 0;
+  if (blocks.length < 2 || !blocks.some(dep)) return null;
+  const rows = [], byId = new Map(), byName = new Map(), nn = x => normName(x.name);
+  const make = (x, sheet) => {
+    const cur = { id: x.id, idRaw: x.idRaw, name: x.name, v: { fin: null, earned: null, ks: null, ka: null }, base: null, kpis: null, dep: '', why: x.why || '', listed: null, slips: [], sheets: [sheet], paid: null, shown: null };
+    rows.push(cur); for (const [m, k] of [[byId, cur.id], [byName, nn(cur)]]) if (k) m.set(k, [...(m.get(k) || []), cur]);
+    return cur;
+  };
+  // 1. the department sheets: one person a row (someone on two department sheets: the first; two people may share an ID)
+  for (const b of blocks.filter(dep)) for (const x of b.rows) {
+    const nk = nn(x), twin = (x.id ? byId.get(x.id) || [] : (byName.get(nk) || []).filter(r => !r.id)).find(r => !nk || !r.name || nn(r) === nk);
+    if (twin) { if (!twin.sheets.includes(b.sheet)) twin.sheets.push(b.sheet); continue; }
+    const cur = make(x, b.sheet); cur.dep = b.sheet; cur.base = x.base; cur.kpis = x.kpis.length ? x.kpis : null; Object.assign(cur.v, x.v);
+  }
+  // 2. who is paid (the Virgin and FRiENDi sheets; the approval form repeats the Virgin sheet): by ID (by name too where two people share
+  //    it; a name spelled otherwise on the department sheet is still the same person), else by name
+  for (const b of blocks.filter(x => !dep(x))) for (const x of b.rows) {
+    const nk = nn(x), L = x.id ? byId.get(x.id) || [] : [];
+    let cur = L.length === 1 ? L[0] : L.find(r => nn(r) === nk) || null;
+    if (!cur && !L.length) cur = (byName.get(nk) || []).find(r => !x.id || !r.id) || null;
+    if (!cur) { cur = make(x, b.sheet); Object.assign(cur.v, { fin: x.v.fin, earned: x.v.earned }); }   // on no department sheet
+    if (!cur.sheets.includes(b.sheet)) cur.sheets.push(b.sheet);
+    if (x.id && !cur.id) { cur.id = x.id; cur.idRaw = x.idRaw; }
+    if (x.why && !cur.why) cur.why = x.why;
+    if (cur.paid == null && x.v.earned != null) cur.paid = x.v.earned;
+    if (x.v.fin != null && (!cur.shown || /approval/i.test(cur.shown.sheet))) cur.shown = { fin: x.v.fin, earned: x.v.earned, sheet: b.sheet };
+  }
+  const anyPaid = blocks.some(x => !dep(x));
+  for (const r of rows) {
+    const sh = r.shown;
+    if (r.dep && sh && r.v.fin != null && sh.fin != null && Math.abs(sh.fin - r.v.fin) > 0.00005) r.slips.push({ what: 'fin', sheet: sh.sheet, shown: sh.fin, dep: r.v.fin, depSheet: r.dep });
+    if (r.dep && sh && sh.earned && r.v.earned != null && Math.abs(sh.earned - r.v.earned) >= 0.5) r.slips.push({ what: 'earned', sheet: sh.sheet, shown: sh.earned, dep: r.v.earned, depSheet: r.dep });
+    if (r.paid != null) r.v.earned = r.paid;   // the amount paid (0 for someone not eligible), not the one worked out
+    if (r.v.fin == null && sh) r.v.fin = sh.fin;
+    r.listed = anyPaid ? r.paid != null || !!sh : null;
+    delete r.paid; delete r.shown;
+  }
+  const sh = [...new Set(blocks.filter(dep).map(b => b.sheet))];
+  return { rows, meas: ['fin', 'earned', 'ks', 'ka'].filter(m => rows.some(x => x.v[m] != null)), sheet: sh.join(', '), book: { blocks: blocks.length, sheets: sh } };
+}
+/** a person's KPIs in the final workbook against the tool's: those with a rank in the workbook that the tool ranks otherwise (or not at
+    all). oldK: [{h, v, r}]; toolT: the month row's KPI tuples [name, weight %, target, result, rank, band]; kpis: the person's card's
+    KPIs, in the tuples' order (their names and aliases line the workbook's columns up; the order, when both have as many KPIs).
+    -> [{name, oldV, oldR, toolV, toolR}] */
+function kpiDiffs(oldK, toolT, kpis) {
+  if (!Array.isArray(oldK) || !oldK.length || !Array.isArray(toolT) || !toolT.length) return [];
+  const L = toolT.map((t, i) => { const k = (kpis || [])[i]; return [t[0], ...((k && k.aliases) || []), k && k.name].map(x => normName(x)).filter(Boolean); });
+  const used = new Set(), out = [];
+  oldK.forEach((o, i) => {
+    const h = normName(o.h); let j = L.findIndex((n, x) => !used.has(x) && n.includes(h));
+    if (j < 0 && oldK.length === toolT.length && !used.has(i)) j = i;
+    if (j < 0) return; used.add(j);
+    if (typeof o.r !== 'number') return;
+    const t = toolT[j], tr = typeof t[4] === 'number' ? t[4] : null; if (tr === o.r) return;
+    const k = (kpis || [])[j], ov = typeof o.v === 'number' ? (k ? K.fmtVal(k, o.v) : String(Math.round(o.v * 100) / 100)) : o.v == null ? '–' : String(o.v);
+    out.push({ name: (k && k.name) || t[0], oldV: ov, oldR: o.r, toolV: t[3] == null || t[3] === '' ? '–' : String(t[3]), toolR: tr });
+  });
+  return out;
+}
+/** an old table with an ID or Name column and measures next to it (the final result, or any results table) -> {rows:[{id, idRaw, name, v}], meas, sheet}.
+    The final incentive workbook is read as one table of its people (readBook). */
 function readTable(sheets) {
+  const bk = readBook(sheets); if (bk) return bk;
   let best = null;
   for (const S of sheets) {
     const R = S.rows || [];
@@ -140,7 +252,7 @@ function classify(sheets, fileName, opts = {}) {
   else { const d = findDed(sheets); if (d) { kind = 'ded'; sheet = d.name; } }
   if (!kind) {
     const t = readTable(sheets), a = findAtt(sheets);
-    if (t && t.meas.some(m => m === 'fin' || m === 'earned')) { kind = 'final'; sheet = t.sheet; }
+    if (t && t.meas.some(m => m === 'fin' || m === 'earned')) { kind = 'final'; sheet = t.sheet; if (t.book) return { kind, sheet, label: 'Final incentive workbook', ...mo }; }
     else if (a) { kind = 'att'; sheet = a.name; }
     else if (t) { kind = 'res'; sheet = t.sheet; }
   }
@@ -278,11 +390,13 @@ function cellsOf(oldV, toolV, list, dp = 2) {
 /** 'diff' when a measure differs, 'noTool' when the tool has no value for one (and none differs), 'same' when every measure agrees */
 const statusOf = cells => (cells.some(c => c.d != null) ? 'diff' : cells.some(c => c.missing) ? 'noTool' : cells.length ? 'same' : 'none');
 /**
- * o: the old numbers for one person {fin, earned, ks, ka, issues (cells typed with spaces)}; t: the tool's {fin, earned, ks, ka (days
- * attended), absent, runs, base, card (false: the team has no scorecard), team, scored (false: a month from an incentive file), missing
- * (KPIs with no value), valDp (the rounding of percent KPIs that gives the old Final %)}; ctx: {cfg (the month's rules), dp}.
- * -> { causes: [{kind, ...}], ref: the earned SR the tool gives with the old Final % }. Causes in order: noCard, noTool, days, fin, then
- * for the earned SR: absence (whole days taken off), base (an own base), rounding (1 SR), other.
+ * o: the old numbers for one person {fin, earned, ks, ka, issues (cells typed with spaces); from the final workbook also base, kpis and
+ * why}; t: the tool's {fin, earned, ks, ka (days attended), absent, runs, base, card (false: the team has no scorecard), team, scored
+ * (false: a month from an incentive file), missing (KPIs with no value), valDp (the rounding of percent KPIs that gives the old Final %),
+ * kpi (the month row's KPI tuples), kpis (the card's KPIs)}; ctx: {cfg (the month's rules), dp}.
+ * -> { causes: [{kind, ...}], ref: the earned SR the tool gives with the old Final % }. Causes in order: noCard, noTool, days, fin (with the
+ * KPIs ranked otherwise, when the old file has them), then for the earned SR: oldElig (the old Excel paid nothing), absence (whole days
+ * taken off), base (an own base: read off the final workbook, or worked out), rounding (1 SR), other.
  */
 function explain(o, t, ctx = {}) {
   const cfg = K.normCount(ctx.cfg), dp = ctx.dp ?? 2, out = [], has = m => o[m] != null;
@@ -291,15 +405,19 @@ function explain(o, t, ctx = {}) {
   if ((noF || noE) && t.card !== false) out.push({ kind: 'noTool', fin: noF, earned: noE, why: t.scored === false ? 'incentive' : (t.missing || []).length ? 'kpi' : 'none' });
   const daysDiff = o.ks != null && t.ks != null && (o.ks !== t.ks || (o.ka != null && t.ka != null && o.ka !== t.ka));
   if (daysDiff) out.push({ kind: 'days', old: { ks: o.ks, ka: o.ka }, tool: { ks: t.ks, ka: t.ka }, issues: o.issues || 0 });
-  if (has('fin') && t.fin != null && !sameAt(o.fin, t.fin, dp)) out.push({ kind: 'fin', old: o.fin, tool: t.fin, missing: t.missing || [], valDp: t.valDp ?? null });
+  if (has('fin') && t.fin != null && !sameAt(o.fin, t.fin, dp)) out.push({ kind: 'fin', old: o.fin, tool: t.fin, missing: t.missing || [], valDp: t.valDp ?? null, kpis: kpiDiffs(o.kpis, t.kpi, t.kpis) });
   let ref = null;
   if (has('earned') && has('fin') && t.ks > 0 && t.ka != null) {
     ref = earnedOf({ base: t.base, sched: t.ks, attended: t.ka, absent: t.absent, runs: t.runs, fin: o.fin }, cfg);
     const old = daysDiff && o.ks > 0 && o.ka != null ? earnedOf({ base: t.base, sched: o.ks, attended: o.ka, absent: t.absent, runs: t.runs, fin: o.fin }, cfg) : null;
     if (ref != null && Math.abs(o.earned - ref) >= 0.5 && !(old != null && Math.abs(o.earned - old) < 0.5)) {
       let done = false;
-      if (t.absent > 0) { const P = penaltyDays({ E: o.earned, F: o.fin, ks: t.ks, ka: t.ka, base: t.base }); if (P) { out.push({ kind: 'absence', P, absent: t.absent, runs: t.runs, ref }); done = true; } }
-      if (!done) { const b = inferBase({ E: o.earned, F: o.fin, ks: t.ks, ka: t.ka }); if (b && b.ints.length && !b.ints.includes(t.base)) { out.push({ kind: 'base', ...b, ref, toolBase: t.base }); done = true; } }
+      if (o.earned === 0 && ref > 0) { out.push({ kind: 'oldElig', why: o.why || '', ref }); done = true; }   // not paid in the old Excel
+      if (!done && t.absent > 0) { const P = penaltyDays({ E: o.earned, F: o.fin, ks: t.ks, ka: t.ka, base: t.base }); if (P) { out.push({ kind: 'absence', P, absent: t.absent, runs: t.runs, ref }); done = true; } }
+      if (!done) {   // the final workbook says the base (its incentive target ÷ its days %); an older one only lets it be worked out
+        const rb = o.base > 0 ? Math.round(o.base) : null, b = rb ? { lo: o.base, hi: o.base, loAny: o.base, hiAny: o.base, ints: [rb], read: true } : inferBase({ E: o.earned, F: o.fin, ks: t.ks, ka: t.ka });
+        if (b && b.ints.length && !b.ints.includes(t.base)) { out.push({ kind: 'base', ...b, ref, toolBase: t.base }); done = true; }
+      }
       if (!done) out.push(Math.abs(o.earned - ref) <= 1 ? { kind: 'rounding', ref } : { kind: 'other', ref });
     }
   }
@@ -320,7 +438,7 @@ function entryProblems(rows) {
   return { spaces, split, typed, badId, cells: spaces.reduce((a, x) => a + x.cells, 0), counted: spaces.filter(x => x.old && x.old.ks != null && x.old.ks !== x.tool.ks).length };
 }
 
-return { MEAS, meas, val, readTable, titleMonth, nameMonth, datesMonth, monthOf, classify, KIND, dedLayout, dedCheck, dedRule, earnedOf, finRange, inferBase, pickBases,
+return { MEAS, meas, val, readTable, readBook, bookBlocks, kpiDiffs, titleMonth, nameMonth, datesMonth, monthOf, classify, KIND, dedLayout, dedCheck, dedRule, earnedOf, finRange, inferBase, pickBases,
   penaltyDays, runs, ruleText, fitAbsence, finalPrecision, sameAt, cellsOf, statusOf, explain, entryProblems, ymKey };
 })(typeof Core !== 'undefined' ? Core : require('./core.js'), typeof Kpi !== 'undefined' ? Kpi : require('./kpi.js'), typeof History !== 'undefined' ? History : require('./history.js'));
 if (typeof module !== 'undefined') module.exports = Recon;

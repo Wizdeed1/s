@@ -147,6 +147,73 @@ const tests = [], ok = (name, fn) => tests.push([name, fn]);
     assert.equal(Kpi.countDays(['SL ', 'SL', 'Al', 'AL', 'Attend', 'OFF'].map(v => { const x = require(js('attendance.js')).normCode(v); return x.v; })).sched, 5);
   });
 
+  // ---- the final incentive workbook (the October 2026 layout), as sheets of made-up people
+  const CCH = ['ID', 'Name', 'Team', 'DRC-CSAT', 'Ranking', 'Quality', 'Ranking', 'AHT', 'Ranking', 'Empowerment Utilization', 'Ranking', 'Call Reason & FCR Accuracy', 'Ranking', 'Adherance', 'Ranking', 'Tardiness', 'Ranking',
+    'Final ranking %', 'Final %', 'Scheduled day ', 'Actual days ', 'Actual Days %', 'Incentive Target', 'Earned SR', 'Comment'];
+  const ccRow = (id, name, ranks, fr, ks, ka, base, earnedOver) => { const dp = ka / ks, fin = fr / 5; return [id, name, 'Rania', 0.9, ranks[0], 0.93, ranks[1], 149.6, ranks[2], 'On leave', ranks[3], 0.97, ranks[4], 0.96, ranks[5], 3, ranks[6], fr, fin, ks, ka, dp, dp * base, earnedOver ?? fin * dp * base, '']; };
+  const BOOK = [
+    { name: 'Approval Forms', rows: [['Final result For Aug. 2026 Incentive'], ['ID', 'Name', 'Final %', 'Earned SR'], [9100000001, 'Mira T.', 0.97, 970], [9100000002, 'Omar Z.', 0.9, 1080]] },
+    { name: 'Virgin', rows: [['ID', 'Name', 'Team', 'Final %', 'Earned SR', 'Comment'], [9100000001, 'Mira T.', 'Rania', 0.97, 970, ''], [9100000002, 'Omar Z.', 'Rania', 0.9, 1080, ''], [9100000003, 'Lama Q.', 'Rania', 0.88, 0, 'Final warning in the month'], [9100000009, 'Yara S.', 'Management', 0.96, 1600, ''], [],
+      [null, 'KPI', 'Target'], [null, 'Virgin SLA', '80%/30sec', 0.84]] },
+    { name: 'CC', rows: [CCH, ccRow(9100000001, 'Mira T.', [5, 5, 5, 5, 5, 5, 5], 4.85, 22, 22, 1000, 970), ccRow(9100000002, 'Omar Z.', [5, 4, 4, 5, 4, 5, 5], 4.5, 22, 22, 1200), ccRow(9100000003, 'Lama Q.', [5, 4, 4, 4, 4, 4, 5], 4.4, 22, 20, 1000), ccRow(9100000004, 'Nour B.', [5, 5, 5, 5, 5, 5, 5], 5, 30, 1, 1000), [],
+      [null, null, null, null, 'KPI', null, 'Target', 'Weight (%)', 5, 4, 3, 2, 1], [null, 'DRC-CSAT', null, '>= 85%', 0.25, '4.5 -5'], [null, 'Total:', null, null, 1]] },
+    { name: 'Operation', rows: [['ID', 'Name', 'Team Performance', 'ranking', 'Service Level %', 'ranking', 'Final ranking %', 'Final %', 'scheduled day', 'actual days', 'Actual Days %', 'Incentive Target', 'Earned SR'],
+      [9100000009, 'Yara S.', 0.91, 5, 0.86, 5, 5, 1, 21, 21, 1, 1600, 1600],
+      ['ID', 'Name', 'No of Observation 5%', 'Observation Accuracy 10%', 'Final'], [9100000009, 'Yara S.', 0.05, 0.1, 0.15]] },
+  ];
+  ok('readBook: the final incentive workbook, every block of every sheet; who is paid from the Virgin and FRiENDi sheets', () => {
+    const T = Recon.readBook(BOOK), by = id => T.rows.find(x => x.id === String(id));
+    assert.ok(T && T.book, 'read as the final workbook'); assert.deepEqual(T.book.sheets, ['CC', 'Operation']); assert.equal(T.book.blocks, 4);
+    assert.deepEqual(T.rows.map(x => x.name), ['Mira T.', 'Omar Z.', 'Lama Q.', 'Nour B.', 'Yara S.'], 'each person once, in the department sheets\' order; the band tables and the KPI table are not people');
+    assert.deepEqual(T.rows.map(x => x.listed), [true, true, true, false, true], 'Nour B. is worked out on the CC sheet but on no Virgin or FRiENDi sheet: not paid by this workbook');
+    assert.deepEqual(T.meas, ['fin', 'earned', 'ks', 'ka']);
+    const a = by(9100000001), b = by(9100000002), c = by(9100000003), y = by(9100000009);
+    assert.deepEqual([a.v.fin, a.v.earned, a.v.ks, a.v.ka, a.base, a.dep], [0.97, 970, 22, 22, 1000, 'CC']);
+    assert.equal(b.base, 1200, 'the base: the incentive target ÷ the days %');
+    assert.deepEqual([c.v.earned, c.why, c.v.ka], [0, 'Final warning in the month', 20], 'paid nothing on the Virgin sheet, with why; the days from the CC sheet');
+    assert.deepEqual(a.kpis.map(k => [k.h, k.r]), [['DRC-CSAT', 5], ['Quality', 5], ['AHT', 5], ['Empowerment Utilization', 5], ['Call Reason & FCR Accuracy', 5], ['Adherance', 5], ['Tardiness', 5]], 'the Team column is no KPI');
+    assert.equal(a.kpis[3].v, 'On leave', 'a value typed as text is kept');
+    assert.deepEqual([y.v.fin, y.v.earned, y.base, y.kpis.length], [1, 1600, 1600, 2], "the leaders' Quality of Work items (a table with no Earned SR) end the block and are not read");
+    assert.deepEqual(y.slips, [{ what: 'fin', sheet: 'Virgin', shown: 0.96, dep: 1, depSheet: 'Operation' }], "the Virgin sheet's Final % is not the one Operation works the amount out with: a slip, and the Operation one is compared");
+    assert.ok([a, b, c].every(x => !x.slips.length), 'no slip for the others (paying nothing to someone not eligible is none)');
+    const nb = by(9100000004); assert.deepEqual([nb.v.earned, nb.v.ks, nb.v.ka, nb.slips.length], [1000 / 30, 30, 1, 0], 'their amount as the CC sheet works it out');
+  });
+  ok('readBook: a name spelled otherwise on the Virgin sheet is the same person (one ID); two people sharing an ID are told apart by name', () => {
+    const B2 = JSON.parse(JSON.stringify(BOOK)), V = B2.find(x => x.name === 'Virgin'), cc = B2.find(x => x.name === 'CC');
+    V.rows[1][1] = 'Mira Tahir'; V.rows.splice(3, 0, [9100000002, 'Huda R.', 'Rania', 0.8, 640, '']);   // Omar Z.'s ID typed for someone else too
+    cc.rows.splice(4, 0, ccRow(9100000002, 'Huda R.', [5, 4, 4, 4, 4, 4, 4], 4, 22, 22, 800));
+    const T = Recon.readBook(B2), mira = T.rows.filter(x => x.id === '9100000001'), two = T.rows.filter(x => x.id === '9100000002');
+    assert.deepEqual(mira.map(x => [x.name, x.v.earned, x.v.ks, x.listed]), [['Mira T.', 970, 22, true]], 'Mira once, paid as the Virgin sheet says');
+    assert.deepEqual(two.map(x => [x.name, x.v.fin, x.v.earned, x.base]).sort(), [['Huda R.', 0.8, 640, 800], ['Omar Z.', 0.9, 1080, 1200]]);
+  });
+  ok('classify: the final incentive workbook is a final result, named; one sheet with Final % and Earned SR is still the old final result', () => {
+    const c = Recon.classify(BOOK, 'Member Care Monthly incentive - Aug 2026.xlsx', { today: TODAY });
+    assert.deepEqual([c.kind, c.label, c.sheet, c.month], ['final', 'Final incentive workbook', 'CC, Operation', '2026-08']);
+    const one = [{ name: 'Sheet1', rows: [['ID', 'Name', 'Final %', 'Earned SR'], [9100000001, 'Mira T.', 0.97, 970]] }];
+    assert.equal(Recon.readBook(one), null); const t = Recon.readTable(one); assert.ok(t && !t.book && t.rows.length === 1);
+    assert.equal(Recon.classify(one, 'Final_result_for_Aug.xlsx', { today: TODAY }).label, 'Final result');
+  });
+  ok('kpiDiffs: the workbook\'s columns lined up with the card by name (or order); a rank typed otherwise, a value the tool does not rank', () => {
+    const card = Kpi.DEFAULTS().teams.CC.kpis, T = Recon.readBook(BOOK), a = T.rows[0];
+    const tup = (r1, r3) => card.map((k, i) => [k.name, k.weight * 100, Kpi.target(k), i === 1 ? '93%' : i === 3 ? '–' : 'x', i === 1 ? r1 : i === 3 ? r3 : 5, '']);
+    assert.deepEqual(Recon.kpiDiffs(a.kpis, tup(5, 5), card), [], 'the same ranks: nothing');
+    assert.deepEqual(Recon.kpiDiffs(a.kpis, tup(4, null), card), [{ name: 'Quality Observations', oldV: '93%', oldR: 5, toolV: '93%', toolR: 4 }, { name: 'Empowerment Utilization', oldV: 'On leave', oldR: 5, toolV: '–', toolR: null }]);
+    const moved = [{ h: 'Adherance', v: 0.96, r: 5 }, { h: 'Quality', v: 0.93, r: 5 }];   // by name, in any order
+    assert.deepEqual(Recon.kpiDiffs(moved, tup(4, 5), card).map(d => [d.name, d.oldR, d.toolR]), [['Quality Observations', 5, 4]]);
+    assert.deepEqual(Recon.kpiDiffs([{ h: 'Score A', v: 1, r: 3 }, { h: 'Score B', v: 2, r: 4 }], [['One', 50, '', '1', 3, ''], ['Two', 50, '', '2', 5, '']], []).map(d => [d.name, d.oldR, d.toolR]), [['Two', 4, 5]], 'no names in common: by order');
+    assert.deepEqual(Recon.kpiDiffs(null, tup(4, 4), card), []);
+  });
+  ok('explain with the final workbook: the base it says, who it paid nothing, the KPI behind a different Final %', () => {
+    const T = Recon.readBook(BOOK), [a, b, c] = T.rows, card = Kpi.DEFAULTS().teams.CC.kpis;
+    const tup = card.map((k, i) => [k.name, k.weight * 100, Kpi.target(k), i === 1 ? '93%' : 'x', i === 1 ? 4 : 5, '']);
+    const eb = Recon.explain({ ...b.v, base: b.base }, { fin: 0.9, earned: 900, ks: 22, ka: 22, base: 1000, card: true });
+    assert.deepEqual(eb.causes.map(x => [x.kind, x.ints, x.read]), [['base', [1200], true]], 'the base read off the workbook (no working out)');
+    const ec = Recon.explain({ ...c.v, why: c.why }, { fin: 0.88, earned: 880, ks: 22, ka: 20, base: 1000, card: true });
+    assert.deepEqual(ec.causes.map(x => [x.kind, x.why]), [['oldElig', 'Final warning in the month']]);
+    const ea = Recon.explain({ ...a.v, kpis: a.kpis }, { fin: 0.95, earned: 950, ks: 22, ka: 22, base: 1000, card: true, missing: [], kpi: tup, kpis: card });
+    assert.deepEqual(ea.causes.map(x => [x.kind, (x.kpis || []).map(d => `${d.name} ${d.oldR}/${d.toolR}`)]), [['fin', ['Quality Observations 5/4']]], 'the earned SR follows the Final %: no other cause');
+  });
+
   for (const [name, fn] of tests) {
     try { await fn(); n++; console.log('ok', name); } catch (e) { failed++; console.log('FAIL', name, '\n ', e && e.message ? e.message.split('\n').slice(0, 14).join('\n  ') : e); }
   }

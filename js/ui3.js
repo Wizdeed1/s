@@ -2264,6 +2264,9 @@ function migrateCards(teams) {
     if (t === 'QA' && c.scope === undefined) c.scope = 'brand';
   }
   for (const t of Object.keys(D)) if (!teams[t]) teams[t] = D[t];
+  // the final October 2026 workbook pays the WF, Quality and Digital experience managers on 1600 SR: their cards saved before then
+  // (no base of their own) take it. A base cleared since is kept as null (the brand's), which this leaves alone
+  for (const t of ['QA-MGR', 'WF-MGR', 'DE-MGR']) if (teams[t] && !('pay' in teams[t]) && D[t].pay != null) teams[t].pay = D[t].pay;
 }
 function persistCards() { if (!state.db) return; const body = JSON.parse(JSON.stringify(state.cards)); queueWrite('config/scorecards', () => state.db.doc('config/scorecards').set(body)); }
 function renderScore() {
@@ -4423,7 +4426,7 @@ $('scoreBody').addEventListener('change', e => {
     const b = el.dataset.cpay, raw = normSpace(el.value), v = raw === '' ? null : parseFloat(raw); if (v != null && !(Number.isFinite(v) && v > 0)) { renderScore(); return; }
     const old = card.pay, o = old == null ? {} : typeof old === 'object' ? { ...old } : Object.fromEntries(BRANDS.map(x => [x, old])), was = o[b];
     if (v == null) delete o[b]; else o[b] = v;
-    if (Object.keys(o).length) card.pay = o; else delete card.pay;
+    card.pay = Object.keys(o).length ? o : null;   // null: the brand's base, kept as said (a card saved with no base at all may take a default one)
     const what = `${T}: base for ${b} ${was ? `${was} SR` : 'the brand\'s'} → ${v ? `${v} SR` : 'the brand\'s'}`; scoreChanged(what);
     const ek = ruleEditKey(), now = card.pay === undefined ? undefined : clone(card.pay), put = (x, w) => () => scoreRun(ek, C2 => { const c = C2.teams[T]; if (!c) throw uhNo(`the ${T} scorecard is no longer there`); if (x === undefined) delete c.pay; else c.pay = clone(x); }, w);
     undoable(what, { undo: put(old, `${T}: base for ${b} back`), redo: put(now, what), keys: [uhRulesKey(ek)], can: () => canRules() }); return;
@@ -4644,7 +4647,7 @@ renderBrand();
 render();
 initStorage();
 if (window.__mcBoot) window.__mcBoot.ran = true;   // the start guard: the page's script ran to its end
-window.__mc = { state, rep: () => REP, todayGo: g => todayGo(g), renderWs, setWs, setStep, setTab, renderDash, startViewAs, endViewAs, viewing, queueWrite, showGo, impLog: () => IMP_LOG.slice(), askBuild, openPerson, spvScore, monthFromDays, interAgg, formHash, liveRows, refresh, renderHistory, histAll, renderKpiTab, kpiEmailHtml, usesWorker: () => !!worker, pwCheck: Auth.check, curMail, incMailModel, mailModel, formPdf, openForm, snapNow, emlFile, openNotes, openRules, rulesFor, calSteps, objList, mtdProj, todayItems, fuBuild, fuStats, rowsByPid, teamReady, incListNow, mciModel, mciBytes, buildMci, mciBlocker, incRows, srHidden, formFlow, replyNew, storeDay, rbAgentsDayOf: M => { RB.agentsModel = null; if (window.WFM) window.WFM._state.model = M; rbAgentsDay(); }, dmUnsent, qRow, eligFrom, rb: () => RB, wc: () => ({ WC, model: wcModel, deckBytes: wcDeckBytes, addFiles: wcAddFiles, paste: wcPasteRows }), upd: () => ({ ctx: updCtx, read: updRead, files: updFiles, apply: updApply, now: updNow }), pr: () => ({ PR, read: prRead, files: prFiles }), dedData: () => dedMailData(), applySettings,
+window.__mc = { state, rep: () => REP, todayGo: g => todayGo(g), renderWs, setWs, setStep, setTab, renderDash, startViewAs, endViewAs, viewing, queueWrite, showGo, impLog: () => IMP_LOG.slice(), askBuild, openPerson, spvScore, monthFromDays, interAgg, formHash, liveRows, refresh, renderHistory, histAll, renderKpiTab, kpiEmailHtml, usesWorker: () => !!worker, pwCheck: Auth.check, curMail, incMailModel, mailModel, formPdf, openForm, snapNow, emlFile, openNotes, openRules, rulesFor, migrateCards, calSteps, objList, mtdProj, todayItems, fuBuild, fuStats, rowsByPid, teamReady, incListNow, mciModel, mciBytes, buildMci, mciBlocker, incRows, srHidden, formFlow, replyNew, storeDay, rbAgentsDayOf: M => { RB.agentsModel = null; if (window.WFM) window.WFM._state.model = M; rbAgentsDay(); }, dmUnsent, qRow, eligFrom, rb: () => RB, wc: () => ({ WC, model: wcModel, deckBytes: wcDeckBytes, addFiles: wcAddFiles, paste: wcPasteRows }), upd: () => ({ ctx: updCtx, read: updRead, files: updFiles, apply: updApply, now: updNow }), pr: () => ({ PR, read: prRead, files: prFiles }), dedData: () => dedMailData(), applySettings,
   peopleSet: P => { state.people = P; watchSigs(); watchReplies(); watchObjs(); }, publishAgent: (pid, k) => publishAgent(pid, k), roleApply: () => applyRole(),
   leaves: () => ({ lvOf, lvAgentCopy, meLeaveHtml, lvParse, lvPlanSave, lvStart }),
   csat: () => ({ own: (k, pid) => csatOwn(k, state.roster.find(p => p._id === pid)), all: csatAll, parse: parseCsat, monthOf: csatMonthOf }),

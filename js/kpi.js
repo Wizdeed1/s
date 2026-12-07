@@ -9,12 +9,13 @@ const { normSpace, normName } = C;
 // bands: [rank5, rank4, rank3, rank2] thresholds; null = that rank is not used ("NIL"/"n/a"). Anything outside rank 2 (or 3) = 1.
 // fig: the KPI takes the month's figure (one number per brand, typed once a month) when there is one. A card's scope says which
 // figure: 'all' (all brands; the average of the brands when no all-brands figure is typed) or 'brand' (the person's brand).
-// A card's pay: its own incentive base, one number or one per brand (the SPVs' and the managers' cards); none = the brand's base.
+// A card's pay: its own incentive base, one number or one per brand (the SPVs' and the managers' cards); none (or null, a base cleared by hand) = the brand's base.
 const K = (id, name, src, unit, dir, weight, bands, aliases = [], more) => ({ id, name, src, unit, dir, weight, bands, aliases, ...(more || {}) });
 const PCT4 = [0.95, 0.90, 0.85, 0.80], QOW = [0.98, 0.95, 0.90, null], AHT4 = [150, 160, 170, 180], SL4 = [0.85, 0.80, 0.75, 0.70];
 const FIG = { fig: true };
-// the leads' base: 1600 SR for Virgin, 1000 SR for FRiENDi (the managers with no base in the file take the brand's until one is set)
-const LEAD = { Virgin: 1600, Friendi: 1000, 'Friendi Pay': 1000 };
+// the leads' base: 1600 SR for Virgin, 1000 SR for FRiENDi. The WF, Quality and Digital experience managers: 1600 SR, as the final
+// October 2026 incentive workbook pays them (MGR_PAY)
+const LEAD = { Virgin: 1600, Friendi: 1000, 'Friendi Pay': 1000 }, MGR_PAY = 1600;
 // the KPIs many cards share (as the September 2026 incentive file has them)
 const csat = w => K('csat', 'DRC-CSAT', 'file', 'pct', 'high', w, [0.85, 0.80, 0.60, null], ['drc csat', 'csat', 'drccsat']);
 const qow = (w, b = QOW) => K('qow', 'Quality of Work', 'file', 'pct', 'high', w, b, ['quality', 'quality of work']);
@@ -85,9 +86,9 @@ const DEFAULTS = {
     'CT-CCM': { title: 'Member Care Complaint and Control Manager', pay: 1000, kpis: [csat(0.25), K('cstc', 'CST Compliance', 'file', 'pct', 'high', 0.15, PCT4, ['cst compliance']), cresp(0.20),
       K('csts', 'CST SLA', 'file', 'pct', 'high', 0.20, PCT4, ['cst sla']), qow(0.20)] },
     'CT-SGM': { title: 'Member Care Complaint Management & Service Governance Senior Manager', kpis: [csat(0.25), tperf(0.20), cresp(0.20), qow(0.25), ssat(0.10)] },
-    'QA-MGR': { title: 'Member Care Quality Manager', kpis: [csat(0.25), fqos(0.30), ahtF(0.10), qow(0.25), ssat(0.10)] },
-    'WF-MGR': { title: 'Member Care Support WF Manager', kpis: [sl(0.30), radh(0.25), qow(0.35), ssat(0.10)] },
-    'DE-MGR': { title: 'Member Care Digital Experience Manager', kpis: [csat(0.25), fqos(0.20), ssat(0.10), sl(0.10),
+    'QA-MGR': { title: 'Member Care Quality Manager', pay: MGR_PAY, kpis: [csat(0.25), fqos(0.30), ahtF(0.10), qow(0.25), ssat(0.10)] },
+    'WF-MGR': { title: 'Member Care Support WF Manager', pay: MGR_PAY, kpis: [sl(0.30), radh(0.25), qow(0.35), ssat(0.10)] },
+    'DE-MGR': { title: 'Member Care Digital Experience Manager', pay: MGR_PAY, kpis: [csat(0.25), fqos(0.20), ssat(0.10), sl(0.10),
       K('dproj', 'Digital Projects Achievements', 'file', 'pct', 'high', 0.35, PCT4, ['digital projects achievements', 'digital projects'])] },
   },
 };

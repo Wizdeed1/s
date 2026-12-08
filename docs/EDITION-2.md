@@ -722,6 +722,38 @@ attendance file kept under another month), `js/extras.js` (the SM shifts for a d
 another month routed to its saved uploads; the message; `withGenesys`: the punches on a supervisor's sheet; the attendance card's
 words).
 
+## After the six phases · the final incentive workbook as the month's KPI file (8 December 2026)
+
+With October's attendance right, the leaders, the Tele Sales, the managers, the Complaint and WF people still had other amounts than
+the October workbook. Their scorecards are the workbook's (the managers' and leaders' tables sent on 8 December, MG_KPI, have the
+same KPIs, weights and bands as Cadence's cards, as every table in the October workbook has); the numbers the cards were given were
+not. The October workbook was the month's KPI file, but a KPI file gives only the KPIs typed in a file (quality, Staff Satisfaction,
+Service Level…): AHT came from each person's own Genesys AHT where the workbook ranks the month's figure (the leaders' AHT is the
+all-brands figure under the Virgin sheet, not their own), the leaders' Team Performance from the people they supervise
+in the roster (missing for a leader with none), the adherence days of Tele Sales, Complaint, WF and Digital from Genesys, where the
+workbook has its own.
+
+**Now.** When the month's KPI file is a final incentive workbook (`Recon.readBook` reads it), Cadence keeps each person's KPIs as their
+department sheet has them, with the rank it typed (`kpi/<month>.book`: ID, name, and for each KPI the header, value and rank). For
+those people every KPI of their card is the workbook's (`Kpi.bookPairs` lines the columns up with the card: by name or alias, else
+by place), over Genesys, the attendance, the roster's team and the month's figures; a value typed by hand still wins. A rank the
+workbook typed counts as typed, even where the bands give another (the Tele Sales Contact Rate ranked a band above its table, the
+three quality ranks typed for an agent on leave with no value): the KPI's line says "5 as the incentive workbook typed it (the
+bands give 4)". Someone the workbook does not have is scored as before. The KPI file card says what the workbook gives.
+
+On the October workbook, every one of its 93 people scored from the workbook alone with Cadence's cards gets its Final % and amount
+exactly (4 ranks counted as typed). With the base fixed on 7 December and October's days in Cadence the workbook's, the amounts are
+the workbook's. A KPI file kept before 8 December has no such list: drop the workbook again.
+
+**Proof.** `test/kpibook.cjs` (8 checks, new): November built from made-up exports, a final workbook as the KPI file for one agent:
+AHT from the workbook (an Excel time of 152.5 s, rank 4) over Genesys, Quality counted 5 as typed where the bands give 4, tardiness
+from the workbook, the final %, an agent it does not have unchanged, a value typed by hand winning with no typed rank, the card.
+`test/mci.test.cjs` (2 new, 18): Cadence's own incentive workbook read back as the KPI file scores every person to the Final % and
+amount it was written with; a typed rank, the bands' beside it, a typed rank with no value.
+
+**Code.** `js/kpi.js` (`bookPairs`; `score` takes typed ranks), `js/extras.js` (`kpiBookRow`, `kpiOver`), `js/ui3.js` (the KPI
+file keeps the workbook's people; the card), `js/rules.js` (the source's words).
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the

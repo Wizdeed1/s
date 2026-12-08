@@ -14757,13 +14757,16 @@ const rankedVal = x => (x.na ? NA : x.vr !== undefined ? x.vr : x.v);
  * worked out here only, so a penalty is never taken twice. how = every step, for "How this was counted".
  */
 function score(card, vals, att, base, cfg) {
-  const c = normCount(cfg), over = vals.over || {}, from = vals.from || {};
+  const c = normCount(cfg), over = vals.over || {}, from = vals.from || {}, typed = vals.ranks || {};
   const rows = card.kpis.map(k => {
     const s = over[k.id] != null ? from[k.id] || 'hand' : null, w = +k.weight || 0;
     const v = s ? over[k.id] : k.src === 'file' ? (vals.file ? vals.file[k.id] ?? null : null) : (vals[k.src] ?? null);
     if (v === NA) return { k, v: null, na: true, r: c.na === 'rank5' ? 5 : null, w, ...(s ? { s } : {}) };   // not applicable: ranks 5, or is left out
     const vr = v == null || !Number.isFinite(v) ? v : c.valDp >= 0 && k.unit === 'pct' ? roundXl(v * 100, c.valDp) / 100 : c.secDp >= 0 && k.unit === 'sec' ? roundXl(v, c.secDp) : v;
-    return { k, v, ...(vr === v ? {} : { vr }), r: rank(k, vr, c.edge), w, ...(s ? { s } : {}) };
+    // a rank the month's final incentive workbook typed (ranks: { kpiId: 1-5 }): it counts as typed, even where the bands give
+    // another (or no value is there to rank); the bands' own is kept beside it (br)
+    const br = rank(k, vr, c.edge), t = typed[k.id], tr = Number.isInteger(t) && t >= 1 && t <= 5 && t !== br ? t : null;
+    return { k, v, ...(vr === v ? {} : { vr }), r: tr ?? br, w, ...(s ? { s } : {}), ...(tr != null ? { tr, br } : {}) };
   });
   // a KPI left out as not applicable weighs nothing: the others make the final rank, whatever is done with missing ones
   const used = rows.filter(x => !(x.na && x.r == null)), have = used.filter(x => x.r != null), wAll = rows.reduce((a, x) => a + x.w, 0);
@@ -14791,7 +14794,7 @@ function score(card, vals, att, base, cfg) {
     s: sched, a: attended, ab: absent, ru: runs, ex: pen.extra, pen: pen.extra ? { k: c.absentExtra, per: c.absentPer, flat: c.absentFlat, min: c.countedMin } : null, c: actual,
     df: c.daysPct, dp: daysPct, b: B, mo: c.money, t: tgt, e: earned,
     kpis: rows.map(x => ({ id: x.k.id, name: x.k.name, v: x.v, ...(x.vr !== undefined ? { vr: x.vr } : {}), ...(x.na ? { na: 1 } : {}), ...(x.s ? { s: x.s } : {}),
-      band: x.na ? (x.r ? 'N/A counts as 5' : 'N/A, left out') : bandOf(x.k, x.r, c.edge), r: x.r, w: x.w })) };
+      band: x.na ? (x.r ? 'N/A counts as 5' : 'N/A, left out') : x.tr != null ? `${x.tr} as the incentive workbook typed it (the bands give ${x.br ?? 'no rank'})` : bandOf(x.k, x.r, c.edge), r: x.r, w: x.w, ...(x.tr != null ? { tr: x.tr } : {}) })) };
   return { rows, finalRank, finalPct, sched, actual, daysPct, target: tgt, earned, missing, complete: !missing.length, weightsOk: Math.abs(wAll - 1) < 0.001,
     attended, absent, runs, extra: pen.extra, how };
 }
@@ -14822,6 +14825,15 @@ function readFile(sheets, cards) {
   return out;
 }
 const key = s => normName(String(s ?? '').replace(/&/g, ' ').replace(/[^\p{L}\p{N}%]+/gu, ' '));
+/** a person's KPI columns in a final incentive workbook ([[header, value, typed rank], …], their department block's order) lined up with
+    their card's KPIs: by the KPI's name or an alias, else (as many columns as KPIs) by place -> Map(kpiId -> { v, r }) */
+function bookPairs(cols, card) {
+  const out = new Map(); if (!Array.isArray(cols) || !card || !Array.isArray(card.kpis)) return out;
+  const used = new Set(), names = card.kpis.map(k => new Set([k.name, ...(k.aliases || [])].map(key).filter(Boolean)));
+  card.kpis.forEach((k, j) => { const i = cols.findIndex((x, n) => !used.has(n) && names[j].has(key(x && x[0]))); if (i >= 0) { used.add(i); out.set(k.id, { v: cols[i][1] ?? null, r: cols[i][2] ?? null }); } });
+  if (cols.length === card.kpis.length) card.kpis.forEach((k, j) => { if (!out.has(k.id) && !used.has(j)) { used.add(j); out.set(k.id, { v: cols[j][1] ?? null, r: cols[j][2] ?? null }); } });
+  return out;
+}
 /** the file value for one KPI of one person's card */
 function fileValue(k, cols) {
   if (!cols) return null;
@@ -14840,7 +14852,7 @@ function validate(cards) {
   }
   return issues;
 }
-return { DEFAULTS: () => clone(DEFAULTS), SRC, NA, isRoleCard, clockSec, rank, score, normValue, fmtVal, rankedVal, bandText, target, readFile, fileValue, key, validate,
+return { DEFAULTS: () => clone(DEFAULTS), SRC, NA, isRoleCard, bookPairs, clockSec, rank, score, normValue, fmtVal, rankedVal, bandText, target, readFile, fileValue, key, validate,
   COUNT0: () => clone(COUNT0), normCount, fromSaved, countDiff, countDays, penalty, dayRulesKey, DAY_CODES, CODES, dayCode, bandOf, bandVal };
 })(typeof Core !== 'undefined' ? Core : require('./core.js'));
 if (typeof module !== 'undefined') module.exports = Kpi;
@@ -27484,6 +27496,8 @@ async function tryKpiFile(it, notes) {
     const sheets = await parseRaw(it.name, await it.file.arrayBuffer());
     const f = Kpi.readFile(sheets, curCards(monthKey())); if (!f.rows.length) return false;
     const rec = { name: it.name, at: new Date().toISOString(), rows: f.rows.map(r => ({ id: r.id, name: r.name, cols: r.cols })), cols: [...new Set(f.sheets.flatMap(s => s.cols))] };
+    // the final incentive workbook of the month: each person's every KPI as their department sheet has it, with the rank it typed
+    const bk = Recon.readBook(sheets); if (bk) rec.book = bk.rows.filter(x => x.kpis && x.kpis.length).map(x => ({ id: x.id, name: x.name, k: x.kpis.map(z => [z.h, z.v ?? null, z.r ?? null]) }));
     state.kpiFiles[monthKey()] = rec;
     if (state.db) queueWrite('kpi/' + monthKey(), () => state.db.doc('kpi/' + monthKey()).set(rec));
     markFresh('kpi', `${ymLabel(monthKey())}, ${plural(f.rows.length, 'agent')}`);
@@ -27497,6 +27511,7 @@ function renderKpiCard() {
   const matched = [...state.kpi.values()].filter(K => K.fileRow).length;
   el.innerHTML = `<div class="top"><div class="ttl"><span class="ico"><svg><use href="#i-check"/></svg></span><h3>KPI file · ${esc(MONTH_LONG[state.m - 1])}</h3></div><span class="pill ${matched ? 'good' : 'warn'}">${matched} matched</span></div>
     <div class="fname" dir="auto">${esc(F.name)}</div><div class="meta">${plural(F.rows.length, 'row')} · columns: ${esc((F.cols || []).join(', '))}</div>
+    ${Array.isArray(F.book) ? `<p class="hint">The final incentive workbook of the month: for its ${plural(F.book.length, 'person', 'people')}, every KPI is as their department sheet has it (AHT, Team Performance, adherence days and tardiness too), with the rank it typed; a value typed by hand still wins.</p>` : ''}
     <div class="acts"><button class="btn sm" data-gokpi>See the KPI results</button><button class="btn sm ghost" id="kpiRemove">Remove</button></div>`;
 }
 // ---- KPI results tab
@@ -30544,7 +30559,7 @@ function peopleBasesClick(e) {
 
 // ---------------------------------------------------------------- how this was counted: one person's month, step by step
 /** where a KPI's value came from, when not from its own source */
-const HOW_FROM = { hand: '(typed by hand)', fig: "(month's figure)", team: "(team's average final %)" };
+const HOW_FROM = { hand: '(typed by hand)', fig: "(month's figure)", team: "(team's average final %)", book: '(the final incentive workbook)' };
 /** a Build-month KPI result (state.kpi) as a month row, for the explanation */
 function kpiRowOfK(K) {
   const res = K.res;
@@ -31739,15 +31754,31 @@ function figValue(kk, card, k, p, r) {
   const L = FIG_COLS.slice(0, 3).map(b => f[b]).filter(v => typeof v === 'number' && Number.isFinite(v));
   return L.length ? L.reduce((a, v) => a + v, 0) / L.length : null;
 }
-/** the values that win over a KPI's own source for one person: typed by hand, then the month's figure (for KPIs that take one) */
+/** a person's KPIs in the month's KPI file when it is a final incentive workbook (kpi/<month>.book: [{ id, name, k: [[header, value,
+    typed rank], …] }], their department block), by National ID, then by name; null for anyone else */
+function kpiBookRow(k, p, r) {
+  const F = state.kpiFiles[k], B = F && Array.isArray(F.book) ? F.book : null; if (!B) return null;
+  const pp = p ? effP(p._id) || p : null, id = Core.cleanId(pp ? pp.nid : r && r.id), names = new Set([pp && normName(pp.name), pp && normName(pp.sys), r && normName(r.n)].filter(Boolean));
+  return (id && B.find(x => x.id === id)) || B.find(x => names.has(normName(x.name))) || null;
+}
+/** the values that win over a KPI's own source for one person: typed by hand; then, when the month's KPI file is the final incentive
+    workbook, every KPI as it has it (AHT, Team Performance, adherence days and tardiness too: the approved month) with the rank it
+    typed; then the month's figure (for KPIs that take one) */
 function kpiOver(card, k, p, r) {
-  const H = p && state.khand[k] ? state.khand[k][p._id] : null, over = {}, from = {};
+  const H = p && state.khand[k] ? state.khand[k][p._id] : null, over = {}, from = {}, ranks = {}, B = kpiBookRow(k, p, r), bk = B ? Kpi.bookPairs(B.k, card) : null;
   for (const kk of card.kpis) {
     const h = H ? H[kk.id] : null;
     if (h === Kpi.NA || (typeof h === 'number' && Number.isFinite(h))) { over[kk.id] = h; from[kk.id] = 'hand'; continue; }
+    const x = bk && bk.get(kk.id);
+    if (x) {
+      const v = x.v == null || x.v === '' ? null : Kpi.normValue(kk, x.v);
+      if (v != null) { over[kk.id] = v; from[kk.id] = 'book'; }
+      if (Number.isInteger(x.r) && x.r >= 1 && x.r <= 5) ranks[kk.id] = x.r;
+      if (v != null || ranks[kk.id] != null) continue;
+    }
     if (kk.fig) { const f = figValue(kk, card, k, p, r); if (f != null) { over[kk.id] = f; from[kk.id] = 'fig'; } }
   }
-  return { over, from };
+  return { over, from, ranks };
 }
 /** Team Performance: the average final % of the people someone supervises (the roster's Supervisor column) who have one */
 function teamPerf(pid, finOf) {

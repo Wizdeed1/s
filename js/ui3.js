@@ -2072,6 +2072,8 @@ async function tryKpiFile(it, notes) {
     const sheets = await parseRaw(it.name, await it.file.arrayBuffer());
     const f = Kpi.readFile(sheets, curCards(monthKey())); if (!f.rows.length) return false;
     const rec = { name: it.name, at: new Date().toISOString(), rows: f.rows.map(r => ({ id: r.id, name: r.name, cols: r.cols })), cols: [...new Set(f.sheets.flatMap(s => s.cols))] };
+    // the final incentive workbook of the month: each person's every KPI as their department sheet has it, with the rank it typed
+    const bk = Recon.readBook(sheets); if (bk) rec.book = bk.rows.filter(x => x.kpis && x.kpis.length).map(x => ({ id: x.id, name: x.name, k: x.kpis.map(z => [z.h, z.v ?? null, z.r ?? null]) }));
     state.kpiFiles[monthKey()] = rec;
     if (state.db) queueWrite('kpi/' + monthKey(), () => state.db.doc('kpi/' + monthKey()).set(rec));
     markFresh('kpi', `${ymLabel(monthKey())}, ${plural(f.rows.length, 'agent')}`);
@@ -2085,6 +2087,7 @@ function renderKpiCard() {
   const matched = [...state.kpi.values()].filter(K => K.fileRow).length;
   el.innerHTML = `<div class="top"><div class="ttl"><span class="ico"><svg><use href="#i-check"/></svg></span><h3>KPI file · ${esc(MONTH_LONG[state.m - 1])}</h3></div><span class="pill ${matched ? 'good' : 'warn'}">${matched} matched</span></div>
     <div class="fname" dir="auto">${esc(F.name)}</div><div class="meta">${plural(F.rows.length, 'row')} · columns: ${esc((F.cols || []).join(', '))}</div>
+    ${Array.isArray(F.book) ? `<p class="hint">The final incentive workbook of the month: for its ${plural(F.book.length, 'person', 'people')}, every KPI is as their department sheet has it (AHT, Team Performance, adherence days and tardiness too), with the rank it typed; a value typed by hand still wins.</p>` : ''}
     <div class="acts"><button class="btn sm" data-gokpi>See the KPI results</button><button class="btn sm ghost" id="kpiRemove">Remove</button></div>`;
 }
 // ---- KPI results tab

@@ -277,6 +277,37 @@ ok('read back as Results › Reconcile reads the final workbook: every person on
   assert.deepEqual(BK.rows.filter(x => x.slips.length).map(x => x.name), [], 'the Virgin and FRiENDi sheets show what the department sheets work out');
 });
 
+ok('as the KPI file: every person scored again from the workbook alone (its values, its typed ranks, its days and base) gives back the Final % and earned SR', () => {
+  let n = 0;
+  for (const p of md.people) {
+    const x = BK.rows.find(r => Core.normName(r.name) === Core.normName(p.name)), card = md.cards[p.card], bk = Kpi.bookPairs(x.kpis.map(z => [z.h, z.v, z.r]), card);
+    assert.deepEqual(card.kpis.map(k => bk.has(k.id)), card.kpis.map(() => true), `${p.name}: every KPI of ${p.card} found in the workbook`);
+    const over = {}, from = {}, ranks = {};
+    for (const k of card.kpis) { const y = bk.get(k.id), v = y.v == null ? null : Kpi.normValue(k, y.v); if (v != null) { over[k.id] = v; from[k.id] = 'book'; } if (Number.isInteger(y.r)) ranks[k.id] = y.r; }
+    const s = Kpi.score(card, { over, from, ranks }, { sched: x.v.ks, attended: x.v.ka }, x.base, md.count);
+    if (p.what === 'handPct') continue;   // a final % set by hand is not the scorecard's
+    assert.ok(Math.abs(s.finalPct - p.finalPct) < 1e-9, `${p.name}: Final % ${s.finalPct} / ${p.finalPct}`);
+    if (p.actual > 0) assert.ok(Math.abs(s.earned - p.earnedCalc) < 1e-6, `${p.name}: earned ${s.earned} / ${p.earnedCalc}`);
+    n++;
+  }
+  assert.ok(n >= md.people.length - 1, `${n} people`);
+});
+ok('a rank typed in the workbook counts as typed, the bands\' own kept beside it; one with no value still counts', () => {
+  const card = Kpi.DEFAULTS().teams.TS;
+  const cols = [['Quality Observations', 0.98, 5], ['Customer feedback/Wrap up code', 0.96, 5], ['Utilization', 1, 5], ['Contact Rate', 95, 5], ['Adherence', 0, 5]];
+  const bk = Kpi.bookPairs(cols, card);
+  assert.deepEqual([...bk.keys()], ['qobs', 'cfb', 'util', 'crate', 'adhd'], 'by name, and Adherence (days under the target) by its place');
+  const over = {}, ranks = {}; for (const k of card.kpis) { const y = bk.get(k.id); over[k.id] = Kpi.normValue(k, y.v); ranks[k.id] = y.r; }
+  const s = Kpi.score(card, { over, from: {}, ranks }, { sched: 22, attended: 22 }, 1000, Kpi.normCount({}));
+  const cr = s.rows.find(r => r.k.id === 'crate');
+  assert.deepEqual([cr.r, cr.br, cr.tr, s.finalPct], [5, 4, 5, 1], 'Contact Rate 95: 5 as typed, the bands give 4');
+  assert.equal(s.how.kpis.find(z => z.id === 'crate').band, '5 as the incentive workbook typed it (the bands give 4)');
+  const s2 = Kpi.score(card, { over: { qobs: 0.98, cfb: 0.96, util: 1, crate: 100, adhd: 0 }, from: {}, ranks: { qobs: 4 } }, null, 1000, Kpi.normCount({}));
+  assert.equal(s2.rows[0].r, 4);
+  const s3 = Kpi.score(Kpi.DEFAULTS().teams.CC, { over: {}, from: {}, file: {}, ranks: { qobs: 4 } }, null, 1000, Kpi.normCount({}));
+  assert.equal(s3.rows.find(r => r.k.id === 'qobs').r, 4, 'no value, a typed rank: it counts');
+});
+
 (async () => {
   await ready;
   let failed = 0;

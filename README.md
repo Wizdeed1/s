@@ -105,6 +105,8 @@ Results counts it. Late minutes from a punch are whole minutes (the seconds drop
 minutes come from the fingerprint report against the scheduled shift: the Genesys start, or with no Genesys schedule the SM shift start
 nearest the first punch (06:00 or 14:00); on a day the report covers, a Genesys sign-on is never late for them. On a supervisor's
 attendance sheet too: the sheet keeps the leaves and days off, the punches give the late minutes.
+When the month's KPI file is the final incentive workbook, every KPI of each person it has is the workbook's (AHT, Team
+Performance, adherence days and tardiness too), with the rank it typed; a value typed by hand still wins (`test/kpibook.cjs`).
 `test/recbook.cjs`, `test/monthups.cjs`, `test/punchshift.cjs` and `test/unit.cjs` check it.
 
 ## No real names or addresses in the code (November 2026)

@@ -263,13 +263,16 @@ const rankedVal = x => (x.na ? NA : x.vr !== undefined ? x.vr : x.v);
  * worked out here only, so a penalty is never taken twice. how = every step, for "How this was counted".
  */
 function score(card, vals, att, base, cfg) {
-  const c = normCount(cfg), over = vals.over || {}, from = vals.from || {};
+  const c = normCount(cfg), over = vals.over || {}, from = vals.from || {}, typed = vals.ranks || {};
   const rows = card.kpis.map(k => {
     const s = over[k.id] != null ? from[k.id] || 'hand' : null, w = +k.weight || 0;
     const v = s ? over[k.id] : k.src === 'file' ? (vals.file ? vals.file[k.id] ?? null : null) : (vals[k.src] ?? null);
     if (v === NA) return { k, v: null, na: true, r: c.na === 'rank5' ? 5 : null, w, ...(s ? { s } : {}) };   // not applicable: ranks 5, or is left out
     const vr = v == null || !Number.isFinite(v) ? v : c.valDp >= 0 && k.unit === 'pct' ? roundXl(v * 100, c.valDp) / 100 : c.secDp >= 0 && k.unit === 'sec' ? roundXl(v, c.secDp) : v;
-    return { k, v, ...(vr === v ? {} : { vr }), r: rank(k, vr, c.edge), w, ...(s ? { s } : {}) };
+    // a rank the month's final incentive workbook typed (ranks: { kpiId: 1-5 }): it counts as typed, even where the bands give
+    // another (or no value is there to rank); the bands' own is kept beside it (br)
+    const br = rank(k, vr, c.edge), t = typed[k.id], tr = Number.isInteger(t) && t >= 1 && t <= 5 && t !== br ? t : null;
+    return { k, v, ...(vr === v ? {} : { vr }), r: tr ?? br, w, ...(s ? { s } : {}), ...(tr != null ? { tr, br } : {}) };
   });
   // a KPI left out as not applicable weighs nothing: the others make the final rank, whatever is done with missing ones
   const used = rows.filter(x => !(x.na && x.r == null)), have = used.filter(x => x.r != null), wAll = rows.reduce((a, x) => a + x.w, 0);
@@ -297,7 +300,7 @@ function score(card, vals, att, base, cfg) {
     s: sched, a: attended, ab: absent, ru: runs, ex: pen.extra, pen: pen.extra ? { k: c.absentExtra, per: c.absentPer, flat: c.absentFlat, min: c.countedMin } : null, c: actual,
     df: c.daysPct, dp: daysPct, b: B, mo: c.money, t: tgt, e: earned,
     kpis: rows.map(x => ({ id: x.k.id, name: x.k.name, v: x.v, ...(x.vr !== undefined ? { vr: x.vr } : {}), ...(x.na ? { na: 1 } : {}), ...(x.s ? { s: x.s } : {}),
-      band: x.na ? (x.r ? 'N/A counts as 5' : 'N/A, left out') : bandOf(x.k, x.r, c.edge), r: x.r, w: x.w })) };
+      band: x.na ? (x.r ? 'N/A counts as 5' : 'N/A, left out') : x.tr != null ? `${x.tr} as the incentive workbook typed it (the bands give ${x.br ?? 'no rank'})` : bandOf(x.k, x.r, c.edge), r: x.r, w: x.w, ...(x.tr != null ? { tr: x.tr } : {}) })) };
   return { rows, finalRank, finalPct, sched, actual, daysPct, target: tgt, earned, missing, complete: !missing.length, weightsOk: Math.abs(wAll - 1) < 0.001,
     attended, absent, runs, extra: pen.extra, how };
 }
@@ -328,6 +331,15 @@ function readFile(sheets, cards) {
   return out;
 }
 const key = s => normName(String(s ?? '').replace(/&/g, ' ').replace(/[^\p{L}\p{N}%]+/gu, ' '));
+/** a person's KPI columns in a final incentive workbook ([[header, value, typed rank], …], their department block's order) lined up with
+    their card's KPIs: by the KPI's name or an alias, else (as many columns as KPIs) by place -> Map(kpiId -> { v, r }) */
+function bookPairs(cols, card) {
+  const out = new Map(); if (!Array.isArray(cols) || !card || !Array.isArray(card.kpis)) return out;
+  const used = new Set(), names = card.kpis.map(k => new Set([k.name, ...(k.aliases || [])].map(key).filter(Boolean)));
+  card.kpis.forEach((k, j) => { const i = cols.findIndex((x, n) => !used.has(n) && names[j].has(key(x && x[0]))); if (i >= 0) { used.add(i); out.set(k.id, { v: cols[i][1] ?? null, r: cols[i][2] ?? null }); } });
+  if (cols.length === card.kpis.length) card.kpis.forEach((k, j) => { if (!out.has(k.id) && !used.has(j)) { used.add(j); out.set(k.id, { v: cols[j][1] ?? null, r: cols[j][2] ?? null }); } });
+  return out;
+}
 /** the file value for one KPI of one person's card */
 function fileValue(k, cols) {
   if (!cols) return null;
@@ -346,7 +358,7 @@ function validate(cards) {
   }
   return issues;
 }
-return { DEFAULTS: () => clone(DEFAULTS), SRC, NA, isRoleCard, clockSec, rank, score, normValue, fmtVal, rankedVal, bandText, target, readFile, fileValue, key, validate,
+return { DEFAULTS: () => clone(DEFAULTS), SRC, NA, isRoleCard, bookPairs, clockSec, rank, score, normValue, fmtVal, rankedVal, bandText, target, readFile, fileValue, key, validate,
   COUNT0: () => clone(COUNT0), normCount, fromSaved, countDiff, countDays, penalty, dayRulesKey, DAY_CODES, CODES, dayCode, bandOf, bandVal };
 })(typeof Core !== 'undefined' ? Core : require('./core.js'));
 if (typeof module !== 'undefined') module.exports = Kpi;

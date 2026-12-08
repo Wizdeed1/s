@@ -142,15 +142,31 @@ function figValue(kk, card, k, p, r) {
   const L = FIG_COLS.slice(0, 3).map(b => f[b]).filter(v => typeof v === 'number' && Number.isFinite(v));
   return L.length ? L.reduce((a, v) => a + v, 0) / L.length : null;
 }
-/** the values that win over a KPI's own source for one person: typed by hand, then the month's figure (for KPIs that take one) */
+/** a person's KPIs in the month's KPI file when it is a final incentive workbook (kpi/<month>.book: [{ id, name, k: [[header, value,
+    typed rank], …] }], their department block), by National ID, then by name; null for anyone else */
+function kpiBookRow(k, p, r) {
+  const F = state.kpiFiles[k], B = F && Array.isArray(F.book) ? F.book : null; if (!B) return null;
+  const pp = p ? effP(p._id) || p : null, id = Core.cleanId(pp ? pp.nid : r && r.id), names = new Set([pp && normName(pp.name), pp && normName(pp.sys), r && normName(r.n)].filter(Boolean));
+  return (id && B.find(x => x.id === id)) || B.find(x => names.has(normName(x.name))) || null;
+}
+/** the values that win over a KPI's own source for one person: typed by hand; then, when the month's KPI file is the final incentive
+    workbook, every KPI as it has it (AHT, Team Performance, adherence days and tardiness too: the approved month) with the rank it
+    typed; then the month's figure (for KPIs that take one) */
 function kpiOver(card, k, p, r) {
-  const H = p && state.khand[k] ? state.khand[k][p._id] : null, over = {}, from = {};
+  const H = p && state.khand[k] ? state.khand[k][p._id] : null, over = {}, from = {}, ranks = {}, B = kpiBookRow(k, p, r), bk = B ? Kpi.bookPairs(B.k, card) : null;
   for (const kk of card.kpis) {
     const h = H ? H[kk.id] : null;
     if (h === Kpi.NA || (typeof h === 'number' && Number.isFinite(h))) { over[kk.id] = h; from[kk.id] = 'hand'; continue; }
+    const x = bk && bk.get(kk.id);
+    if (x) {
+      const v = x.v == null || x.v === '' ? null : Kpi.normValue(kk, x.v);
+      if (v != null) { over[kk.id] = v; from[kk.id] = 'book'; }
+      if (Number.isInteger(x.r) && x.r >= 1 && x.r <= 5) ranks[kk.id] = x.r;
+      if (v != null || ranks[kk.id] != null) continue;
+    }
     if (kk.fig) { const f = figValue(kk, card, k, p, r); if (f != null) { over[kk.id] = f; from[kk.id] = 'fig'; } }
   }
-  return { over, from };
+  return { over, from, ranks };
 }
 /** Team Performance: the average final % of the people someone supervises (the roster's Supervisor column) who have one */
 function teamPerf(pid, finOf) {

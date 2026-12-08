@@ -313,7 +313,7 @@ function peopleBasesClick(e) {
 
 // ---------------------------------------------------------------- how this was counted: one person's month, step by step
 /** where a KPI's value came from, when not from its own source */
-const HOW_FROM = { hand: '(typed by hand)', fig: "(month's figure)", team: "(team's average final %)" };
+const HOW_FROM = { hand: '(typed by hand)', fig: "(month's figure)", team: "(team's average final %)", book: '(the final incentive workbook)' };
 /** a Build-month KPI result (state.kpi) as a month row, for the explanation */
 function kpiRowOfK(K) {
   const res = K.res;

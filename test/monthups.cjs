@@ -24,7 +24,7 @@ const fixture = fs.readFileSync(path.join(__dirname, 'fixture.js'), 'utf8');
 let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '✗ ') + m); };
 const near = (a, b) => (a == null || b == null ? a === b : Math.abs(a - b) < 1e-4);
 /** a month's made-up exports (Book1.csv, a file the tool does not know, left out) */
-const exportsOf = m => { const d = path.join(out, `exports-${m}`); execFileSync(process.execPath, [path.join(__dirname, 'exports.cjs'), d, String(m)]); return fs.readdirSync(d).filter(f => /\.csv$/i.test(f) && !/^Book1/.test(f)).map(f => path.join(d, f)); };
+const exportsOf = m => { const d = path.join(out, `exports-monthups-${m}`); execFileSync(process.execPath, [path.join(__dirname, 'exports.cjs'), d, String(m)]); return fs.readdirSync(d).filter(f => /\.csv$/i.test(f) && !/^Book1/.test(f)).map(f => path.join(d, f)); };
 /** a workbook's sheets in order: [{ name, head: [titles of row 3], rows: [[cells of a data row]] }] (text and numbers) */
 async function sheetsOf(buf) {
   const z = await Core.readZip(buf), wb = await z.text('xl/workbook.xml'), rels = await z.text('xl/_rels/workbook.xml.rels');

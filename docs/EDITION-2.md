@@ -754,6 +754,16 @@ amount it was written with; a typed rank, the bands' beside it, a typed rank wit
 **Code.** `js/kpi.js` (`bookPairs`; `score` takes typed ranks), `js/extras.js` (`kpiBookRow`, `kpiOver`), `js/ui3.js` (the KPI
 file keeps the workbook's people; the card), `js/rules.js` (the source's words).
 
+**The month's figures not typed: a warning** (asked on 8 December). For the months with no final workbook, the KPIs that rank one
+number of the whole floor (AHT, Service Level, Floor QoS, Resources Adherence, Utilization, the resolution times) take the month's
+figures typed in Review › KPI results › Month figures. With none typed, a leader is ranked on their own AHT from Genesys, or the KPI
+is left out. Cadence now says so (`figGaps`): Checks has "Month figures not typed: Service Level, AHT" with, per KPI, who is ranked
+on their own value and who has it left out, and opens the KPI results; the Month figures box says what is not typed yet; the
+person's KPI card says "AHT: their own, not the month's figure"; Import's "Needed for the workbook" has the line with "Type them".
+A value from the final workbook, typed by hand or from the KPI file for one person is theirs and is not warned about. The missing
+KPI values check leaves these KPIs to the new one. `test/figwarn.cjs` (12 checks, new): a leader on the SPV card with no figures,
+every warning, the link, and all of it gone once the figures are typed, the leader taking them.
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the

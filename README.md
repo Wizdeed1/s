@@ -107,6 +107,8 @@ nearest the first punch (06:00 or 14:00); on a day the report covers, a Genesys 
 attendance sheet too: the sheet keeps the leaves and days off, the punches give the late minutes.
 When the month's KPI file is the final incentive workbook, every KPI of each person it has is the workbook's (AHT, Team
 Performance, adherence days and tardiness too), with the rank it typed; a value typed by hand still wins (`test/kpibook.cjs`).
+When the month's figures (AHT, Service Level…) are not typed, Checks, the Month figures box, the person's KPI card and Import's
+checklist say who is ranked on their own value instead (`test/figwarn.cjs`).
 `test/recbook.cjs`, `test/monthups.cjs`, `test/punchshift.cjs` and `test/unit.cjs` check it.
 
 ## No real names or addresses in the code (November 2026)

@@ -27473,6 +27473,7 @@ function kpiCardHtml(pid) {
     ${r.rows.map(x => `<tr><td>${esc(x.k.name)}</td><td class="r num">${+(x.w * 100).toFixed(1)}%</td><td class="r num">${esc(Kpi.target(x.k))}</td><td class="r num"><b>${esc(Kpi.fmtVal(x.k, Kpi.rankedVal(x)))}</b></td><td class="r">${rankChip(x.r)}</td></tr>`).join('')}
     </tbody></table>
     <div class="kpisum"><div><b>${esc(S.finalRank)}</b><span>Final ranking</span></div><div><b>${esc(S.finalPct)}</b><span>Final %</span></div><div><b>${S.actual ?? '–'} / ${S.sched ?? '–'}</b><span>Actual / scheduled days (${esc(S.daysPct)})</span></div>${srHidden() ? '' : `<div><b>${srWhole(r.target) ?? '–'}</b><span>Incentive target (SR)</span></div><div class="earned"><b>${srWhole(r.earned) ?? '–'}</b><span>Earned (SR)</span></div>`}</div>${r.elig && !r.elig.ok ? `<p class="hint warnline">Not eligible for the incentive: ${esc(r.elig.why.join(', '))}.${srHidden() ? '' : ` Calculated ${srWhole(r.earnedCalc) ?? '–'} SR; the senior manager can override it.`}</p>` : ''}</div>
+    ${(own => (own.length ? `<p class="hint warnline" data-figown>${esc(own.join(', '))}: their own, not the month's figure (none is typed for ${esc(ymLabel(monthKey()))}). Type the month's figures in Review › KPI results.</p>` : ''))(r.rows.filter(x => x.k.fig && !x.na && x.v != null && x.k.src !== 'file' && !['fig', 'book', 'hand'].includes(x.s)).map(x => x.k.name))}
     ${r.missing.length ? `<p class="hint warnline">Missing: ${esc(r.missing.join(', '))}. The final ranking uses the other KPIs until ${r.missing.length > 1 ? 'they have a value' : 'it has a value'}: from the quality EVAL, or typed below (the month\'s figures, or one person\'s value).</p>` : ''}
     <div class="formbtns" style="margin-top:8px"><button class="btn sm" data-kpipdf="${esc(pid)}">PDF card</button><button class="btn sm" data-kpicopy="${esc(pid)}">Copy for email</button><button class="btn sm" data-kpixl="${esc(pid)}">Excel</button></div></section>`;
 }
@@ -27484,8 +27485,12 @@ function kpiNotes(add) {
   if (noCard.length) add({ id: 'kpi:nocard', sev: 'info', group: 'Scorecards', title: `No scorecard yet for ${noCard.join(', ')}`, body: 'Their KPI results are left out until a scorecard is added in Settings › Scorecards.' });
   const mm = rulesFor(monthKey()).elig.minMonths, noJoin = mm > 0 ? shown.filter(m => cardOf(m.p, monthKey()) && !m.p.joined) : [];
   if (noJoin.length) add({ id: 'kpi:nojoin', sev: 'info', group: 'Scorecards', go: 'hiredates', title: `No joining date for ${plural(noJoin.length, 'person', 'people')}`, body: `The incentive starts after ${mm} months in the job, counted from the joining date on the roster. Without one the rule is not checked: ${noJoin.slice(0, 6).map(m => m.exp).join(', ')}${noJoin.length > 6 ? ` and ${noJoin.length - 6} more` : ''}. Add it on each person's page (Edit), or import HR's hire date file on People › Import roster (only the joining dates change).` });
+  const G = figGaps();
+  if (G.size) add({ id: 'kpi:figs', sev: 'warn', group: 'KPI results', go: 'kpi', title: `Month figures not typed: ${[...G.values()].map(g => g.k.name).join(', ')}`,
+    body: 'These KPIs rank one number of the whole floor for the month, per brand (the incentive workbook has them under the Virgin sheet). With none typed, each person is ranked on their own value (their own AHT from Genesys), or the KPI is left out and the others make the final ranking. Type them in Review › KPI results › Month figures.',
+    list: figGapLines(G) });
   const miss = new Map();
-  for (const K of state.kpi.values()) for (const x of K.res.rows) if (x.r == null) { if (!miss.has(x.k.name)) miss.set(x.k.name, []); miss.get(x.k.name).push(K.m.exp); }
+  for (const K of state.kpi.values()) for (const x of K.res.rows) if (x.r == null && !(x.k.fig && !['fig', 'book', 'hand'].includes(x.s))) { if (!miss.has(x.k.name)) miss.set(x.k.name, []); miss.get(x.k.name).push(K.m.exp); }
   if (!miss.size) return;
   add({ id: 'kpi:miss', sev: state.quality[monthKey()] ? 'warn' : 'info', group: 'KPI results', title: `KPI values missing for ${plural(new Set([...miss.values()].flat()).size, 'agent')}`,
     body: 'Their final ranking uses the KPIs that have a value. The tool works the KPIs out itself: the quality ones come from the Final EVAL (DRC-CSAT from its one number on Quality), and the month\'s figures and one person\'s values are typed in Review › KPI results.',
@@ -27550,12 +27555,27 @@ function figKpis(k) {
   for (const [key, c] of Object.entries(curCards(k).teams || {})) for (const kk of c.kpis) if (kk.fig) { const x = m.get(kk.id) || { k: kk, cards: [] }; x.cards.push(key); m.set(kk.id, x); }
   return [...m.values()];
 }
+/** the KPIs of the month being built that rank a month's figure (AHT, Service Level, Floor QoS…) where someone has none (not typed in
+    Month figures, not from the final incentive workbook, not typed by hand): by KPI id, { k, own: names ranked on their own value
+    (their own AHT from Genesys), none: names with no value (the KPI left out) }. A value from the KPI file for one person is theirs. */
+function figGaps() {
+  const out = new Map();
+  for (const K of state.kpi.values()) for (const x of K.res.rows) {
+    if (!x.k.fig || x.na || ['fig', 'book', 'hand'].includes(x.s)) continue;
+    const own = x.v != null && x.k.src !== 'file', none = x.v == null && x.r == null; if (!own && !none) continue;
+    const g = out.get(x.k.id) || { k: x.k, own: [], none: [] }; out.set(x.k.id, g); (own ? g.own : g.none).push(K.m.exp);
+  }
+  return out;
+}
+/** the gaps in words, one line per KPI: 'AHT: 6 people ranked on their own AHT (…)' */
+const figGapLines = (G, max = 12) => [...G.values()].flatMap(g => [g.own.length ? `${g.k.name}: ${plural(g.own.length, 'person', 'people')} ranked on their own ${g.k.name} (${g.own.slice(0, max).join(', ')}${g.own.length > max ? ', …' : ''})` : '',
+  g.none.length ? `${g.k.name}: left out for ${plural(g.none.length, 'person', 'people')} (${g.none.slice(0, max).join(', ')}${g.none.length > max ? ', …' : ''})` : ''].filter(Boolean));
 /** a stored value as it is typed: 88.5% for a percent, seconds, NA */
 const kxIn = (kk, v) => (v == null ? '' : v === Kpi.NA ? 'NA' : kk.unit === 'pct' ? `${+(v * 100).toFixed(2)}%` : String(+(+v).toFixed(3)));
 function kxSaved(col, k, what, undo, redo) {
   const body = (col === 'kfig' ? state.kfig : state.khand)[k] || {};
   if (state.db) queueWrite(`${col}/${k}`, () => (Object.keys(body).length ? state.db.doc(`${col}/${k}`).set(JSON.parse(JSON.stringify(body))) : state.db.doc(`${col}/${k}`).delete()));
-  state.kxVer++; if (state.ctx) state.kpi = computeKpi(); renderKpiTab(); if (state.ws !== 'build') renderWs();
+  state.kxVer++; if (state.ctx) state.kpi = computeKpi(); renderKpiTab(); renderImpSide(); if (state.ws !== 'build') renderWs();   // Import's list says whether the month's figures are typed
   if (what) { if (undo && redo) undoable(what, { undo, redo, keys: [`${col}/${k}`] }); else toast(what, undo ? { label: 'Undo', fn: undo } : undefined); }
 }
 function renderKpiExtra() {
@@ -27574,7 +27594,8 @@ function renderKpiExtra() {
       <select class="cell" data-khk aria-label="KPI">${cur ? cur.card.kpis.map(kk => `<option value="${esc(kk.id)}">${esc(kk.name)}</option>`).join('') : ''}</select>
       <input class="cell" data-khv placeholder="91% or NA" aria-label="Value" spellcheck="false"><button class="btn sm" data-khadd>Add</button></div>` : ''}
     ${list.length ? `<div class="tablewrap"><table><thead><tr><th>Name</th><th>KPI</th><th class="r">Value</th>${can ? '<th></th>' : ''}</tr></thead><tbody>${list.map(x => `<tr><td dir="auto">${esc(x.name)}</td><td>${esc(x.kpi)}</td><td class="r num">${esc(x.val)}</td>${can ? `<td><button class="rowbtn danger" data-khdel="${esc(x.pid)}|${esc(x.id)}" aria-label="Remove ${esc(x.kpi)} of ${esc(x.name)}">Remove</button></td>` : ''}</tr>`).join('')}</tbody></table></div>` : '<p class="subtle">Nothing typed by hand this month.</p>'}`;
-  el.innerHTML = `<section class="card kxcard"><div class="cardhead"><div><h2>Month figures · ${esc(ymLabel(k))}</h2><p class="cap">One number per brand for the KPIs that rank a figure of the whole floor (Service Level, Floor QoS, AHT…). A card of the person's brand takes their brand's; the others take All brands, or the brands' average when it is empty. Type % values as 88.5%, seconds as 152 or 2:32.</p></div></div>${figs}</section>
+  const G = figGaps(), gapLine = G.size ? `<p class="hint warnline" data-figgaps>Not typed yet: ${esc(figGapLines(G, 6).join(' · '))}.</p>` : '';
+  el.innerHTML = `<section class="card kxcard"><div class="cardhead"><div><h2>Month figures · ${esc(ymLabel(k))}</h2><p class="cap">One number per brand for the KPIs that rank a figure of the whole floor (Service Level, Floor QoS, AHT…). A card of the person's brand takes their brand's; the others take All brands, or the brands' average when it is empty. Type % values as 88.5%, seconds as 152 or 2:32.</p></div></div>${gapLine}${figs}</section>
     <section class="card kxcard"><div class="cardhead"><div><h2>Typed by hand · ${esc(ymLabel(k))}</h2><p class="cap">A value for one person that is in no file: Staff Satisfaction, Digital projects, CST compliance, a Team Performance given by the senior manager… It wins over every other source. NA = does not apply this month (${esc(countFor(k).na === 'scale' ? 'left out' : 'counts as ranking 5')}).</p></div></div>${hand}</section>`;
 }
 $('kpiExtra').addEventListener('change', e => {
@@ -29512,7 +29533,7 @@ $('helpBtn').addEventListener('click', () => openDrawer('dHelp'));
 $('siteFoot').addEventListener('click', e => { const b = e.target.closest('[data-foot]'); if (!b) return; const a = b.dataset.foot; if (a === 'find') findOpen(); else if (a === 'help') openDrawer('dHelp'); else window.scrollTo({ top: 0, behavior: RM() ? 'auto' : 'smooth' }); });
 $('buildTop').addEventListener('click', e => askBuild(e.currentTarget)); $('build').addEventListener('click', e => askBuild(e.currentTarget));
 $('v-export').addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) setStep(g.dataset.go); const a = e.target.closest('#buildAgain'); if (a) askBuild(a); });
-for (const id of ['v-review', 'v-import']) $(id).addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g && !e.target.closest('#p-checks .note')) setStep(g.dataset.go); });
+for (const id of ['v-review', 'v-import']) $(id).addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g && !e.target.closest('#p-checks .note')) { if (g.dataset.go === 'kpi') { setStep('review'); setTab('kpi', false); } else setStep(g.dataset.go); } });
 
 // tabs
 const tabsEl = document.querySelector('.tabs');
@@ -42070,12 +42091,14 @@ function renderImpLog() {
 // ---- Import's side: what the workbook needs, the log, and what to drop
 function needItems() {
   const R = rosterRows(), n = nSlots();
+  const G = state.ctx ? figGaps() : new Map(), usesFig = [...state.kpi.values()].some(K => K.card.kpis.some(k => k.fig));
   return [
     { ok: state.rosterReady && R.length > 0, block: true, t: !state.rosterReady ? 'Loading the roster…' : R.length ? `${plural(R.length, 'person', 'people')} on the roster` : 'The roster is empty', go: R.length ? '' : 'people', act: 'Add people' },
     { ok: !state.pending.length, block: true, t: state.pending.length ? `Reading ${plural(state.pending.length, 'file')}…` : 'No file is still being read' },
     { ok: allDets().length > 0 || state.attFiles.length > 0, block: true, t: allDets().length || state.attFiles.length ? 'At least one export or attendance file' : 'No export and no attendance file yet' },
     { ok: n === 4, block: false, t: n === 4 ? 'All four Genesys exports' : `${n} of 4 Genesys exports: ${KINDS.filter(k => !state.slots[k.kind]).map(k => k.title).join(', ')} missing, so ${n ? 'their sheets stay empty' : 'the sheets stay empty'}` },
     { ok: state.attFiles.length > 0 || !!(state.attRes && state.attRes.auto), block: false, t: state.attFiles.length ? `${plural(state.attFiles.length, 'attendance file')}${state.attRes && state.attRes.genesys ? `, and ${plural(state.attRes.genesys, 'person', 'people')} from Genesys` : ''}` : state.attRes && state.attRes.auto ? 'Attendance counted from Genesys' : 'No attendance yet: the Attendance sheet is an empty grid to fill in Excel' },
+    ...(usesFig ? [{ ok: !G.size, block: false, t: G.size ? `Month figures not typed: ${[...G.values()].map(g => g.k.name).join(', ')} (${plural(new Set([...G.values()].flatMap(g => [...g.own, ...g.none])).size, 'person', 'people')} ranked without them)` : "The month's figures are typed", go: G.size ? 'kpi' : '', act: 'Type them' }] : [])
   ];
 }
 function renderImpSide() {

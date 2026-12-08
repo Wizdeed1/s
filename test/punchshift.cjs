@@ -18,7 +18,7 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? 'âœ“ ' : 'âœ
 (async () => {
   const F = globalThis.__FIX__, agents = F.roster.filter(p => p.team !== 'OP').slice(0, 40), S = agents[9], T = agents[10], R = agents[11], Q = agents[12];
   // November's made-up exports, with S and T taken out of the Schedule export (still in the status timeline, adherence and AHT)
-  const dir = path.join(out, 'exports-11'); execFileSync(process.execPath, [path.join(__dirname, 'exports.cjs'), dir, '11']);
+  const dir = path.join(out, 'exports-11-punchshift'); execFileSync(process.execPath, [path.join(__dirname, 'exports.cjs'), dir, '11']);
   const files = fs.readdirSync(dir).filter(f => /\.csv$/i.test(f) && !/^Book1/.test(f)).map(f => path.join(dir, f));
   for (const f of files.filter(x => /Schedule/.test(x))) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').split('\r\n').filter(l => !l.startsWith(S.name + ',') && !l.startsWith(T.name + ',')).join('\r\n'));
   // the fingerprint report as the MCFP logs write it (every cell text, the dates month first)

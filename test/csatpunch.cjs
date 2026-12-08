@@ -26,7 +26,7 @@ async function book(sheets) {
 (async () => {
   // ---- the made-up November exports, with three changes: X has left (every export says "X (Inactive)"), Y's first ten days of
   // adherence come on a second "(Inactive)" row, and P's sign-on of the 3rd is missing (the fingerprint report has P that day)
-  const dir = path.join(out, 'exports-11'); execFileSync(process.execPath, [path.join(__dirname, 'exports.cjs'), dir, '11']);
+  const dir = path.join(out, 'exports-11-csatpunch'); execFileSync(process.execPath, [path.join(__dirname, 'exports.cjs'), dir, '11']);
   const agents = F.roster.filter(p => p.team !== 'OP').slice(0, 40), X = agents[5], Y = agents[6], P = agents[7];
   const files = fs.readdirSync(dir).filter(f => /\.csv$/i.test(f) && !/^Book1/.test(f)).map(f => path.join(dir, f));
   for (const f of files) {

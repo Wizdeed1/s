@@ -11,7 +11,7 @@ const fixture = fs.readFileSync(path.join(__dirname, 'fixture.js'), 'utf8');
 let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '✗ ') + m); };
 (async () => {
   const F = globalThis.__FIX__, agents = F.roster.filter(p => p.team !== 'OP').slice(0, 40), A = agents[3], B = agents[4];
-  const dir = path.join(out, 'exports-11'); execFileSync(process.execPath, [path.join(__dirname, 'exports.cjs'), dir, '11']);
+  const dir = path.join(out, 'exports-11-kpibook'); execFileSync(process.execPath, [path.join(__dirname, 'exports.cjs'), dir, '11']);
   const files = fs.readdirSync(dir).filter(f => /\.csv$/i.test(f) && !/^Book1/.test(f)).map(f => path.join(dir, f));
   const b = await chromium.launch(), errs = [];
   const p = await (await b.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })).newPage();

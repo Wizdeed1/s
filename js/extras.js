@@ -279,6 +279,20 @@ function punchWho(R) {
     memo.set(k, pid); return pid;
   };
 }
+// the team whose late minutes come from the fingerprint report, and its shifts: the SM team works 06:00–14:00 or 14:00–22:00. A day
+// with a punch is late from the scheduled start (Genesys), or with no schedule from the start nearest the first punch, in whole
+// minutes; on a day the report covers, a Genesys sign-on is never late. The October 2026 workbook counts the SM team's lateness this
+// way (8 of the 9 SM agents in October's fingerprint report give its Tardiness exactly)
+const PUNCH_SHIFTS = { SM: [6 * 60, 14 * 60] };
+const punchStarts = p => { const t = normSpace(p && p.team).toUpperCase(); return PUNCH_SHIFTS[t === 'SOCIAL MEDIA' ? 'SM' : t] || null; };
+/** a day with a punch and no schedule: the late minutes, or 'Attend'. The shift is inferred, so a first punch three hours or more past
+    the nearest start is not taken as a late start (it is a punch out alone, most likely): attended, as with no shifts at all */
+function punchDay(day, t, starts, TH) {
+  if (!starts) return 'Attend';
+  const d = new Date(t), mins = d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60, s = starts.reduce((a, b) => (Math.abs(b - mins) < Math.abs(a - mins) ? b : a));
+  const j = Core.judgeDay({ day, sched: 480, start: Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), Math.floor(s / 60), s % 60), punch: t }, null, TH);
+  return !j.absent && j.late ? j.late : 'Attend';
+}
 function autoAttendance(ctx) {
   const S = state.slots.schedule, TL = state.slots.timeline; if (!S || !TL || !ctx) return null;
   const Y = state.y, M = state.m, ND = Core.daysIn(Y, M);
@@ -290,7 +304,7 @@ function autoAttendance(ctx) {
   }
   const { R, last } = autoMemo, TH = WF_T(), raw = new Map(ctx.rawAdh.map(x => [normName(x.name), x.days]));
   const byPerson = new Map(), edits = attEditsOf(ymKey(Y, M)) || new Map(), PI = punchIndex(Y, M);
-  let people = 0;
+  let people = 0, noSched = 0;
   for (const p of ctx.roster) {
     const exp = normSpace(normSpace(p.sys) ? p.sys : p.name), ek = normName(exp), rv = R.get(ek), ed = edits.get(p._id), pp = PI.byPid.get(p._id);
     if (!rv && !ed && !pp) continue;
@@ -298,16 +312,19 @@ function autoAttendance(ctx) {
     if (rv) {
       // a fingerprint report: a scheduled day with a punch is attended (late from the first punch); a day the timeline does not
       // reach yet is the report's: no punch on a scheduled day it covers is Absent
-      const ad = raw.get(ek), upto = pp ? Math.max(last, PI.last) : last;
+      const ad = raw.get(ek), upto = pp ? Math.max(last, PI.last) : last, fpTeam = !!punchStarts(p);
       for (const o of rv.days) {
         if (o.day > upto) continue;
         const pt = pp ? pp.get(o.day) : undefined;
         if (o.day > last && pt == null) { auto[o.day - 1] = o.leave ? leaveCode(o.leave) : !(o.sched > 0) ? 'OFF' : o.day >= PI.first ? 'Absent' : null; continue; }
         const j = Core.judgeDay(pt != null ? { ...o, punch: pt } : o, ad ? ad[o.day - 1] ?? null : null, TH);
-        auto[o.day - 1] = j.leave ? leaveCode(j.leave) : j.none ? 'OFF' : j.absent ? 'Absent' : j.late ? j.late : 'Attend';
+        // the SM team's late minutes come from the fingerprint report, against the scheduled shift: on a day the report covers, a
+        // sign-on late in Genesys with no punch is not late
+        const fpOnly = fpTeam && pt == null && PI.first && o.day >= PI.first && o.day <= PI.last;
+        auto[o.day - 1] = j.leave ? leaveCode(j.leave) : j.none ? 'OFF' : j.absent ? 'Absent' : j.late && !fpOnly ? j.late : 'Attend';
       }
       for (let i = 0; i < upto; i++) if (auto[i] == null) auto[i] = 'OFF';
-    } else if (pp) for (const [day] of pp) auto[day - 1] = 'Attend';   // no schedule for them: the days they came
+    } else if (pp) { const st = punchStarts(p); if (st) noSched++; for (const [day, t] of pp) auto[day - 1] = punchDay(day, t, st, TH); }   // no schedule for them: the days they came (late from their team's shift)
     for (let i = 0; i < ND; i++) days[i] = auto[i];
     if (ed && ed.days) for (const [d, e] of Object.entries(ed.days)) { const i = +d - 1; if (i >= 0 && i < ND) days[i] = editedDay(days[i], e); }
     const t = days.reduce((a, v) => a + (typeof v === 'number' ? v : 0), 0);
@@ -315,7 +332,7 @@ function autoAttendance(ctx) {
     people++;
   }
   return { byPerson, files: [], unmatched: [], clashes: [], missing: [], partial: [], cross: [], idFills: [], fixes: [], warns: [], auto: true, last,
-    stats: { files: 0, people, tardy: [...byPerson.values()].reduce((s, a) => s + (a.dayTardy || 0), 0) } };
+    stats: { files: 0, people, noSched, tardy: [...byPerson.values()].reduce((s, a) => s + (a.dayTardy || 0), 0) } };
 }
 /** the supervisors' corrections, kept live for each month that is looked at (once per month) */
 const attEditsOf = k => state.attEditsBy[k] || null;

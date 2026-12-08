@@ -64,6 +64,7 @@ monthups|$PAGE|$OUT
 leaves|$PAGE|$OUT
 incpaste|$PAGE|$OUT
 csatpunch|$PAGE|$OUT
+punchshift|$PAGE|$OUT
 monthpage|$PAGE|$EX|$OUT
 spvagent|$PAGE|$OUT
 getin|$PAGE|$OUT

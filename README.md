@@ -101,8 +101,10 @@ tiles follow the filters, and "CC · all brands" filters a department across the
 1600 SR, as the final October 2026 workbook does. Results › Reconcile reads that workbook (every department sheet, who is paid) and
 names the KPI, base or days behind each difference. A fingerprint report belongs to the month most of its punches are in: it is kept
 in Saved uploads under that month, a report of another month than Build's is not counted into Build's, and choosing its month on
-Results counts it. Late minutes from a punch are whole minutes (the seconds dropped), as the workbook counts them.
-`test/recbook.cjs`, `test/monthups.cjs` and `test/unit.cjs` check it.
+Results counts it. Late minutes from a punch are whole minutes (the seconds dropped), as the workbook counts them. The SM team's late
+minutes come from the fingerprint report against the scheduled shift: the Genesys start, or with no Genesys schedule the SM shift start
+nearest the first punch (06:00 or 14:00); on a day the report covers, a Genesys sign-on is never late for them.
+`test/recbook.cjs`, `test/monthups.cjs`, `test/punchshift.cjs` and `test/unit.cjs` check it.
 
 ## No real names or addresses in the code (November 2026)
 

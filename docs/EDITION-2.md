@@ -683,19 +683,33 @@ show, its Tardiness is the sum of the whole minutes, and the rounded sums are no
 on the SM card, 21–29 ranks 2). A Genesys sign-on is counted as before, to the nearest minute (to confirm with the WFM team whether
 they drop its seconds too).
 
+**No Genesys schedule: the SM team's shifts.** With the report counted for October, the agent's earned SR still did not move: the
+SM team is not in the Genesys Schedule export (the person page shows Sch not found), so there was no shift start, and a punched
+day was only an attended day. A day with a punch and no schedule now takes the start of the SM shift nearest the first punch
+(06:00–14:00 or 14:00–22:00) and is late in whole minutes from it (`PUNCH_SHIFTS`, `punchDay` in `js/extras.js`). A first punch
+three hours or more past that start is not taken as a late start (a punch out alone, most likely): the day is attended. Someone of
+another team with no schedule keeps the days they came, with no late minutes. The attendance card says how many SM agents have no
+schedule. As asked on 8 December ("for SM take the tardy from the fingerprint sheet upon the scheduled shift"), an SM agent who is
+in the Schedule is late by their punch against the scheduled start, and on a day the fingerprint report covers a Genesys sign-on is
+never late for them; a CC agent's Genesys late minutes stay as they were. On October's fingerprint report, read as the page reads it, 8 of the 9 SM agents with punches get the workbook's
+Tardiness exactly; the ninth gets more minutes than the workbook, both past 30 minutes, so the same rank and the same amount.
+
 **For October in a Cadence that has the report kept under another month:** delete that copy in WFM team › Import › Saved uploads (or
 give it October), drop the report again (it goes with October's saved uploads), and choose October on Results (Count it now). October
 is counted again from its saved uploads, so its Genesys exports must be there too; a final month stays as it was finalized.
 
-**Proof.** `test/unit.cjs` (1 new check): the MCFP logs' text dates, the report's month, Build's month from it alone and under an
+**Proof.** `test/punchshift.cjs` (9 checks, new): an SM agent out of the Schedule export, late 7 from a 14:00 start and 3 from a
+06:00 one, a punch out alone not late, Tardiness 10 ranking 4 on the SM card, a CC agent with no schedule given no SM shift; an SM
+agent in the Schedule late 4 by their punch against the scheduled 9:00 and with no Genesys late minutes on the other days the report
+covers, while the CC agents keep theirs; the attendance card's line. `test/unit.cjs` (1 new check): the MCFP logs' text dates, the report's month, Build's month from it alone and under an
 export, whole minutes, three hours late still absent. `test/monthups.cjs` (3 new checks, 26): September's report dropped while Build
 holds October is kept under September as an attendance file and not counted into October, the message says where it went, and
 September chosen on Results is counted from its five saved uploads with the agent late 7 minutes on one day and 3 on the next.
 `test/csatpunch.cjs` still passes (a punch 20 minutes late is 20).
 
 **Code.** `js/core.js` (`punchMonth`, `guessMonth`, whole minutes in `judgeDay`), `js/uploads.js` (the kept report's month; an
-attendance file kept under another month), `js/ui3.js` (a report of another month routed to its saved uploads; the message; the
-attendance card's words).
+attendance file kept under another month), `js/extras.js` (the SM shifts for a day with no schedule), `js/ui3.js` (a report of
+another month routed to its saved uploads; the message; the attendance card's words).
 
 ## Open points and inputs
 
@@ -708,6 +722,8 @@ attendance card's words).
 - **Four ranks typed in October differ from the bands**: a Contact Rate under 100 typed as 5, which the bands give as 4 (6.6),
   and three quality ranks typed for an agent on leave with no EVAL values (Cadence leaves those KPIs out and scales the others).
   Cadence's workbook writes the ranks the bands give. The workbook's own Tele Sales table gives that Contact Rate a 4 (7 December).
+- **The SM team's shifts** (8 December 2026): 06:00 and 14:00, read off October's fingerprint report, are in the code. If the SM
+  shifts change, or another team works without a Genesys schedule, they become a setting.
 - **DRC-CSAT on the CC card**: the October CC table says 4.5–5 for a 5, its target ≥ 85%, and its typed ranks give 85% a 5. Cadence
   ranks 85% and up as 5, as every other card's table does (4.25–5). Now that each agent's own CSAT counts, to confirm with the senior
   manager.

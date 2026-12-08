@@ -97,6 +97,13 @@ Names Genesys marks "(Inactive)" are the same people; Resolve marks them as left
 Resigned people. Resolve can delete a name that is not one of ours (with a Deleted list to restore). Results' table scrolls, its
 tiles follow the filters, and "CC · all brands" filters a department across the brands. `test/csatpunch.cjs` checks it.
 
+**The October workbook and the fingerprint reports (7–8 December 2026).** The WF, Quality and Digital experience managers' cards pay
+1600 SR, as the final October 2026 workbook does. Results › Reconcile reads that workbook (every department sheet, who is paid) and
+names the KPI, base or days behind each difference. A fingerprint report belongs to the month most of its punches are in: it is kept
+in Saved uploads under that month, a report of another month than Build's is not counted into Build's, and choosing its month on
+Results counts it. Late minutes from a punch are whole minutes (the seconds dropped), as the workbook counts them.
+`test/recbook.cjs`, `test/monthups.cjs` and `test/unit.cjs` check it.
+
 ## No real names or addresses in the code (November 2026)
 
 The code no longer carries a colleague's name or work address as a default value. Those values live only in the shared data,

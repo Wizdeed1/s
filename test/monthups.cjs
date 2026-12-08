@@ -1,9 +1,11 @@
 // A month from its saved uploads, Resolve's answers kept, Saved uploads folded away, and the Quality results workbook by department.
 // 1. October's exports dropped into an empty Build, then September's while Build holds October: Build keeps October, September's
 //    history gets only the Genesys numbers (as before), and its four files are now kept in Saved uploads under September.
+//    September's fingerprint report dropped while Build holds October is kept under September too, not counted into October.
 // 2. Saved uploads is one folded line on Import: how many files, in how many months, and which month Build holds.
 // 3. Results: September chosen in the toolbar's reporting period is counted from its saved uploads (no dropping them again): Build
-//    takes September, its record in the history is the tool's count with the mark of the files (ups), and a message says so.
+//    takes September, its record in the history is the tool's count with the mark of the files (ups), and a message says so. The
+//    fingerprint report counts: late in whole minutes from the first punch against the 9:00 start (9:03:42 is 3 minutes).
 //    October chosen next is not counted again (its record already comes from its uploads). A record that misses some uploads
 //    shows a line on Results, and Count it now counts the month.
 // 4. The Quality results workbook: one sheet per department, everyone of the month whose scorecard has a quality KPI ("No
@@ -15,7 +17,7 @@
 // Usage: node test/monthups.cjs page.html outDir
 const { chromium } = require('playwright');
 const fs = require('node:fs'), path = require('node:path'), { execFileSync } = require('node:child_process');
-const Core = require('../js/core.js');
+const Core = require('../js/core.js'), Writer2 = require('../js/writer2.js');
 const { evalBook } = require('./evalbook.cjs');
 const [page0, out = path.join(__dirname, 'out-monthups')] = process.argv.slice(2); fs.mkdirSync(out, { recursive: true });
 const fixture = fs.readFileSync(path.join(__dirname, 'fixture.js'), 'utf8');
@@ -74,10 +76,22 @@ async function sheetsOf(buf) {
   const s1 = await ev(() => { const M = window.__mc, H = M.state.history['2026-09'] || {}; return { k: M.ups().monthKey(), src: H.src || '', fin: (H.rows || []).filter(r => r.fin != null).length, rows: (H.rows || []).length, sep: M.ups().UP.list.filter(m => m.k === '2026-09').map(m => m.name).sort() }; });
   ok(s1.k === '2026-10' && s1.src === 'Genesys exports' && s1.rows > 0 && !s1.fin, `September's exports dropped while Build holds October: Build keeps October; September's history has only the Genesys numbers (${s1.rows} rows, no final %)`);
   ok(s1.sep.length === 4, `and September's four files are kept in Saved uploads under September (${s1.sep.join(', ')})`);
+  // September's fingerprint report while Build holds October (the MCFP logs: every cell text, the dates month first, running to the
+  // next month's 1st): kept under September with its files, and not counted into October
+  const fx = await p.evaluate(() => window.__FIX__.roster.filter(q => q.team !== 'OP').slice(0, 40)[7]), FP = 'MCFPLogs01092026_01102026.xlsx';
+  const WS = new Writer2.Styles(), FS = new Writer2.Sheet('MCFPLogs01092026_01102026');
+  [['Name', 'No.', 'Date/Time', 'Location ID'], [fx.name, '901', '9/7/2026 9:07:31 AM', '3'], [fx.name, '901', '9/7/2026 5:31:10 PM', '4'], [fx.name, '901', '9/8/2026 9:03:42 AM', '3'],
+    [fx.name, '901', '9/8/2026 5:30:02 PM', '4'], [fx.name, '901', '10/1/2026 8:58:00 AM', '3']].forEach((r, i) => r.forEach((v, j) => FS.set(i + 1, j + 1, v)));
+  fs.writeFileSync(path.join(out, FP), Buffer.from(await Writer2.pack([FS], WS)));
+  await p.setInputFiles('#picker', path.join(out, FP));
+  await p.waitForFunction(fp => !window.__mc.state.pending.length && window.__mc.ups().UP.list.some(m => m.name === fp), FP, { timeout: 30000 });
+  const fpk = await p.evaluate(fp => { const M = window.__mc, m = M.ups().UP.list.find(x => x.name === fp); return { k: M.ups().monthKey(), up: m.k, att: m.att, inBuild: M.state.attFiles.some(f => f.name === fp), toast: document.getElementById('toastMsg').textContent }; }, FP);
+  ok(fpk.k === '2026-10' && fpk.up === '2026-09' && fpk.att && !fpk.inBuild, `September's fingerprint report dropped while Build holds October: kept under September as an attendance file, not counted into October (${JSON.stringify({ k: fpk.k, up: fpk.up, att: fpk.att, inBuild: fpk.inBuild })})`);
+  ok(fpk.toast.includes("the fingerprint report of Sep 2026 → kept with Sep 2026's saved uploads (choose Sep 2026 on Results to count it)"), `the message says where it went: "${fpk.toast}"`);
 
   // ---- 2. Saved uploads: one folded line
   const fold = await ev(() => { const d = document.querySelector('#upCard details[data-updet]'); return d ? `${d.open ? 'open' : 'folded'} · ${d.querySelector('summary').textContent.replace(/\s+/g, ' ').trim()}` : 'none'; });
-  ok(fold === 'folded · Saved uploads 8 files in 2 months · Build holds Oct 2026' && !(await p.isVisible('#upCard .uplist li')), `Saved uploads is folded away on Import: "${fold}"`);
+  ok(fold === 'folded · Saved uploads 9 files in 2 months · Build holds Oct 2026' && !(await p.isVisible('#upCard .uplist li')), `Saved uploads is folded away on Import: "${fold}"`);
   await p.screenshot({ path: path.join(out, 'import-folded.png') });
 
   // ---- 3. Results: September chosen in the reporting period
@@ -90,7 +104,9 @@ async function sheetsOf(buf) {
   await p.waitForTimeout(600);
   const s2 = await ev(() => { const M = window.__mc, H = M.state.history['2026-09']; return { k: M.ups().monthKey(), wm: M.state.wsMonth, auto: !!H.auto, fin: H.rows.filter(r => r.fin != null).length, tile: [...document.querySelectorAll('#resultsBody .tile')].map(t => t.textContent.replace(/\s+/g, ' ').trim()).find(t => /final %/.test(t)) || '', line: !!document.querySelector('#resultsBody .upstale'), toast: document.getElementById('toastMsg').textContent }; });
   ok(s2.k === '2026-09' && s2.wm === '2026-09' && s2.auto && s2.fin > 0 && /\d%/.test(s2.tile) && !s2.line, `September chosen on Results is counted from its saved uploads, nothing dropped again: ${s2.fin} people with a final % ("${s2.tile}"), Build holds September`);
-  ok(/^Sep 2026 counted from its 4 saved uploads/.test(s2.toast), `a message says so: "${s2.toast}"`);
+  ok(/^Sep 2026 counted from its 5 saved uploads/.test(s2.toast), `a message says so: "${s2.toast}"`);
+  const fpd = await p.evaluate(nm => { const S = window.__mc.state, pid = S.roster.find(q => q.name === nm)._id, a = S.attRes && S.attRes.byPerson.get(pid); return a ? { d7: a.days[6], d8: a.days[7], srcs: a.srcs } : null; }, fx.name);
+  ok(fpd && fpd.d7 === 7 && fpd.d8 === 3 && fpd.srcs.includes('Fingerprint'), `September counted with its fingerprint report: ${fx.name} late 7 minutes on the 7th (9:07:31) and 3 on the 8th (9:03:42: the seconds dropped) · ${JSON.stringify(fpd)}`);
   await p.screenshot({ path: path.join(out, 'results-september.png') });
   // October: its record comes from its uploads already, so nothing is counted again
   await p.click('#periodBtn'); await p.click('#periodMenu [data-period="2026-10"]'); await p.waitForTimeout(1500);

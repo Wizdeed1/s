@@ -438,6 +438,17 @@ async function addFiles(list, opts = {}) {
     const best = Object.entries(n).sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0], k1 = best ? best[0] : route.one != null ? ymKey(Math.floor(route.one / 100), route.one % 100) : '';
     if (k1) routed.set(x.it.fid, { k: k1, kinds: [...new Set(ds.map(h => h.d.kind))] });
   }
+  // a fingerprint report of another month than Build's is that month's: kept in Saved uploads under its own month (counted when the
+  // month is chosen on a page), never counted into Build's month. Into an empty Build it is Build's month (Core.guessMonth reads it).
+  const punchK = [];
+  if (Object.keys(state.slots).length || state.monthManual) for (const x of parsed) {
+    if (x.inc || !x.it.file || x.it.file.__up || x.dets.some(d => KIND_BY[d.kind] && d.data)) continue;
+    const pd = x.dets.filter(d => d.kind === 'punches' && d.data); if (!pd.length) continue;
+    const pm = Core.punchMonth({ punches: pd.flatMap(d => d.data.punches) }), k1 = pm ? ymKey(pm.y, pm.m) : '';
+    if (!k1 || k1 === monthKey()) continue;
+    x.dets = x.dets.filter(d => !pd.includes(d) && d.data); x.routed = true; routed.set(x.it.fid, { k: k1, kinds: [], att: true }); punchK.push(k1);
+    notes.push({ routed: x.it.name, text: `${x.it.name}: the fingerprint report of ${ymLabel(k1)} → kept with ${ymLabel(k1)}'s saved uploads, not counted into ${ymLabel(monthKey())}. Choose ${ymLabel(k1)} on Results to count it.` });
+  }
   const old = [], ask = [], ASK = ['toolReport', 'roster', 'joining', 'scorecard', 'distribution', 'logo', 'rbHistory', 'dailyCalls', 'dailySm', 'dailyQueue', 'tickets', 'wfmDaily', 'inter'];
   for (const x of parsed) {
     const { it } = x, R = x.rec, k = R && R.month ? ymKey(R.month.y, R.month.m) : '';
@@ -469,8 +480,8 @@ async function addFiles(list, opts = {}) {
   const kpiN = notes.filter(n => n.kpi).map(n => n.kpi), evN = notes.filter(n => n.evalK).map(n => n.evalK), idsN = notes.filter(n => n.ids).length, histK = [...new Set(notes.filter(n => n.hist).map(n => n.hist))].sort();
   // one line for a drop of every kind: '9 files: 4 Genesys exports, 2 attendance sheets, the Final EVAL for Sep 2026 → Quality, 2 old Excel files → Results'
   const gen = items.filter(it => Object.values(state.slots).some(v => v && v.fid === it.fid)).length, att = items.filter(it => state.attFiles.some(f => f.name === it.name)).length;
-  const kinds = [gen && plural(gen, 'Genesys export'), att && plural(att, 'attendance sheet'), idsN && 'the IDs file', kpiN.length && 'the KPI file', ...evN.map(k => `the Final EVAL for ${ymLabel(k)} → Quality`), histK.length && `${histK.map(ymLabel).join(', ')} → the history`, old.length && `${plural(old.length, 'old Excel file')} → ${canCmp ? 'Results' : 'for you to place'}`, ask.length && `${plural(ask.length, 'file')} for you to place`].filter(Boolean);
-  const head = kinds.length > 1 || old.length || ask.length || evN.length ? `${plural(items.length, 'file')}: ${kinds.join(', ')}${bad ? `, ${bad} not recognised` : ''}${replaced.length ? `. Replaced ${replaced.join(', ')}` : ''}${gh ? '. ' + ghistText(gh) : ''}`
+  const kinds = [gen && plural(gen, 'Genesys export'), att && plural(att, 'attendance sheet'), idsN && 'the IDs file', kpiN.length && 'the KPI file', ...evN.map(k => `the Final EVAL for ${ymLabel(k)} → Quality`), ...[...new Set(punchK)].map(k => `the fingerprint report of ${ymLabel(k)} → kept with ${ymLabel(k)}'s saved uploads (choose ${ymLabel(k)} on Results to count it)`), histK.length && `${histK.map(ymLabel).join(', ')} → the history`, old.length && `${plural(old.length, 'old Excel file')} → ${canCmp ? 'Results' : 'for you to place'}`, ask.length && `${plural(ask.length, 'file')} for you to place`].filter(Boolean);
+  const head = kinds.length > 1 || old.length || ask.length || evN.length || punchK.length ? `${plural(items.length, 'file')}: ${kinds.join(', ')}${bad ? `, ${bad} not recognised` : ''}${replaced.length ? `. Replaced ${replaced.join(', ')}` : ''}${gh ? '. ' + ghistText(gh) : ''}`
     : (replaced.length ? `Replaced ${replaced.join(', ')}` : bad ? `${plural(items.length - bad, 'file')} read, ${bad} not recognised` : `${plural(items.length, 'file')} read`) + (idsN && state.idsLog.length ? `. ${plural(state.idsLog.length, 'National ID')} added to the roster from the IDs file` : '') + (histK.length ? `. Added ${histK.map(ymLabel).join(', ')} to the history (Review › History)` : '') + (gh ? '. ' + ghistText(gh) : '') + (kpiN.length ? `. KPI file for ${MONTH_LONG[state.m - 1]}: ${kpiN.join('; ')}` : '');
   toast(sum ? `${head}. Checked: ${sum}.` : `${head}.`, sum ? { label: 'Open', fn: openNotes } : old.length && canCmp ? { label: 'Open Results', fn: () => { if (state.reconGo && wsMonths().includes(state.reconGo)) state.wsMonth = state.reconGo; setWs('results'); setTimeout(() => { const el = $('reconCard'); if (el) el.scrollIntoView({ block: 'start' }); }, 80); } } : null);
   if (old.length) { if (canCmp) cmpFiles(old.map(x => x.it.file), '', { stay: true }); else recogOpen(old.map(x => ({ file: x.it.file, v: x.rec })), 'import'); }
@@ -1619,7 +1630,7 @@ function renderAttCard() {
     el.innerHTML = `<div class="top"><div class="ttl"><span class="ico"><svg><use href="#i-check"/></svg></span><h3>Attendance</h3></div><span class="pill good">From Genesys</span></div>
       <p class="hint uxhelp">Counted from the Schedule and the Agent Status Timeline, as the CC and SM supervisors did: a scheduled day with a sign-on is Attend (or the late minutes), no sign-on is Absent, a leave in the schedule is that leave, no shift is OFF. Days after ${R.last} ${MON[state.m - 1]} stay empty until the next export. Supervisors correct their own team's days in their Team page; sick leave, which the schedule does not have, is corrected there.${tplTeams().length ? ` ${esc(tplTeams().join(', '))} send the attendance template: drop the filled files here and they are used for the people they list.` : ''}</p>
       <div class="kv"><div><b>${R.stats.people}</b><span>people counted</span></div><div><b>${ed}</b><span>days corrected by supervisors</span></div><div><b>${(R.stats.tardy || 0).toLocaleString('en-US')}</b><span>late minutes</span></div><div><b>${R.last || '–'}</b><span>last day with data</span></div></div>
-      ${PF.length ? `<p class="hint">The fingerprint reports count too: a scheduled day with a punch is attended (late from the first punch against the shift's start), and a day the status timeline does not reach yet is theirs.</p><ul class="attfiles">${PF.map(punchLi).join('')}</ul>` : ''}
+      ${PF.length ? `<p class="hint">The fingerprint reports count too: a scheduled day with a punch is attended (late from the first punch against the shift's start, in whole minutes: 14:07:36 for 14:00 is 7), and a day the status timeline does not reach yet is theirs. A report of another month is kept with that month's saved uploads.</p><ul class="attfiles">${PF.map(punchLi).join('')}</ul>` : ''}
       <div class="acts">${tplBtn()}<button class="btn sm" id="attPick">Add filled templates or sheets</button></div>`;
     return;
   }

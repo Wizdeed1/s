@@ -90,6 +90,7 @@ function upMonthOf(fid) {
     if (D.month && D.month.y) add(D.month.y, D.month.m, 1000);
     if (Array.isArray(D.dates)) for (const x of D.dates) add(x.y, x.m, 1);
     if (Array.isArray(D.segs)) for (const s of D.segs) { const t = new Date(s.s); add(t.getFullYear(), t.getMonth() + 1, 1); }
+    if (Array.isArray(D.punches)) for (const x of D.punches) { const t = new Date(x.t); add(t.getUTCFullYear(), t.getUTCMonth() + 1, 1); }   // a fingerprint report: its punches' month (it used to take Build's)
   }
   const best = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
   return best ? best[0] : monthKey();
@@ -103,11 +104,11 @@ async function upAfterDrop(items, before, routed) {
   upWatch();
   const who = whoNow(), fresh = [];
   // a Genesys export of another month than Build's went to that month's history: it is kept too, under its own month, so the month
-  // can be counted from it later (choosing the month on any page) without dropping it again
+  // can be counted from it later (choosing the month on any page) without dropping it again. So is a fingerprint report of another month.
   for (const it of items) {
     const r = routed && routed.get(it.fid); if (!r || !r.k || (it.file && it.file.__up) || upKindsOf(it.fid).length || state.attFiles.some(f => f.fid === it.fid)) continue;
     if (UP.list.some(m => m.k === r.k && m.name === it.name && m.size === it.size)) continue;   // the same file, kept already
-    const meta = { id: upNewId(), k: r.k, name: it.name, size: it.size, type: (it.file && it.file.type) || '', kinds: r.kinds, att: false, at: new Date().toISOString(), by: who };
+    const meta = { id: upNewId(), k: r.k, name: it.name, size: it.size, type: (it.file && it.file.type) || '', kinds: r.kinds, att: !!r.att, at: new Date().toISOString(), by: who };
     try { const bytes = new Uint8Array(await it.file.arrayBuffer()); UP.cache.set(meta.id, bytes); await upPut(meta, bytes); UP.list = UP.list.filter(m => m.id !== meta.id).concat(meta); fresh.push(meta); }
     catch (e) { UP.err = e && e.code === 'too-big' ? `${it.name} is too big to keep in the online page's data.` : `${it.name} could not be kept (${errText(e)}).`; }
   }

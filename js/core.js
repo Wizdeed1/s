@@ -804,6 +804,12 @@ function parsePunches(rows) {
   }
   return punches.length ? { kind: 'punches', punches, agents: [...new Set(punches.map(x => x.name))], first, last } : null;
 }
+/** the month most of a fingerprint report's punches are in (a report runs to the next month's first day) -> {y, m}, or null */
+function punchMonth(data) {
+  const n = new Map(); for (const x of (data && data.punches) || []) { const t = new Date(x.t), k = t.getUTCFullYear() * 100 + t.getUTCMonth() + 1; n.set(k, (n.get(k) || 0) + 1); }
+  const top = [...n].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+  return top ? { y: Math.floor(top[0] / 100), m: top[0] % 100 } : null;
+}
 function parseTimeline(rows) {
   const h = headerRow(rows, r => r.some(x => /^agent\s*name$/i.test(x)) && r.some(x => /primary\s*status/i.test(x)) && r.some(x => /^duration$/i.test(x)));
   if (h < 0) return null;
@@ -910,7 +916,8 @@ function judgeDay(o, adh, T) {
   if (!(o.sched > 0)) return { day: o.day, none: true };
   if (o.punch != null) {   // a fingerprint report: they came; late from their first punch against the shift's start
     const r = { day: o.day, sched: o.sched, logged: o.logged || 0, adh, start: o.start, firstOn: o.punch, punch: true };
-    if (o.start != null) { const late = Math.round((o.punch - o.start) / 60000); if (late >= T.absentAfter) { r.absent = true; return r; } if (late > T.tardyAfter) r.late = late; }
+    // whole minutes past the start, the seconds dropped, as the WFM counts a punch (14:07:36 against 14:00 is 7 minutes late)
+    if (o.start != null) { const late = Math.floor((o.punch - o.start) / 60000); if (late >= T.absentAfter) { r.absent = true; return r; } if (late > T.tardyAfter) r.late = late; }
     r.worked = true; return r;
   }
   const logged = o.logged || 0, r = { day: o.day, sched: o.sched, logged, adh, start: o.start, firstOn: o.firstOn, brk: o.brk, brkMin: o.brkMin };
@@ -1095,6 +1102,7 @@ function guessMonth(detections) {
     if ((d.kind === 'aht' || d.kind === 'timeline') && d.data.month) { const k = d.data.month.y + '-' + d.data.month.m; counts[k] = (counts[k] || 0) + 100; }
     if (d.kind === 'adhGenesys' && d.data.multi && d.data.month) { const k = d.data.month.y + '-' + d.data.month.m; counts[k] = (counts[k] || 0) + 50; }
     if (d.kind === 'perf' && d.data.month) { const k = d.data.month.y + '-' + d.data.month.m; counts[k] = (counts[k] || 0) + (d.data.months.length > 1 ? 50 : 100); }
+    if (d.kind === 'punches' && d.data) { const pm = punchMonth(d.data); if (pm) { const k = pm.y + '-' + pm.m; counts[k] = (counts[k] || 0) + 20; } }   // a fingerprint report: as an attendance sheet, never over an export
   }
   const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
   if (best) { const [y, m] = best[0].split('-').map(Number); return { y, m }; }
@@ -1218,7 +1226,7 @@ function buildModel(dets, settings, overrides = {}) {
   };
 }
 
-return { DEP_ORDER, DEP_NAMES, MON, WD, normSpace, normName, agentName, parsePunches, cleanId, notAPerson, cleanDate, daysIn, ymdSerial, weekday, colName, ref, round6,
+return { DEP_ORDER, DEP_NAMES, MON, WD, normSpace, normName, agentName, parsePunches, punchMonth, cleanId, notAPerson, cleanDate, daysIn, ymdSerial, weekday, colName, ref, round6,
   readZip, writeZip, crc32, readXlsx, readXlsb, parseCSV, parseHeaderDate, adhVal, ahtSeconds, normAtt, attCat, normDep, normTeam, normStatus, parseAttTemplate, ATT_TPL_MARK,
   analyzeFile, readTables, analyzeTables, parseJoining, parseJoiningText, JOIN_RE, parseDayBlocks, guessMonth, parseGenesysAdhMulti, parsePerf, perfMonth, PERF_KEYS, computeDayReview, judgeDay, reviewMonth, buildModel, personKey, nameScore, computeDaily, parseLocalDT, WORK_CODES, ACTUAL_STATUSES };
 })();

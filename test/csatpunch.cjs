@@ -42,8 +42,8 @@ async function book(sheets) {
   }
   const punchPath = path.join(out, 'MCFPReport01112026_30112026.xlsx');
   fs.writeFileSync(punchPath, await book([{ name: 'MCFPReport01112026_30112026', rows: [['Name', 'No.', 'Date/Time', 'Location ID'],
-    [P.name, '39', '11/3/2026 8:55:00 AM', '1'], [P.name, '39', '11/3/2026 5:10:00 PM', '2'], [P.name, '39', '11/4/2026 9:20:00 AM', '1'], [P.name, '39', '11/4/2026 5:00:00 PM', '2'],
-    ['Kamal Z.', '40', '11/3/2026 9:00:00 AM', '1']] }]));
+    [P.name, '901', '11/3/2026 8:55:00 AM', '1'], [P.name, '901', '11/3/2026 5:10:00 PM', '2'], [P.name, '901', '11/4/2026 9:20:00 AM', '1'], [P.name, '901', '11/4/2026 5:00:00 PM', '2'],
+    ['Kamal Z.', '902', '11/3/2026 9:00:00 AM', '1']] }]));
   // the quality team's files of November: the Final EVAL (test/evalbook.cjs) and the DRC's CSAT results
   const E = await evalBook(), evalPath = path.join(out, 'Final EVAL - November 2026.xlsx'); fs.writeFileSync(evalPath, Buffer.from(E.bytes));
   const evalNames = Object.keys(E.expect), A1 = F.roster.find(p => p.name === evalNames[0]), A2 = F.roster.find(p => p.name === evalNames[1]), A3 = F.roster.find(p => p.name === evalNames[2]);

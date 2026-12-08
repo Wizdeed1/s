@@ -663,6 +663,40 @@ a cleared base kept, a saved card given 1600 when read, Undo.
 **Code.** `js/kpi.js` (the managers' base), `js/ui3.js` (`migrateCards`; a cleared base kept as null), `js/recon.js` (`readBook`,
 `bookBlocks`, `kpiDiffs`, the read base and the unpaid in `explain`), `js/compare.js` (the causes, the slips, the Excel).
 
+## After the six phases · a fingerprint report of another month (8 December 2026)
+
+The October 2026 fingerprint report of the SM team was dropped in Cadence, and an SM agent still earned the whole amount where the
+October workbook pays less for their late minutes. The report was read (its dates are text, month first, as Genesys writes them) but
+never counted for October: a fingerprint report is counted only into the month in Build, on that month's days, and a report kept in
+Saved uploads took Build's month, because its month was looked for in dates and segments a punch report does not have. Dropped while
+Build held November, October's report counted no day of October, and it was kept under November.
+
+**Now.** A fingerprint report belongs to the month most of its punches are in (a report runs to the next month's first day:
+`Core.punchMonth`). It is kept in Saved uploads under that month, as an attendance file. Dropped while Build holds another month, it
+is not counted into Build's month: the message says "the fingerprint report of Oct 2026 → kept with Oct 2026's saved uploads (choose
+Oct 2026 on Results to count it)", and choosing the month on any page counts it from its saved uploads with the punches (the month
+of 6 December). Dropped into an empty Build, the report says Build's month (`Core.guessMonth` reads it, under any export).
+
+**Late minutes from a punch are whole minutes**, the seconds dropped: 14:07:36 against a 14:00 start is 7 minutes, 14:03:42 is 3
+(rounding said 4). The October workbook counts the fingerprint lateness this way: for every SM agent whose shift starts their punches
+show, its Tardiness is the sum of the whole minutes, and the rounded sums are not. Rounding could cross a band (15–20 minutes ranks 3
+on the SM card, 21–29 ranks 2). A Genesys sign-on is counted as before, to the nearest minute (to confirm with the WFM team whether
+they drop its seconds too).
+
+**For October in a Cadence that has the report kept under another month:** delete that copy in WFM team › Import › Saved uploads (or
+give it October), drop the report again (it goes with October's saved uploads), and choose October on Results (Count it now). October
+is counted again from its saved uploads, so its Genesys exports must be there too; a final month stays as it was finalized.
+
+**Proof.** `test/unit.cjs` (1 new check): the MCFP logs' text dates, the report's month, Build's month from it alone and under an
+export, whole minutes, three hours late still absent. `test/monthups.cjs` (3 new checks, 26): September's report dropped while Build
+holds October is kept under September as an attendance file and not counted into October, the message says where it went, and
+September chosen on Results is counted from its five saved uploads with the agent late 7 minutes on one day and 3 on the next.
+`test/csatpunch.cjs` still passes (a punch 20 minutes late is 20).
+
+**Code.** `js/core.js` (`punchMonth`, `guessMonth`, whole minutes in `judgeDay`), `js/uploads.js` (the kept report's month; an
+attendance file kept under another month), `js/ui3.js` (a report of another month routed to its saved uploads; the message; the
+attendance card's words).
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the

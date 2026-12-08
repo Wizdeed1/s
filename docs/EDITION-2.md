@@ -691,17 +691,27 @@ three hours or more past that start is not taken as a late start (a punch out al
 another team with no schedule keeps the days they came, with no late minutes. The attendance card says how many SM agents have no
 schedule. As asked on 8 December ("for SM take the tardy from the fingerprint sheet upon the scheduled shift"), an SM agent who is
 in the Schedule is late by their punch against the scheduled start, and on a day the fingerprint report covers a Genesys sign-on is
-never late for them; a CC agent's Genesys late minutes stay as they were. On October's fingerprint report, read as the page reads it, 8 of the 9 SM agents with punches get the workbook's
+never late for them; a CC agent's Genesys late minutes stay as they were.
+
+**On a supervisor's sheet too.** The agent's amount still did not move: October in Build has the SM supervisors' attendance sheet,
+and someone on a sheet took their days from the sheet only (the Genesys and fingerprint count was for the people on no sheet), so
+the punches never reached them. For an SM agent with punches who is on a sheet (`withGenesys`), the sheet keeps each day (a leave,
+OFF, Absent, as the supervisor wrote it) and a day it has attended takes the punch's late minutes, judged as above (the Genesys
+start, or the SM shift nearest the first punch); a day the report covers with no punch is not late, even with late minutes typed
+on the sheet, and the sheet's Tardy column is not used for them. The attendance card says how many SM agents on a sheet take their
+late minutes from the fingerprint report. On October's fingerprint report, read as the page reads it, 8 of the 9 SM agents with punches get the workbook's
 Tardiness exactly; the ninth gets more minutes than the workbook, both past 30 minutes, so the same rank and the same amount.
 
 **For October in a Cadence that has the report kept under another month:** delete that copy in WFM team › Import › Saved uploads (or
 give it October), drop the report again (it goes with October's saved uploads), and choose October on Results (Count it now). October
 is counted again from its saved uploads, so its Genesys exports must be there too; a final month stays as it was finalized.
 
-**Proof.** `test/punchshift.cjs` (9 checks, new): an SM agent out of the Schedule export, late 7 from a 14:00 start and 3 from a
+**Proof.** `test/punchshift.cjs` (11 checks, new): an SM agent out of the Schedule export, late 7 from a 14:00 start and 3 from a
 06:00 one, a punch out alone not late, Tardiness 10 ranking 4 on the SM card, a CC agent with no schedule given no SM shift; an SM
 agent in the Schedule late 4 by their punch against the scheduled 9:00 and with no Genesys late minutes on the other days the report
-covers, while the CC agents keep theirs; the attendance card's line. `test/unit.cjs` (1 new check): the MCFP logs' text dates, the report's month, Build's month from it alone and under an
+covers, while the CC agents keep theirs; an SM agent on a supervisor's sheet late 6 by the punch, a typed 12 on a covered day with no
+punch not late, AL and OFF as the sheet says, a typed 15 past the report's last day kept; the attendance card's lines, with and
+without sheets. `test/unit.cjs` (1 new check): the MCFP logs' text dates, the report's month, Build's month from it alone and under an
 export, whole minutes, three hours late still absent. `test/monthups.cjs` (3 new checks, 26): September's report dropped while Build
 holds October is kept under September as an attendance file and not counted into October, the message says where it went, and
 September chosen on Results is counted from its five saved uploads with the agent late 7 minutes on one day and 3 on the next.
@@ -709,7 +719,8 @@ September chosen on Results is counted from its five saved uploads with the agen
 
 **Code.** `js/core.js` (`punchMonth`, `guessMonth`, whole minutes in `judgeDay`), `js/uploads.js` (the kept report's month; an
 attendance file kept under another month), `js/extras.js` (the SM shifts for a day with no schedule), `js/ui3.js` (a report of
-another month routed to its saved uploads; the message; the attendance card's words).
+another month routed to its saved uploads; the message; `withGenesys`: the punches on a supervisor's sheet; the attendance card's
+words).
 
 ## Open points and inputs
 

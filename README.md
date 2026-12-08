@@ -103,7 +103,8 @@ names the KPI, base or days behind each difference. A fingerprint report belongs
 in Saved uploads under that month, a report of another month than Build's is not counted into Build's, and choosing its month on
 Results counts it. Late minutes from a punch are whole minutes (the seconds dropped), as the workbook counts them. The SM team's late
 minutes come from the fingerprint report against the scheduled shift: the Genesys start, or with no Genesys schedule the SM shift start
-nearest the first punch (06:00 or 14:00); on a day the report covers, a Genesys sign-on is never late for them.
+nearest the first punch (06:00 or 14:00); on a day the report covers, a Genesys sign-on is never late for them. On a supervisor's
+attendance sheet too: the sheet keeps the leaves and days off, the punches give the late minutes.
 `test/recbook.cjs`, `test/monthups.cjs`, `test/punchshift.cjs` and `test/unit.cjs` check it.
 
 ## No real names or addresses in the code (November 2026)

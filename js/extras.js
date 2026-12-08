@@ -308,7 +308,7 @@ function autoAttendance(ctx) {
   for (const p of ctx.roster) {
     const exp = normSpace(normSpace(p.sys) ? p.sys : p.name), ek = normName(exp), rv = R.get(ek), ed = edits.get(p._id), pp = PI.byPid.get(p._id);
     if (!rv && !ed && !pp) continue;
-    const days = new Array(ND).fill(null), auto = new Array(ND).fill(null);
+    const days = new Array(ND).fill(null), auto = new Array(ND).fill(null); let noSch = false;
     if (rv) {
       // a fingerprint report: a scheduled day with a punch is attended (late from the first punch); a day the timeline does not
       // reach yet is the report's: no punch on a scheduled day it covers is Absent
@@ -324,11 +324,11 @@ function autoAttendance(ctx) {
         auto[o.day - 1] = j.leave ? leaveCode(j.leave) : j.none ? 'OFF' : j.absent ? 'Absent' : j.late && !fpOnly ? j.late : 'Attend';
       }
       for (let i = 0; i < upto; i++) if (auto[i] == null) auto[i] = 'OFF';
-    } else if (pp) { const st = punchStarts(p); if (st) noSched++; for (const [day, t] of pp) auto[day - 1] = punchDay(day, t, st, TH); }   // no schedule for them: the days they came (late from their team's shift)
+    } else if (pp) { const st = punchStarts(p); if (st) { noSched++; noSch = true; } for (const [day, t] of pp) auto[day - 1] = punchDay(day, t, st, TH); }   // no schedule for them: the days they came (late from their team's shift)
     for (let i = 0; i < ND; i++) days[i] = auto[i];
     if (ed && ed.days) for (const [d, e] of Object.entries(ed.days)) { const i = +d - 1; if (i >= 0 && i < ND) days[i] = editedDay(days[i], e); }
     const t = days.reduce((a, v) => a + (typeof v === 'number' ? v : 0), 0);
-    byPerson.set(p._id, { days, auto, tardyFile: null, dayTardy: t, srcs: pp ? ['Genesys', 'Fingerprint'] : ['Genesys'], filled: days.filter(v => v != null).length, edited: ed ? Object.keys(ed.days || {}).length : 0 });
+    byPerson.set(p._id, { days, auto, tardyFile: null, dayTardy: t, srcs: pp ? ['Genesys', 'Fingerprint'] : ['Genesys'], filled: days.filter(v => v != null).length, edited: ed ? Object.keys(ed.days || {}).length : 0, ...(noSch ? { noSched: true } : {}) });
     people++;
   }
   return { byPerson, files: [], unmatched: [], clashes: [], missing: [], partial: [], cross: [], idFills: [], fixes: [], warns: [], auto: true, last,

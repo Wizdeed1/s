@@ -1615,8 +1615,24 @@ function noteItemHtml(n, opts = {}) {
 function withGenesys(R, A) {
   const byPerson = new Map(R.byPerson), gen = [], T = new Set(tplTeams());
   for (const [pid, a] of A.byPerson) if (!byPerson.has(pid)) { byPerson.set(pid, a); gen.push(pid); }
-  const tardy = gen.reduce((s, pid) => s + (A.byPerson.get(pid).dayTardy || 0), 0);
-  return { ...R, byPerson, missing: R.missing.filter(p => !byPerson.has(p._id) && T.has(normSpace(p.team))), genesys: gen.length, last: A.last, stats: { ...R.stats, people: byPerson.size, tardy: R.stats.tardy + tardy } };
+  // the SM team's late minutes come from the fingerprint report against the scheduled shift, for someone on a supervisor's sheet too:
+  // the sheet keeps each day (a leave, OFF, Absent); a day it has attended takes the punch's late minutes (as the Genesys count judged
+  // the punch: the scheduled start, or the SM shift nearest the first punch); a day the report covers with no punch is not late
+  const PI = punchIndex(state.y, state.m); let fpSheet = 0;
+  for (const [pid, a] of R.byPerson) {
+    const g = A.byPerson.get(pid), pp = PI.byPid.get(pid), p = state.roster.find(q => q._id === pid);
+    if (!g || !pp || !p || !punchStarts(p)) continue;
+    const days = a.days.slice();
+    for (let i = 0; i < days.length; i++) {
+      const v = days[i], day = i + 1; if (!(v === 'Attend' || typeof v === 'number')) continue;
+      if (pp.has(day)) days[i] = typeof g.days[i] === 'number' ? g.days[i] : 'Attend';
+      else if (typeof v === 'number' && day >= PI.first && day <= PI.last) days[i] = 'Attend';
+    }
+    byPerson.set(pid, { ...a, days, tardyFile: null, dayTardy: days.reduce((t, v) => t + (typeof v === 'number' ? v : 0), 0), srcs: [...new Set([...(a.srcs || []), 'Fingerprint'])] });
+    fpSheet++;
+  }
+  const tardy = [...byPerson.values()].reduce((t, a) => t + (a.dayTardy || a.tardyFile || 0), 0);
+  return { ...R, byPerson, missing: R.missing.filter(p => !byPerson.has(p._id) && T.has(normSpace(p.team))), genesys: gen.length, last: A.last, stats: { ...R.stats, people: byPerson.size, tardy, fpSheet, noSched: gen.filter(pid => A.byPerson.get(pid).noSched).length } };
 }
 const tplBtn = () => (tplTeams().length ? '<button class="btn sm" id="attTplBtn">Attendance templates</button>' : '');
 function renderAttCard() {
@@ -1649,6 +1665,8 @@ function renderAttCard() {
   el.innerHTML = `<div class="top"><div class="ttl"><span class="ico"><svg><use href="#i-check"/></svg></span><h3>Supervisors' attendance</h3></div>${open ? `<span class="pill warn">${plural(open, 'item')} to check</span>` : '<span class="pill good">Ready</span>'}</div>
     <div class="kv"><div><b>${F.length}</b><span>files</span></div><div><b>${R ? R.stats.people - (R.genesys || 0) : 0}</b><span>people in them</span></div><div><b>${R && R.genesys ? R.genesys : 0}</b><span>from Genesys</span></div><div><b>${(R ? R.stats.tardy : 0).toLocaleString('en-US')}</b><span>tardy minutes</span></div><div><b>${fixes.toLocaleString('en-US')}</b><span>cells fixed</span></div></div>
     <ul class="attfiles">${rows}</ul>
+    ${R && R.stats.noSched ? `<p class="hint">${plural(R.stats.noSched, 'SM agent has', 'SM agents have')} no Genesys schedule and is on no sheet: their days are the days they punched, late from the shift start nearest the first punch (06:00 or 14:00).</p>` : ''}
+    ${R && R.stats.fpSheet ? `<p class="hint">${plural(R.stats.fpSheet, 'SM agent on a supervisor\'s sheet takes', 'SM agents on a supervisor\'s sheet take')} their late minutes from the fingerprint report, against the scheduled shift (06:00 or 14:00 with no Genesys schedule); the sheet keeps their leaves and days off.</p>` : ''}
     ${R && R.genesys ? `<p class="hint">Everyone the files do not list (CC and SM, ${plural(R.genesys, 'person', 'people')}) is counted from the Schedule and the Agent Status Timeline.</p>` : state.ctx && !(state.slots.schedule && state.slots.timeline) ? '<p class="hint">Add the Schedule and the Agent Status Timeline to count CC and SM from Genesys.</p>' : ''}
     <div class="acts">${tplBtn()}<button class="btn sm" id="attPick">Add files</button><button class="btn sm ${open ? 'primary' : ''}" id="attNotes">Open the checks</button></div>`;
 }

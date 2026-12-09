@@ -67,6 +67,7 @@ csatpunch|$PAGE|$OUT
 punchshift|$PAGE|$OUT
 kpibook|$PAGE|$OUT
 figwarn|$PAGE|$OUT
+kpidefs|$PAGE|$OUT
 monthpage|$PAGE|$EX|$OUT
 spvagent|$PAGE|$OUT
 getin|$PAGE|$OUT

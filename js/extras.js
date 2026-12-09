@@ -142,35 +142,30 @@ function figValue(kk, card, k, p, r) {
   const L = FIG_COLS.slice(0, 3).map(b => f[b]).filter(v => typeof v === 'number' && Number.isFinite(v));
   return L.length ? L.reduce((a, v) => a + v, 0) / L.length : null;
 }
-/** a person's KPIs in the month's KPI file when it is a final incentive workbook (kpi/<month>.book: [{ id, name, k: [[header, value,
-    typed rank], …] }], their department block), by National ID, then by name; null for anyone else */
-function kpiBookRow(k, p, r) {
-  const F = state.kpiFiles[k], B = F && Array.isArray(F.book) ? F.book : null; if (!B) return null;
-  const pp = p ? effP(p._id) || p : null, id = Core.cleanId(pp ? pp.nid : r && r.id), names = new Set([pp && normName(pp.name), pp && normName(pp.sys), r && normName(r.n)].filter(Boolean));
-  return (id && B.find(x => x.id === id)) || B.find(x => names.has(normName(x.name))) || null;
-}
-/** the values that win over a KPI's own source for one person: typed by hand; then, when the month's KPI file is the final incentive
-    workbook, every KPI as it has it (AHT, Team Performance, adherence days and tardiness too: the approved month) with the rank it
-    typed; then the month's figure (for KPIs that take one) */
+/** the values that win over a KPI's own source for one person: typed by hand, then the month's figure (for the KPIs that take one).
+    The month's final incentive workbook is never one of them: Cadence works the month out itself (AHT, adherence, attendance and
+    tardiness from the systems, Team Performance from the team, the ranks from the bands); the workbook is the check (Results ›
+    Reconcile), and as a KPI file it gives only the KPIs typed per person that no system has (Staff Satisfaction…) */
 function kpiOver(card, k, p, r) {
-  const H = p && state.khand[k] ? state.khand[k][p._id] : null, over = {}, from = {}, ranks = {}, B = kpiBookRow(k, p, r), bk = B ? Kpi.bookPairs(B.k, card) : null;
+  const H = p && state.khand[k] ? state.khand[k][p._id] : null, over = {}, from = {};
   for (const kk of card.kpis) {
     const h = H ? H[kk.id] : null;
     if (h === Kpi.NA || (typeof h === 'number' && Number.isFinite(h))) { over[kk.id] = h; from[kk.id] = 'hand'; continue; }
-    const x = bk && bk.get(kk.id);
-    if (x) {
-      const v = x.v == null || x.v === '' ? null : Kpi.normValue(kk, x.v);
-      if (v != null) { over[kk.id] = v; from[kk.id] = 'book'; }
-      if (Number.isInteger(x.r) && x.r >= 1 && x.r <= 5) ranks[kk.id] = x.r;
-      if (v != null || ranks[kk.id] != null) continue;
-    }
     if (kk.fig) { const f = figValue(kk, card, k, p, r); if (f != null) { over[kk.id] = f; from[kk.id] = 'fig'; } }
   }
-  return { over, from, ranks };
+  return { over, from };
 }
-/** Team Performance: the average final % of the people someone supervises (the roster's Supervisor column) who have one */
+/** everyone under a person on the roster's Supervisor column: the people they supervise, the people those supervise, and so on (a
+    senior manager's team is the whole department under them, as the incentive workbook averages it) */
+function teamUnder(pid) {
+  const kids = new Map(); for (const x of state.roster) if (x.spv && x._id !== x.spv) { if (!kids.has(x.spv)) kids.set(x.spv, []); kids.get(x.spv).push(x._id); }
+  const out = [], seen = new Set([pid]), todo = [...(kids.get(pid) || [])];
+  while (todo.length) { const id = todo.shift(); if (seen.has(id)) continue; seen.add(id); out.push(id); todo.push(...(kids.get(id) || [])); }
+  return out;
+}
+/** Team Performance: the average final % of everyone under someone (teamUnder) who has one */
 function teamPerf(pid, finOf) {
-  const L = state.roster.filter(x => x.spv === pid && x._id !== pid).map(x => finOf(x._id)).filter(v => typeof v === 'number' && Number.isFinite(v));
+  const L = teamUnder(pid).map(id => finOf(id)).filter(v => typeof v === 'number' && Number.isFinite(v));
   return L.length ? L.reduce((a, v) => a + v, 0) / L.length : null;
 }
 const hasTeamKpi = card => !!(card && card.kpis.some(kk => kk.src === 'team'));

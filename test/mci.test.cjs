@@ -79,7 +79,9 @@ function model(cfg0 = {}) {
     // the leaders' quality table: a leader whose Quality of Work is the table's Final, and one whose is typed
     if (what === 'lq') { const items = [0.05, 0.1, 0.05, 0.05, 0.04, 0.05, 0.3, 0.05, 0.1, 0.05, 0.05, 0.05, 0.04]; lq.push({ id, name, items }); file.qow = items.reduce((a, b) => a + b, 0); }
     if (g === 'OP' && what !== 'lq') lq.push({ id, name, items: [0.05, 0.1, 0.05, 0.05, 0.05, 0.05, ...Array(7).fill(null)] });
-    const s = Kpi.score(card, { file, ...v }, { sched: cd.sched, attended: cd.attended, absent: cd.absent, runs: cd.runs }, base, CNT);
+    // a KPI that ranks the month's figure is given it as the month's figure (Kpi.score takes nothing else for it)
+    const over = {}, from = {}; for (const k of card.kpis) if (k.fig) { const x = k.src === 'file' ? file[k.id] : v[k.src]; if (x != null) { over[k.id] = x; from[k.id] = 'fig'; } }
+    const s = Kpi.score(card, { file, ...v, over, from }, { sched: cd.sched, attended: cd.attended, absent: cd.absent, runs: cd.runs }, base, CNT);
     let { finalPct, earned } = s; const target = s.target;
     if (what === 'handPct') { finalPct = 0.9; earned = CNT.money === 'exact' ? base * s.daysPct * finalPct : Math.round(base * s.daysPct * finalPct + 1e-9); }   // set by the senior manager
     const vals = {}, ranks = {}, weights = {};

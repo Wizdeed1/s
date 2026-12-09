@@ -428,3 +428,71 @@ function openHow(pid, k) {
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-how]'); if (b) { e.preventDefault(); openHow(b.dataset.how, b.dataset.howk); } });
 
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-rulesopen]'); if (b) openRules(b.dataset.rulesset !== undefined && (b.dataset.rulesset === '' || state.rules[b.dataset.rulesset]) ? b.dataset.rulesset : undefined); });
+
+// ---------------------------------------------------------------- the KPIs file: every role's scorecard settled at once (Settings › Scorecards)
+// The senior manager (or an admin) drops the KPIs file once (KPIs_2026.xlsx: each role's KPIs, weights, bands and base): each block is
+// lined up with its scorecard and every difference is listed, ticked unless it needs a look. The ticked ones go into the rules shown in
+// the drawer (all months, or the set from a month), with one entry in their history and Undo. Nothing changes before Apply.
+state.kdefs = null;   // { name, defs, pick: { changeId: true | false } }
+const kdPicker = Object.assign(document.createElement('input'), { type: 'file', accept: '.xlsx,.xlsm,.xlsb,.xls,.csv', hidden: true, id: 'kdPicker' }); document.body.appendChild(kdPicker);
+kdPicker.addEventListener('change', () => { const f = kdPicker.files[0]; kdPicker.value = ''; if (f) kdefsFile(f); });
+/** a KPIs file read and shown in the scorecards drawer, its changes listed (nothing applied yet) */
+async function kdefsFile(f) {
+  let sheets; try { sheets = await parseRaw(f.name, await f.arrayBuffer()); } catch (e) { toast(`${f.name}: it could not be read.`); return false; }
+  const defs = Kpi.readDefs(sheets);
+  if (!defs.cards.length) { toast(`${f.name}: no scorecard in it (a title, then a row with KPI, Target, Weight (%) and the rankings 5 4 3 2 1).`); return false; }
+  state.kdefs = { name: f.name, defs, pick: {} };
+  renderScore(); openDrawer('dScore');
+  setTimeout(() => { const el = $('kdCard'); if (el) el.scrollIntoView({ behavior: RM() ? 'auto' : 'smooth', block: 'start' }); }, 80);
+  return true;
+}
+/** the Virgin base of the rules shown (for a card on the brands' bases) */
+const kdVirgin = () => ({ ...BASES0, ...(ruleCards().bases || {}) }).Virgin;
+const kdPlan = () => Kpi.defPlan(ruleCards().teams, state.kdefs.defs, { virgin: kdVirgin() });
+const kdOn = x => (x.unread ? false : state.kdefs.pick[x.id] ?? x.tick);
+/** a change's two sides in words */
+function kdSide(card, x, v) {
+  if (x.kind === 'weight') return `${+(v * 100).toFixed(2)}%`;
+  if (x.kind === 'base') return `${v} SR${typeof card.pay === 'object' || card.pay == null ? ' (Virgin)' : ''}`;
+  if (x.kind === 'add') return v ? `weight ${+(v.weight * 100).toFixed(2)}% · ${Kpi.bandText({ ...v, bands: v.bands })}` : '–';
+  if (x.kind === 'remove') return v === null ? 'on the scorecard' : '–';
+  const kk = card.kpis.find(q => q.id === x.kpi); return kk ? Kpi.bandText({ ...kk, bands: v }) : '–';
+}
+function kdefsHtml() {
+  const D = state.kdefs; if (!D) return '';
+  const can = canRules(), P = kdPlan(), C = ruleCards(), ek = ruleEditKey(), all = P.cards.flatMap(c => c.changes.map(x => ({ c, x }))), on = all.filter(({ x }) => kdOn(x)).length;
+  const same = P.cards.filter(c => !c.changes.length).map(c => c.key), lbl = { weight: 'Weight', bands: 'Bands', base: 'Base', add: 'New KPI', remove: 'Not in the file' };
+  const rows = all.map(({ c, x }) => `<tr><td>${x.unread ? '' : `<input type="checkbox" data-kdc="${esc(x.id)}"${kdOn(x) ? ' checked' : ''}${can ? '' : ' disabled'} aria-label="${esc(`${c.key} ${x.name}: ${lbl[x.kind]}`)}">`}</td>
+    <td><b>${esc(c.key)}</b><br><small class="subtle">${esc(c.title)}</small></td><td>${esc(x.name)}<br><small class="subtle">${esc(lbl[x.kind])}</small></td>
+    <td><small>${esc(kdSide(C.teams[c.key], x, x.kind === 'remove' ? null : x.old))}</small></td><td><small>${esc(x.kind === 'remove' ? 'taken off' : kdSide(C.teams[c.key], x, x.now))}</small></td><td>${x.note ? `<small class="${x.tick ? 'subtle' : 'warnline'}">${esc(x.note)}</small>` : ''}</td></tr>`).join('');
+  return `<section class="card kdcard" id="kdCard"><div class="cardhead"><div><h3>From ${esc(D.name)}</h3>
+    <p class="cap">${plural(D.defs.cards.length, 'scorecard')} read. The ticked changes go into the rules ${esc(ruleRange(ek))}${ek ? '' : ' (choose a set above, or start new rules from a month, to keep the months before it as they are)'}; untick what should stay as it is.</p></div></div>
+    ${all.length ? `<div class="tablewrap formtab"><table><thead><tr><th></th><th>Scorecard</th><th>KPI</th><th>Now</th><th>In the file</th><th>Look at</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p data-kdsame><b>Every scorecard already matches the file:</b> nothing to change.</p>'}
+    ${same.length && all.length ? `<p class="hint">Already the same as the file: ${esc(same.join(', '))}.</p>` : ''}
+    ${P.unmatched.length ? `<p class="hint warnline">Not used: no scorecard has the name ${esc(P.unmatched.map(t => `"${t}"`).join(', '))}. Rename the scorecard (or the block) to match, then drop the file again.</p>` : ''}
+    ${P.notIn.length ? `<p class="hint">Not in the file, so they stay as they are: ${esc(P.notIn.join(', '))}.</p>` : ''}
+    ${can ? '' : '<p class="hint">Only the senior manager or an admin applies it.</p>'}
+    <div class="formbtns">${can && all.length ? `<button class="btn sm primary" id="kdApply"${on ? '' : ' disabled'}>Apply ${plural(on, 'change')}</button>` : ''}<button class="btn sm ghost" id="kdClose">Close</button></div></section>`;
+}
+/** the ticked changes into the rules shown, as one change with its history line and Undo */
+function kdApply() {
+  if (!canRules() || !state.kdefs) return;
+  const D = state.kdefs, ek = ruleEditKey(), C = ruleCards(), P = kdPlan(), picked = new Set(P.cards.flatMap(c => c.changes).filter(kdOn).map(x => x.id));
+  if (!picked.size) { toast('Nothing is ticked.'); return; }
+  const old = clone(C.teams), n = Kpi.defApply(C.teams, P, picked, { virgin: kdVirgin() }), now = clone(C.teams);
+  const keys = [...new Set(P.cards.filter(c => c.changes.some(x => picked.has(x.id))).map(c => c.key))], what = `Scorecards from ${D.name}: ${plural(n, 'change')} (${keys.join(', ')})`;
+  state.kdefs = null; scoreChanged(what);
+  undoable(what, { undo: () => scoreRun(ek, C2 => { C2.teams = clone(old); }, `Undone: ${what}`), redo: () => scoreRun(ek, C2 => { C2.teams = clone(now); }, what), keys: [uhRulesKey(ek)], can: () => canRules() });
+}
+/** the drawer's clicks and ticks for the KPIs file (true when it was one of them) */
+function kdClick(e) {
+  if (e.target.closest('#kdPick')) { kdPicker.click(); return true; }
+  if (e.target.closest('#kdClose')) { state.kdefs = null; renderScore(); return true; }
+  if (e.target.closest('#kdApply')) { kdApply(); return true; }
+  return false;
+}
+function kdTick(el) {
+  if (!state.kdefs || !canRules()) { renderScore(); return; }
+  state.kdefs.pick[el.dataset.kdc] = el.checked; const n = kdPlan().cards.flatMap(c => c.changes).filter(kdOn).length, b = $('kdApply');
+  if (b) { b.disabled = !n; b.textContent = `Apply ${plural(n, 'change')}`; }
+}

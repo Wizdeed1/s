@@ -266,7 +266,9 @@ function score(card, vals, att, base, cfg) {
   const c = normCount(cfg), over = vals.over || {}, from = vals.from || {}, typed = vals.ranks || {};
   const rows = card.kpis.map(k => {
     const s = over[k.id] != null ? from[k.id] || 'hand' : null, w = +k.weight || 0;
-    const v = s ? over[k.id] : k.src === 'file' ? (vals.file ? vals.file[k.id] ?? null : null) : (vals[k.src] ?? null);
+    // a KPI that ranks the month's figure takes that figure (or a value typed for the person) and nothing else: never the person's
+    // own AHT from Genesys, nor a column of a KPI file. With none typed it has no value (the incentive workbook's brand table)
+    const v = s ? over[k.id] : k.fig ? null : k.src === 'file' ? (vals.file ? vals.file[k.id] ?? null : null) : (vals[k.src] ?? null);
     if (v === NA) return { k, v: null, na: true, r: c.na === 'rank5' ? 5 : null, w, ...(s ? { s } : {}) };   // not applicable: ranks 5, or is left out
     const vr = v == null || !Number.isFinite(v) ? v : c.valDp >= 0 && k.unit === 'pct' ? roundXl(v * 100, c.valDp) / 100 : c.secDp >= 0 && k.unit === 'sec' ? roundXl(v, c.secDp) : v;
     // a rank the month's final incentive workbook typed (ranks: { kpiId: 1-5 }): it counts as typed, even where the bands give
@@ -346,6 +348,159 @@ function fileValue(k, cols) {
   for (const a of [k.name, ...(k.aliases || [])]) { const h = key(a); if (cols[h] != null) return normValue(k, cols[h]); }
   return null;
 }
+// ---------------------------------------------------------------- the KPIs file: every role's scorecard written out (one block each)
+// A block: its title (the role), "Monthly (1,600 SAR)" (the base, the Virgin amount), a header row with KPI, Target, Weight (%) and
+// the rankings 5 4 3 2 1, then a row per KPI down to "Total". It changes nothing by itself: defPlan lines it up with the scorecards in
+// force and lists the differences, and defApply puts in the ones the senior manager keeps.
+const NIL = /^(nil|n\s*[./]?\s*a\.?|-+|–|—)$/i;
+/** the scorecards a KPIs file writes out -> { cards: [{ title, base, sheet, row, kpis: [{ name, scope, target, weight, bands: [rank 5..1] }] }] } */
+function readDefs(sheets) {
+  const cards = [], txt = v => normSpace(v instanceof Date ? '' : v);
+  for (const S of sheets || []) {
+    const R = (S && S.rows) || [];
+    for (let i = 0; i < R.length; i++) {
+      const r = R[i] || [], H = r.map(txt), ti = H.findIndex(v => /^target$/i.test(v)), wi = H.findIndex(v => /^weight\b/i.test(v));
+      if (ti < 0 || wi < 0) continue;
+      const rk = [5, 4, 3, 2, 1].map(n => r.findIndex((v, j) => j > Math.max(ti, wi) && (v === n || txt(v) === String(n))));
+      if (rk.some(j => j < 0)) continue;
+      // the KPI names: under 'KPI', else under the first heading of the row (some blocks have a stray mark there)
+      let ki = H.findIndex(v => /^kpis?$/i.test(v)); if (ki < 0) ki = Math.max(0, H.findIndex(Boolean));
+      if (ki >= Math.min(ti, wi)) ki = 0;
+      const si = H.findIndex(v => /^scope$/i.test(v));
+      // the title and the base: the rows just above (never past a 'Total' row of the block before)
+      let title = '', base = null;
+      for (let j = i - 1; j >= Math.max(0, i - 3) && !title; j--) {
+        const L = (R[j] || []).map(txt).filter(Boolean); if (L.some(v => /^total\b/i.test(v))) break;
+        for (const t of L) {
+          const m = /monthly\s*\(?\s*([\d][\d,.]*)\s*(?:sar|sr)?/i.exec(t); if (m) { if (base == null) base = +m[1].replace(/,/g, ''); continue; }
+          if (/^(ranking|kpi|target|weight\b)/i.test(t) || !/[a-z]/i.test(t)) continue;
+          if (!title) title = t;
+        }
+      }
+      const kpis = []; let blank = 0;
+      for (let j = i + 1; j < R.length; j++) {
+        const x = R[j] || [], X = x.map(txt), name = X[ki] || '';
+        if (/^total\b/i.test(name) || X.some(v => /^total:?$/i.test(v))) break;
+        if (X.findIndex(v => /^target$/i.test(v)) >= 0 && X.findIndex(v => /^weight\b/i.test(v)) >= 0) break;
+        if (!X.some(Boolean)) { if (++blank >= 2) break; continue; }
+        blank = 0;
+        if (!name || /^monthly\b/i.test(name)) continue;   // a second line of bands under a KPI (the adherence %), or a stray line
+        const w = x[wi], wv = typeof w === 'number' ? w : Number.isFinite(parseFloat(String(w ?? '').replace(/[%\s]/g, ''))) ? parseFloat(String(w).replace(/[%\s]/g, '')) : null;
+        const scope = si >= 0 ? X[si] : ki + 1 < Math.min(ti, wi) ? X[ki + 1] : '';
+        kpis.push({ name, scope: scope || '', target: x[ti] ?? null, weight: wv == null ? null : wv > 1 ? wv / 100 : wv, bands: rk.map(c => x[c] ?? null) });
+      }
+      if (kpis.length) cards.push({ title: title || `Scorecard at row ${i + 1}`, base, sheet: S.name, row: i + 1, kpis });
+    }
+  }
+  return { cards };
+}
+/** the numbers in a band's text in the KPI's unit: percentages as 0.85 ('85%', or a 4.25 of 5 for a 1-5 score), seconds ('2:30', '30 Min',
+    150), anything else as written; strict: a '<' or 'less than' (ranking 5 of 'less than 5' is 4 or under). null: not used (NIL, n/a, -) */
+function defNums(k, t) {
+  if (t == null || t === '') return null;
+  if (typeof t === 'number') return { v: [k.unit === 'pct' && t > 1 ? (t <= 5 ? t / 5 : t / 100) : t], strict: false };
+  const s = normSpace(t); if (!s || NIL.test(s)) return null;
+  const mins = /\bmin/i.test(s) || /\d\s*m$/i.test(s), v = [], re = /(\d+):(\d{2})|(\d+(?:\.\d+)?)\s*(%)?/g; let m;
+  while ((m = re.exec(s))) {
+    if (m[1] != null) { v.push(+m[1] * 60 + +m[2]); continue; }
+    const n = +m[3];
+    v.push(k.unit === 'pct' ? (m[4] ? n / 100 : n <= 1 ? n : n <= 5 ? n / 5 : n / 100) : k.unit === 'sec' && mins ? n * 60 : n);
+  }
+  if (!v.length) return undefined;
+  return { v, strict: /(^|[^=<>])<(?!\s*=)/.test(s) || /\bless than\b|\bbelow\b|\bunder\b/i.test(s) };
+}
+/** one ranking's band from its text: the lowest value of the range when higher is better, the highest when lower is better (a strict
+    '< 180' of a whole-number unit is 179). null = not used; undefined = not read */
+function defBand(k, t) {
+  const n = defNums(k, t); if (n == null) return n === null ? null : undefined;
+  if (k.dir === 'low') { const x = Math.max(...n.v); return n.strict && n.v.length === 1 && k.unit !== 'pct' ? x - 1 : x; }
+  return Math.min(...n.v);
+}
+/** the target of a KPI in the file, when it is one number (85/60 or 95%-0 is not) */
+function defTarget(k, t) { const n = defNums(k, t); return n && n.v.length === 1 ? n.v[0] : null; }
+const sameBand = (a, b) => (a == null || a === '' ? b == null || b === '' : b != null && b !== '' && Math.abs(+a - +b) < 1e-6);
+/** a KPI name as the scorecards match it: without what is in brackets ("Service Level (Friendi/Virgin) %" is Service Level %) */
+const defKeys = s => { const a = String(s ?? ''), b = a.replace(/\([^)]*\)/g, ' '); return [key(a), key(b), key(b.replace(/%/g, ' '))].filter(Boolean); };
+/** the KPI of a card that a file's KPI name is (its name or an alias, with or without what is in brackets) */
+function defKpi(card, name, used) {
+  const want = new Set(defKeys(name));
+  return card.kpis.find(kk => !used.has(kk.id) && [kk.name, ...(kk.aliases || [])].some(a => defKeys(a).some(x => want.has(x)))) || null;
+}
+/** a new KPI's unit and direction read from its bands (typed per person: no system gives it) */
+function defGuess(d) {
+  const T = d.bands.map(t => normSpace(t)).join(' '), unit = /%/.test(T) ? 'pct' : /\d:\d\d|\bmin|\bsec/i.test(T) ? 'sec' : 'num';
+  const t5 = normSpace(d.bands[0]), dir = /and above|>\s*=?|above/i.test(t5) ? 'high' : /<|less|below|under/i.test(t5) ? 'low' : 'high';
+  return { unit, dir };
+}
+/** the base a card pays a Virgin person: its own (one number, or the Virgin one of several), else the brand's (virgin) */
+const defPayV = (card, virgin) => { const p = card.pay; return p == null ? virgin : typeof p === 'object' ? (Number(p.Virgin) > 0 ? Number(p.Virgin) : virgin) : Number(p); };
+/**
+ * a KPIs file (readDefs) lined up with the scorecards in force (teams): each block found by its title (the card's, or the card's
+ * default title), each KPI by its name. -> { cards: [{ key, title, fileTitle, changes }], unmatched: [titles], notIn: [card keys] }.
+ * A change: { id, key, kind: weight | bands | base | add | remove, kpi, name, old, now, tick, note }: ticked unless it needs a look (a
+ * ranking 5 that is not the file's own target, bands out of order or not read, a lower base, a KPI added or taken off).
+ * o.virgin = the Virgin brand base (cards without a base of their own).
+ */
+function defPlan(teams, defs, o = {}) {
+  const T = teams || {}, out = { cards: [], unmatched: [], notIn: [] }, virgin = Number(o.virgin) > 0 ? Number(o.virgin) : 1000, byTitle = new Map();
+  for (const [k, c] of Object.entries(T)) byTitle.set(key(c.title), k);
+  for (const [k, c] of Object.entries(DEFAULTS.teams)) if (T[k] && !byTitle.has(key(c.title))) byTitle.set(key(c.title), k);
+  const seen = new Set(), pct = (k, v) => (v == null ? '–' : k.unit === 'pct' ? `${+(v * 100).toFixed(2)}%` : String(+(+v).toFixed(3)));
+  for (const d of (defs && defs.cards) || []) {
+    const ck = byTitle.get(key(d.title)); if (!ck || seen.has(ck)) { out.unmatched.push(d.title); continue; }
+    seen.add(ck);
+    const card = T[ck], used = new Set(), ch = [], add = c => ch.push({ key: ck, id: `${ck}|${c.kind}|${c.kpi || ''}`, ...c });
+    for (const dk of d.kpis) {
+      const kk = defKpi(card, dk.name, used);
+      if (!kk) {
+        const g = defGuess(dk), nk = { unit: g.unit, dir: g.dir }, bands = [0, 1, 2, 3].map(i => defBand(nk, dk.bands[i]));
+        add({ kind: 'add', kpi: key(dk.name).replace(/\s+/g, '-'), name: normSpace(dk.name), now: { name: normSpace(dk.name), unit: g.unit, dir: g.dir, weight: dk.weight ?? 0, bands: bands.map(b => (b === undefined ? null : b)) }, tick: false, note: 'not on the scorecard: added as a KPI typed per person' });
+        continue;
+      }
+      used.add(kk.id);
+      if (dk.weight != null && Math.abs((+kk.weight || 0) - dk.weight) > 1e-9) add({ kind: 'weight', kpi: kk.id, name: kk.name, old: +kk.weight || 0, now: dk.weight, tick: true, note: '' });
+      const nb = [0, 1, 2, 3].map(i => defBand(kk, dk.bands[i]));
+      if (nb.some(b => b === undefined)) { add({ kind: 'bands', kpi: kk.id, name: kk.name, old: kk.bands.slice(), now: kk.bands.slice(), tick: false, unread: true, note: `the bands could not be read (${dk.bands.map(t => normSpace(t) || '–').join(' · ')}): they stay as they are` }); continue; }
+      if (nb.every((b, i) => sameBand(b, kk.bands[i]))) continue;
+      const used4 = nb.filter(b => b != null), order = used4.every((b, i) => !i || (kk.dir === 'low' ? b >= used4[i - 1] : b <= used4[i - 1]));
+      const tg = defTarget(kk, dk.target), agree = tg == null || nb[0] == null || Math.abs(tg - nb[0]) < (kk.unit === 'pct' ? 0.0051 : 1.01);
+      add({ kind: 'bands', kpi: kk.id, name: kk.name, old: kk.bands.slice(), now: nb, tick: order && agree,
+        note: !order ? 'the bands are out of order' : agree ? '' : `the file's own target is ${pct(kk, tg)}, but its ranking 5 starts at ${pct(kk, nb[0])}` });
+    }
+    for (const kk of card.kpis) if (!used.has(kk.id)) add({ kind: 'remove', kpi: kk.id, name: kk.name, old: null, now: null, tick: false, note: 'on the scorecard, not in the file' });
+    if (Number(d.base) > 0) {
+      const cur = defPayV(card, virgin), nb = Number(d.base);
+      if (cur !== nb) add({ kind: 'base', name: 'Incentive base', old: cur, now: nb, tick: nb > cur, note: nb < cur ? 'lowers the base' : '' });
+    }
+    out.cards.push({ key: ck, title: card.title, fileTitle: d.title, changes: ch });
+  }
+  out.notIn = Object.keys(T).filter(k => !seen.has(k));
+  return out;
+}
+/** put the changes picked (a Set of change ids) into the scorecards (teams, changed in place); a base for Virgin is the card's own
+    base: one number stays one number, a base per brand changes its Virgin one, and a card on the brands' bases takes it for Virgin
+    only (the others keep their brand's). -> the number of changes made */
+function defApply(teams, plan, picked, o = {}) {
+  const virgin = Number(o.virgin) > 0 ? Number(o.virgin) : 1000; let n = 0;
+  for (const c of (plan && plan.cards) || []) {
+    const card = teams[c.key]; if (!card) continue;
+    for (const x of c.changes) {
+      if (!picked.has(x.id)) continue;
+      const kk = x.kpi ? card.kpis.find(q => q.id === x.kpi) : null;
+      if (x.kind === 'weight' && kk) { kk.weight = x.now; n++; }
+      else if (x.kind === 'bands' && kk && !x.unread) { kk.bands = x.now.slice(); n++; }
+      else if (x.kind === 'remove' && kk) { card.kpis = card.kpis.filter(q => q !== kk); n++; }
+      else if (x.kind === 'add' && !card.kpis.some(q => key(q.name) === key(x.now.name))) {
+        let id = x.kpi || 'k', i = 2; while (card.kpis.some(q => q.id === id)) id = `${x.kpi}-${i++}`;
+        card.kpis.push({ id, name: x.now.name, src: 'file', unit: x.now.unit, dir: x.now.dir, weight: x.now.weight, bands: x.now.bands.slice(), aliases: [x.now.name] }); n++;
+      } else if (x.kind === 'base') {
+        const p = card.pay;
+        card.pay = p != null && typeof p === 'object' ? { ...p, Virgin: x.now } : p != null ? x.now : x.now === virgin ? p : { Virgin: x.now }; n++;
+      }
+    }
+  }
+  return n;
+}
 function validate(cards) {
   const issues = [];
   for (const [t, c] of Object.entries(cards.teams)) {
@@ -359,6 +514,7 @@ function validate(cards) {
   return issues;
 }
 return { DEFAULTS: () => clone(DEFAULTS), SRC, NA, isRoleCard, bookPairs, clockSec, rank, score, normValue, fmtVal, rankedVal, bandText, target, readFile, fileValue, key, validate,
+  readDefs, defBand, defTarget, defPlan, defApply,
   COUNT0: () => clone(COUNT0), normCount, fromSaved, countDiff, countDays, penalty, dayRulesKey, DAY_CODES, CODES, dayCode, bandOf, bandVal };
 })(typeof Core !== 'undefined' ? Core : require('./core.js'));
 if (typeof module !== 'undefined') module.exports = Kpi;

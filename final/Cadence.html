@@ -12611,7 +12611,13 @@ function features(t) {
   let best = null;
   for (let i = 0; i < N; i++) { if (isBlankRow(rows[i])) continue; const H = headerInfo(rows[i]); if (!best || H.score > best.score) best = { ...H, i }; }
   const F = { sheet: t.name, hidden: !!t.state && t.state !== 'visible', nrows: rows.length, head: best ? best.i : -1, toks: best ? best.toks : new Set(), tokCols: best ? best.tokCols : new Map(), hdr: best ? best.cells : [],
-    dates: [], dateN: 0, gday: best ? best.gday : 0, sub: false, titles: [], titleText: '', census: null };
+    dates: [], dateN: 0, gday: best ? best.gday : 0, sub: false, titles: [], titleText: '', census: null, defBlocks: 0 };
+  // the KPIs file: role blocks one under the other, each with a header of Target, Weight (%) and the rankings 5 4 3 2 1
+  for (const r of rows.slice(0, 600)) {
+    if (!r) continue; const H = Array.from(r, v => hnorm(v)), ti = H.indexOf('target'), wi = H.findIndex(v => /^weight\b/.test(v)); if (ti < 0 || wi < 0) continue;
+    const n = Array.from(r, v => (typeof v === 'number' ? v : v == null || v === '' ? null : Number(hnorm(v)))), j = n.findIndex((v, c) => c > Math.max(ti, wi) && v === 5);
+    if (j >= 0 && n[j + 1] === 4 && n[j + 2] === 3 && n[j + 3] === 2 && n[j + 4] === 1) F.defBlocks++;
+  }
   if (!best) return F;
   // the date headers (dd/mm against mm/dd decided once for the row, as the reader does)
   const parsed = F.hdr.map(v => (v instanceof Date || typeof v === 'number' || typeof v === 'string' ? dateOf(v) : null)), swap = parsed.some(p => p && p.alt && p.m > 12);
@@ -12760,7 +12766,8 @@ function sheetCands(F, opts, dl) {
   if (has(F, 'asa', 'offer')) add('dailySm', 0.86, ['ASA with Offer: the social media and email export']);
   if (F.toks.has('category') && any(F, 'subCategory', 'assignedTo')) add('tickets', 0.74, ['Category with Sub Category: a tickets export']);
   if (F.toks.has('adh') && F.toks.has('mgmtUnit') && !idOrName) add('wfmDaily', 0.7, ['Adherence by management unit: a WFM Daily Review export']);
-  // kpi.xlsx: the scorecards
+  // kpi.xlsx: the scorecards (a KPIs file: one block per role)
+  if (F.defBlocks >= 2) add('scorecard', 0.96, [`${F.defBlocks} scorecards one under the other, each with KPI, Target, Weight (%) and the rankings 5 4 3 2 1`]);
   if (has(F, 'kpi', 'weight')) add('scorecard', F.toks.has('rank') || F.toks.has('target') ? 0.88 : 0.8, ['KPI and Weight columns' + (F.toks.has('target') ? ' with Target' : '') + (F.toks.has('rank') ? ' and the rank bands' : '')]);
   return out;
 }
@@ -14760,7 +14767,9 @@ function score(card, vals, att, base, cfg) {
   const c = normCount(cfg), over = vals.over || {}, from = vals.from || {}, typed = vals.ranks || {};
   const rows = card.kpis.map(k => {
     const s = over[k.id] != null ? from[k.id] || 'hand' : null, w = +k.weight || 0;
-    const v = s ? over[k.id] : k.src === 'file' ? (vals.file ? vals.file[k.id] ?? null : null) : (vals[k.src] ?? null);
+    // a KPI that ranks the month's figure takes that figure (or a value typed for the person) and nothing else: never the person's
+    // own AHT from Genesys, nor a column of a KPI file. With none typed it has no value (the incentive workbook's brand table)
+    const v = s ? over[k.id] : k.fig ? null : k.src === 'file' ? (vals.file ? vals.file[k.id] ?? null : null) : (vals[k.src] ?? null);
     if (v === NA) return { k, v: null, na: true, r: c.na === 'rank5' ? 5 : null, w, ...(s ? { s } : {}) };   // not applicable: ranks 5, or is left out
     const vr = v == null || !Number.isFinite(v) ? v : c.valDp >= 0 && k.unit === 'pct' ? roundXl(v * 100, c.valDp) / 100 : c.secDp >= 0 && k.unit === 'sec' ? roundXl(v, c.secDp) : v;
     // a rank the month's final incentive workbook typed (ranks: { kpiId: 1-5 }): it counts as typed, even where the bands give
@@ -14840,6 +14849,159 @@ function fileValue(k, cols) {
   for (const a of [k.name, ...(k.aliases || [])]) { const h = key(a); if (cols[h] != null) return normValue(k, cols[h]); }
   return null;
 }
+// ---------------------------------------------------------------- the KPIs file: every role's scorecard written out (one block each)
+// A block: its title (the role), "Monthly (1,600 SAR)" (the base, the Virgin amount), a header row with KPI, Target, Weight (%) and
+// the rankings 5 4 3 2 1, then a row per KPI down to "Total". It changes nothing by itself: defPlan lines it up with the scorecards in
+// force and lists the differences, and defApply puts in the ones the senior manager keeps.
+const NIL = /^(nil|n\s*[./]?\s*a\.?|-+|–|—)$/i;
+/** the scorecards a KPIs file writes out -> { cards: [{ title, base, sheet, row, kpis: [{ name, scope, target, weight, bands: [rank 5..1] }] }] } */
+function readDefs(sheets) {
+  const cards = [], txt = v => normSpace(v instanceof Date ? '' : v);
+  for (const S of sheets || []) {
+    const R = (S && S.rows) || [];
+    for (let i = 0; i < R.length; i++) {
+      const r = R[i] || [], H = r.map(txt), ti = H.findIndex(v => /^target$/i.test(v)), wi = H.findIndex(v => /^weight\b/i.test(v));
+      if (ti < 0 || wi < 0) continue;
+      const rk = [5, 4, 3, 2, 1].map(n => r.findIndex((v, j) => j > Math.max(ti, wi) && (v === n || txt(v) === String(n))));
+      if (rk.some(j => j < 0)) continue;
+      // the KPI names: under 'KPI', else under the first heading of the row (some blocks have a stray mark there)
+      let ki = H.findIndex(v => /^kpis?$/i.test(v)); if (ki < 0) ki = Math.max(0, H.findIndex(Boolean));
+      if (ki >= Math.min(ti, wi)) ki = 0;
+      const si = H.findIndex(v => /^scope$/i.test(v));
+      // the title and the base: the rows just above (never past a 'Total' row of the block before)
+      let title = '', base = null;
+      for (let j = i - 1; j >= Math.max(0, i - 3) && !title; j--) {
+        const L = (R[j] || []).map(txt).filter(Boolean); if (L.some(v => /^total\b/i.test(v))) break;
+        for (const t of L) {
+          const m = /monthly\s*\(?\s*([\d][\d,.]*)\s*(?:sar|sr)?/i.exec(t); if (m) { if (base == null) base = +m[1].replace(/,/g, ''); continue; }
+          if (/^(ranking|kpi|target|weight\b)/i.test(t) || !/[a-z]/i.test(t)) continue;
+          if (!title) title = t;
+        }
+      }
+      const kpis = []; let blank = 0;
+      for (let j = i + 1; j < R.length; j++) {
+        const x = R[j] || [], X = x.map(txt), name = X[ki] || '';
+        if (/^total\b/i.test(name) || X.some(v => /^total:?$/i.test(v))) break;
+        if (X.findIndex(v => /^target$/i.test(v)) >= 0 && X.findIndex(v => /^weight\b/i.test(v)) >= 0) break;
+        if (!X.some(Boolean)) { if (++blank >= 2) break; continue; }
+        blank = 0;
+        if (!name || /^monthly\b/i.test(name)) continue;   // a second line of bands under a KPI (the adherence %), or a stray line
+        const w = x[wi], wv = typeof w === 'number' ? w : Number.isFinite(parseFloat(String(w ?? '').replace(/[%\s]/g, ''))) ? parseFloat(String(w).replace(/[%\s]/g, '')) : null;
+        const scope = si >= 0 ? X[si] : ki + 1 < Math.min(ti, wi) ? X[ki + 1] : '';
+        kpis.push({ name, scope: scope || '', target: x[ti] ?? null, weight: wv == null ? null : wv > 1 ? wv / 100 : wv, bands: rk.map(c => x[c] ?? null) });
+      }
+      if (kpis.length) cards.push({ title: title || `Scorecard at row ${i + 1}`, base, sheet: S.name, row: i + 1, kpis });
+    }
+  }
+  return { cards };
+}
+/** the numbers in a band's text in the KPI's unit: percentages as 0.85 ('85%', or a 4.25 of 5 for a 1-5 score), seconds ('2:30', '30 Min',
+    150), anything else as written; strict: a '<' or 'less than' (ranking 5 of 'less than 5' is 4 or under). null: not used (NIL, n/a, -) */
+function defNums(k, t) {
+  if (t == null || t === '') return null;
+  if (typeof t === 'number') return { v: [k.unit === 'pct' && t > 1 ? (t <= 5 ? t / 5 : t / 100) : t], strict: false };
+  const s = normSpace(t); if (!s || NIL.test(s)) return null;
+  const mins = /\bmin/i.test(s) || /\d\s*m$/i.test(s), v = [], re = /(\d+):(\d{2})|(\d+(?:\.\d+)?)\s*(%)?/g; let m;
+  while ((m = re.exec(s))) {
+    if (m[1] != null) { v.push(+m[1] * 60 + +m[2]); continue; }
+    const n = +m[3];
+    v.push(k.unit === 'pct' ? (m[4] ? n / 100 : n <= 1 ? n : n <= 5 ? n / 5 : n / 100) : k.unit === 'sec' && mins ? n * 60 : n);
+  }
+  if (!v.length) return undefined;
+  return { v, strict: /(^|[^=<>])<(?!\s*=)/.test(s) || /\bless than\b|\bbelow\b|\bunder\b/i.test(s) };
+}
+/** one ranking's band from its text: the lowest value of the range when higher is better, the highest when lower is better (a strict
+    '< 180' of a whole-number unit is 179). null = not used; undefined = not read */
+function defBand(k, t) {
+  const n = defNums(k, t); if (n == null) return n === null ? null : undefined;
+  if (k.dir === 'low') { const x = Math.max(...n.v); return n.strict && n.v.length === 1 && k.unit !== 'pct' ? x - 1 : x; }
+  return Math.min(...n.v);
+}
+/** the target of a KPI in the file, when it is one number (85/60 or 95%-0 is not) */
+function defTarget(k, t) { const n = defNums(k, t); return n && n.v.length === 1 ? n.v[0] : null; }
+const sameBand = (a, b) => (a == null || a === '' ? b == null || b === '' : b != null && b !== '' && Math.abs(+a - +b) < 1e-6);
+/** a KPI name as the scorecards match it: without what is in brackets ("Service Level (Friendi/Virgin) %" is Service Level %) */
+const defKeys = s => { const a = String(s ?? ''), b = a.replace(/\([^)]*\)/g, ' '); return [key(a), key(b), key(b.replace(/%/g, ' '))].filter(Boolean); };
+/** the KPI of a card that a file's KPI name is (its name or an alias, with or without what is in brackets) */
+function defKpi(card, name, used) {
+  const want = new Set(defKeys(name));
+  return card.kpis.find(kk => !used.has(kk.id) && [kk.name, ...(kk.aliases || [])].some(a => defKeys(a).some(x => want.has(x)))) || null;
+}
+/** a new KPI's unit and direction read from its bands (typed per person: no system gives it) */
+function defGuess(d) {
+  const T = d.bands.map(t => normSpace(t)).join(' '), unit = /%/.test(T) ? 'pct' : /\d:\d\d|\bmin|\bsec/i.test(T) ? 'sec' : 'num';
+  const t5 = normSpace(d.bands[0]), dir = /and above|>\s*=?|above/i.test(t5) ? 'high' : /<|less|below|under/i.test(t5) ? 'low' : 'high';
+  return { unit, dir };
+}
+/** the base a card pays a Virgin person: its own (one number, or the Virgin one of several), else the brand's (virgin) */
+const defPayV = (card, virgin) => { const p = card.pay; return p == null ? virgin : typeof p === 'object' ? (Number(p.Virgin) > 0 ? Number(p.Virgin) : virgin) : Number(p); };
+/**
+ * a KPIs file (readDefs) lined up with the scorecards in force (teams): each block found by its title (the card's, or the card's
+ * default title), each KPI by its name. -> { cards: [{ key, title, fileTitle, changes }], unmatched: [titles], notIn: [card keys] }.
+ * A change: { id, key, kind: weight | bands | base | add | remove, kpi, name, old, now, tick, note }: ticked unless it needs a look (a
+ * ranking 5 that is not the file's own target, bands out of order or not read, a lower base, a KPI added or taken off).
+ * o.virgin = the Virgin brand base (cards without a base of their own).
+ */
+function defPlan(teams, defs, o = {}) {
+  const T = teams || {}, out = { cards: [], unmatched: [], notIn: [] }, virgin = Number(o.virgin) > 0 ? Number(o.virgin) : 1000, byTitle = new Map();
+  for (const [k, c] of Object.entries(T)) byTitle.set(key(c.title), k);
+  for (const [k, c] of Object.entries(DEFAULTS.teams)) if (T[k] && !byTitle.has(key(c.title))) byTitle.set(key(c.title), k);
+  const seen = new Set(), pct = (k, v) => (v == null ? '–' : k.unit === 'pct' ? `${+(v * 100).toFixed(2)}%` : String(+(+v).toFixed(3)));
+  for (const d of (defs && defs.cards) || []) {
+    const ck = byTitle.get(key(d.title)); if (!ck || seen.has(ck)) { out.unmatched.push(d.title); continue; }
+    seen.add(ck);
+    const card = T[ck], used = new Set(), ch = [], add = c => ch.push({ key: ck, id: `${ck}|${c.kind}|${c.kpi || ''}`, ...c });
+    for (const dk of d.kpis) {
+      const kk = defKpi(card, dk.name, used);
+      if (!kk) {
+        const g = defGuess(dk), nk = { unit: g.unit, dir: g.dir }, bands = [0, 1, 2, 3].map(i => defBand(nk, dk.bands[i]));
+        add({ kind: 'add', kpi: key(dk.name).replace(/\s+/g, '-'), name: normSpace(dk.name), now: { name: normSpace(dk.name), unit: g.unit, dir: g.dir, weight: dk.weight ?? 0, bands: bands.map(b => (b === undefined ? null : b)) }, tick: false, note: 'not on the scorecard: added as a KPI typed per person' });
+        continue;
+      }
+      used.add(kk.id);
+      if (dk.weight != null && Math.abs((+kk.weight || 0) - dk.weight) > 1e-9) add({ kind: 'weight', kpi: kk.id, name: kk.name, old: +kk.weight || 0, now: dk.weight, tick: true, note: '' });
+      const nb = [0, 1, 2, 3].map(i => defBand(kk, dk.bands[i]));
+      if (nb.some(b => b === undefined)) { add({ kind: 'bands', kpi: kk.id, name: kk.name, old: kk.bands.slice(), now: kk.bands.slice(), tick: false, unread: true, note: `the bands could not be read (${dk.bands.map(t => normSpace(t) || '–').join(' · ')}): they stay as they are` }); continue; }
+      if (nb.every((b, i) => sameBand(b, kk.bands[i]))) continue;
+      const used4 = nb.filter(b => b != null), order = used4.every((b, i) => !i || (kk.dir === 'low' ? b >= used4[i - 1] : b <= used4[i - 1]));
+      const tg = defTarget(kk, dk.target), agree = tg == null || nb[0] == null || Math.abs(tg - nb[0]) < (kk.unit === 'pct' ? 0.0051 : 1.01);
+      add({ kind: 'bands', kpi: kk.id, name: kk.name, old: kk.bands.slice(), now: nb, tick: order && agree,
+        note: !order ? 'the bands are out of order' : agree ? '' : `the file's own target is ${pct(kk, tg)}, but its ranking 5 starts at ${pct(kk, nb[0])}` });
+    }
+    for (const kk of card.kpis) if (!used.has(kk.id)) add({ kind: 'remove', kpi: kk.id, name: kk.name, old: null, now: null, tick: false, note: 'on the scorecard, not in the file' });
+    if (Number(d.base) > 0) {
+      const cur = defPayV(card, virgin), nb = Number(d.base);
+      if (cur !== nb) add({ kind: 'base', name: 'Incentive base', old: cur, now: nb, tick: nb > cur, note: nb < cur ? 'lowers the base' : '' });
+    }
+    out.cards.push({ key: ck, title: card.title, fileTitle: d.title, changes: ch });
+  }
+  out.notIn = Object.keys(T).filter(k => !seen.has(k));
+  return out;
+}
+/** put the changes picked (a Set of change ids) into the scorecards (teams, changed in place); a base for Virgin is the card's own
+    base: one number stays one number, a base per brand changes its Virgin one, and a card on the brands' bases takes it for Virgin
+    only (the others keep their brand's). -> the number of changes made */
+function defApply(teams, plan, picked, o = {}) {
+  const virgin = Number(o.virgin) > 0 ? Number(o.virgin) : 1000; let n = 0;
+  for (const c of (plan && plan.cards) || []) {
+    const card = teams[c.key]; if (!card) continue;
+    for (const x of c.changes) {
+      if (!picked.has(x.id)) continue;
+      const kk = x.kpi ? card.kpis.find(q => q.id === x.kpi) : null;
+      if (x.kind === 'weight' && kk) { kk.weight = x.now; n++; }
+      else if (x.kind === 'bands' && kk && !x.unread) { kk.bands = x.now.slice(); n++; }
+      else if (x.kind === 'remove' && kk) { card.kpis = card.kpis.filter(q => q !== kk); n++; }
+      else if (x.kind === 'add' && !card.kpis.some(q => key(q.name) === key(x.now.name))) {
+        let id = x.kpi || 'k', i = 2; while (card.kpis.some(q => q.id === id)) id = `${x.kpi}-${i++}`;
+        card.kpis.push({ id, name: x.now.name, src: 'file', unit: x.now.unit, dir: x.now.dir, weight: x.now.weight, bands: x.now.bands.slice(), aliases: [x.now.name] }); n++;
+      } else if (x.kind === 'base') {
+        const p = card.pay;
+        card.pay = p != null && typeof p === 'object' ? { ...p, Virgin: x.now } : p != null ? x.now : x.now === virgin ? p : { Virgin: x.now }; n++;
+      }
+    }
+  }
+  return n;
+}
 function validate(cards) {
   const issues = [];
   for (const [t, c] of Object.entries(cards.teams)) {
@@ -14853,6 +15015,7 @@ function validate(cards) {
   return issues;
 }
 return { DEFAULTS: () => clone(DEFAULTS), SRC, NA, isRoleCard, bookPairs, clockSec, rank, score, normValue, fmtVal, rankedVal, bandText, target, readFile, fileValue, key, validate,
+  readDefs, defBand, defTarget, defPlan, defApply,
   COUNT0: () => clone(COUNT0), normCount, fromSaved, countDiff, countDays, penalty, dayRulesKey, DAY_CODES, CODES, dayCode, bandOf, bandVal };
 })(typeof Core !== 'undefined' ? Core : require('./core.js'));
 if (typeof module !== 'undefined') module.exports = Kpi;
@@ -25887,6 +26050,7 @@ async function addFiles(list, opts = {}) {
       if (K && K.old) { old.push(x); continue; }   // the old Excel of a month: Results › Reconcile with the old Excel
       if (R.kind === 'evalBook') { if (await tryEvalFile(it, notes, k || undefined)) continue; }
       else if (R.kind === 'kpiFile') { if (await tryKpiFile(it, notes)) continue; }
+      else if (R.kind === 'scorecard' && it.file && await kdefsFile(it.file)) { notes.push({ routed: it.name, text: `${it.name}: every role's scorecard → Settings › Scorecards (each change shown first, nothing applied yet)` }); continue; }
       else if (ASK.includes(R.kind) || (R.level === 'unsure' && R.kind !== 'unknown' && !x.dets.some(d => (d.kind === 'attendance' && d.data) || (d.kind === 'roster' && d.data && looksLikeIds(d))))) { ask.push(x); continue; }   // a file it does not know stays in Other files, with What is it?
     }
     if (/\.(xlsx|xlsm)$/i.test(it.name) && !x.dets.some(d => KIND_BY[d.kind] || (d.kind === 'attendance' && d.data)) && await tryEvalFile(it, notes)) continue;
@@ -27473,24 +27637,29 @@ function kpiCardHtml(pid) {
     ${r.rows.map(x => `<tr><td>${esc(x.k.name)}</td><td class="r num">${+(x.w * 100).toFixed(1)}%</td><td class="r num">${esc(Kpi.target(x.k))}</td><td class="r num"><b>${esc(Kpi.fmtVal(x.k, Kpi.rankedVal(x)))}</b></td><td class="r">${rankChip(x.r)}</td></tr>`).join('')}
     </tbody></table>
     <div class="kpisum"><div><b>${esc(S.finalRank)}</b><span>Final ranking</span></div><div><b>${esc(S.finalPct)}</b><span>Final %</span></div><div><b>${S.actual ?? '–'} / ${S.sched ?? '–'}</b><span>Actual / scheduled days (${esc(S.daysPct)})</span></div>${srHidden() ? '' : `<div><b>${srWhole(r.target) ?? '–'}</b><span>Incentive target (SR)</span></div><div class="earned"><b>${srWhole(r.earned) ?? '–'}</b><span>Earned (SR)</span></div>`}</div>${r.elig && !r.elig.ok ? `<p class="hint warnline">Not eligible for the incentive: ${esc(r.elig.why.join(', '))}.${srHidden() ? '' : ` Calculated ${srWhole(r.earnedCalc) ?? '–'} SR; the senior manager can override it.`}</p>` : ''}</div>
-    ${(own => (own.length ? `<p class="hint warnline" data-figown>${esc(own.join(', '))}: their own, not the month's figure (none is typed for ${esc(ymLabel(monthKey()))}). Type the month's figures in Review › KPI results.</p>` : ''))(r.rows.filter(x => x.k.fig && !x.na && x.v != null && x.k.src !== 'file' && !['fig', 'book', 'hand'].includes(x.s)).map(x => x.k.name))}
-    ${r.missing.length ? `<p class="hint warnline">Missing: ${esc(r.missing.join(', '))}. The final ranking uses the other KPIs until ${r.missing.length > 1 ? 'they have a value' : 'it has a value'}: from the quality EVAL, or typed below (the month\'s figures, or one person\'s value).</p>` : ''}
+    ${(L => { const fig = new Set(r.rows.filter(x => x.k.fig && !x.na && x.r == null).map(x => x.k.name)), rest = L.filter(n => !fig.has(n));
+      return (fig.size ? `<p class="hint warnline" data-figmiss>${esc([...fig].join(', '))}: the month's figure, and none is typed for ${esc(ymLabel(monthKey()))}. Type it in Review › KPI results › Month figures; until then the final ranking uses the other KPIs.</p>` : '')
+        + (rest.length ? `<p class="hint warnline">Missing: ${esc(rest.join(', '))}. The final ranking uses the other KPIs until ${rest.length > 1 ? 'they have a value' : 'it has a value'}: from the quality EVAL, or typed in Review › KPI results (one person's value).</p>` : ''); })(r.missing)}
     <div class="formbtns" style="margin-top:8px"><button class="btn sm" data-kpipdf="${esc(pid)}">PDF card</button><button class="btn sm" data-kpicopy="${esc(pid)}">Copy for email</button><button class="btn sm" data-kpixl="${esc(pid)}">Excel</button></div></section>`;
 }
 function kpiNotes(add) {
   const v = Kpi.validate(curCards(monthKey()));
   v.forEach(t => add({ id: 'kpi:v:' + t, sev: 'warn', group: 'Scorecards', title: t, body: 'Fix it in Settings › Scorecards.' }));
   if (!state.model) return;
-  const shown = state.model.filter(m => m.shown), noCard = [...new Set(shown.filter(m => !cardOf(m.p, monthKey()) && !['MG', 'OP'].includes(m.p.team)).map(m => m.p.team || '–'))];
-  if (noCard.length) add({ id: 'kpi:nocard', sev: 'info', group: 'Scorecards', title: `No scorecard yet for ${noCard.join(', ')}`, body: 'Their KPI results are left out until a scorecard is added in Settings › Scorecards.' });
+  // everyone in the month with no scorecard (no card for their team, none given on their page): no KPI results, no incentive
+  const shown = state.model.filter(m => m.shown), noCard = shown.filter(m => !cardOf(m.p, monthKey())), byTeam = new Map();
+  for (const m of noCard) { const t = normSpace(m.p.team) || 'no team'; if (!byTeam.has(t)) byTeam.set(t, []); byTeam.get(t).push(m.exp); }
+  if (noCard.length) add({ id: 'kpi:nocard', sev: 'warn', group: 'Scorecards', title: `No scorecard for ${plural(noCard.length, 'person', 'people')}: no KPI results and no incentive`,
+    body: 'Give each their role\'s scorecard on their page (Edit › Scorecard) or with the roster\'s Scorecard column (CT-SPV, QA-MGR, WF-MGR, DE-MGR…), or add a card for their team in Settings › Scorecards. Someone who earns no incentive (a manager over the floor) can stay as they are.',
+    list: [...byTeam].sort((a, b) => cardOrder(a[0], b[0])).map(([t, L]) => `${t}: ${L.sort((a, b) => a.localeCompare(b)).join(', ')}`) });
   const mm = rulesFor(monthKey()).elig.minMonths, noJoin = mm > 0 ? shown.filter(m => cardOf(m.p, monthKey()) && !m.p.joined) : [];
   if (noJoin.length) add({ id: 'kpi:nojoin', sev: 'info', group: 'Scorecards', go: 'hiredates', title: `No joining date for ${plural(noJoin.length, 'person', 'people')}`, body: `The incentive starts after ${mm} months in the job, counted from the joining date on the roster. Without one the rule is not checked: ${noJoin.slice(0, 6).map(m => m.exp).join(', ')}${noJoin.length > 6 ? ` and ${noJoin.length - 6} more` : ''}. Add it on each person's page (Edit), or import HR's hire date file on People › Import roster (only the joining dates change).` });
   const G = figGaps();
   if (G.size) add({ id: 'kpi:figs', sev: 'warn', group: 'KPI results', go: 'kpi', title: `Month figures not typed: ${[...G.values()].map(g => g.k.name).join(', ')}`,
-    body: 'These KPIs rank one number of the whole floor for the month, per brand (the incentive workbook has them under the Virgin sheet). With none typed, each person is ranked on their own value (their own AHT from Genesys), or the KPI is left out and the others make the final ranking. Type them in Review › KPI results › Month figures.',
+    body: 'These KPIs rank one number of the whole floor for the month, per brand (the incentive workbook has them under the Virgin sheet). With none typed, the KPI is left out and the others make the final ranking: nobody is ranked on their own AHT or a KPI file column instead. Type them in Review › KPI results › Month figures.',
     list: figGapLines(G) });
   const miss = new Map();
-  for (const K of state.kpi.values()) for (const x of K.res.rows) if (x.r == null && !(x.k.fig && !['fig', 'book', 'hand'].includes(x.s))) { if (!miss.has(x.k.name)) miss.set(x.k.name, []); miss.get(x.k.name).push(K.m.exp); }
+  for (const K of state.kpi.values()) for (const x of K.res.rows) if (x.r == null && !(x.k.fig && !['fig', 'hand'].includes(x.s))) { if (!miss.has(x.k.name)) miss.set(x.k.name, []); miss.get(x.k.name).push(K.m.exp); }
   if (!miss.size) return;
   add({ id: 'kpi:miss', sev: state.quality[monthKey()] ? 'warn' : 'info', group: 'KPI results', title: `KPI values missing for ${plural(new Set([...miss.values()].flat()).size, 'agent')}`,
     body: 'Their final ranking uses the KPIs that have a value. The tool works the KPIs out itself: the quality ones come from the Final EVAL (DRC-CSAT from its one number on Quality), and the month\'s figures and one person\'s values are typed in Review › KPI results.',
@@ -27501,8 +27670,9 @@ async function tryKpiFile(it, notes) {
     const sheets = await parseRaw(it.name, await it.file.arrayBuffer());
     const f = Kpi.readFile(sheets, curCards(monthKey())); if (!f.rows.length) return false;
     const rec = { name: it.name, at: new Date().toISOString(), rows: f.rows.map(r => ({ id: r.id, name: r.name, cols: r.cols })), cols: [...new Set(f.sheets.flatMap(s => s.cols))] };
-    // the final incentive workbook of the month: each person's every KPI as their department sheet has it, with the rank it typed
-    const bk = Recon.readBook(sheets); if (bk) rec.book = bk.rows.filter(x => x.kpis && x.kpis.length).map(x => ({ id: x.id, name: x.name, k: x.kpis.map(z => [z.h, z.v ?? null, z.r ?? null]) }));
+    // the month's final incentive workbook: read as any KPI file (the KPIs typed per person that no system has), never as the month's
+    // answers; its card says so and points to Results › Reconcile, where it checks what Cadence worked out
+    if (Recon.readBook(sheets)) rec.final = true;
     state.kpiFiles[monthKey()] = rec;
     if (state.db) queueWrite('kpi/' + monthKey(), () => state.db.doc('kpi/' + monthKey()).set(rec));
     markFresh('kpi', `${ymLabel(monthKey())}, ${plural(f.rows.length, 'agent')}`);
@@ -27516,7 +27686,7 @@ function renderKpiCard() {
   const matched = [...state.kpi.values()].filter(K => K.fileRow).length;
   el.innerHTML = `<div class="top"><div class="ttl"><span class="ico"><svg><use href="#i-check"/></svg></span><h3>KPI file · ${esc(MONTH_LONG[state.m - 1])}</h3></div><span class="pill ${matched ? 'good' : 'warn'}">${matched} matched</span></div>
     <div class="fname" dir="auto">${esc(F.name)}</div><div class="meta">${plural(F.rows.length, 'row')} · columns: ${esc((F.cols || []).join(', '))}</div>
-    ${Array.isArray(F.book) ? `<p class="hint">The final incentive workbook of the month: for its ${plural(F.book.length, 'person', 'people')}, every KPI is as their department sheet has it (AHT, Team Performance, adherence days and tardiness too), with the rank it typed; a value typed by hand still wins.</p>` : ''}
+    ${F.final || Array.isArray(F.book) ? `<p class="hint" data-kpifinal>The month's final incentive workbook: Cadence takes from it only the KPIs typed per person that no system has (Staff Satisfaction, Quality of Work of the leaders…). AHT, adherence, attendance, tardiness, Team Performance, the month's figures and the rankings are Cadence's own. To check them against the workbook, drop it on Results › Reconcile with the old Excel.</p>` : ''}
     <div class="acts"><button class="btn sm" data-gokpi>See the KPI results</button><button class="btn sm ghost" id="kpiRemove">Remove</button></div>`;
 }
 // ---- KPI results tab
@@ -27544,7 +27714,7 @@ function renderKpiTab() {
       ${card ? r.rows.map(x => `<td class="r num">${esc(Kpi.fmtVal(x.k, Kpi.rankedVal(x)))} ${rankChip(x.r)}</td>`).join('') : ''}
       <td class="r num">${r.finalRank == null ? '–' : r.finalRank.toFixed(2)}</td><td class="r num"><b>${pct1(r.finalPct)}</b></td><td class="r num">${pct1(r.daysPct)}</td>${sr ? `<td class="r num">${srWhole(r.target) ?? '–'}</td><td class="r num"><b>${srWhole(r.earned) ?? '–'}</b></td>` : ''}${card ? '' : `<td class="subtle">${esc(r.missing.join(', '))}</td>`}</tr>`; }).join('');
   el.innerHTML = `<div class="tablewrap histgrid kpigrid"><table><thead>${head}</thead><tbody>${body || '<tr><td colspan="10" class="empty">Nobody matches.</td></tr>'}</tbody></table></div>
-    ${card ? `<p class="hint">${card.kpis.map(k => `<b>${esc(k.name)}</b> (${esc(k.fig ? "the month's figure, else " : '')}${esc(Kpi.SRC[k.src] || k.src)}): ${esc(Kpi.bandText(k))}`).join('<br>')}</p>` : ''}`;
+    ${card ? `<p class="hint">${card.kpis.map(k => `<b>${esc(k.name)}</b> (${esc(k.fig ? "the month's figure, typed in Month figures" : Kpi.SRC[k.src] || k.src)}): ${esc(Kpi.bandText(k))}`).join('<br>')}</p>` : ''}`;
   renderKpiExtra();
 }
 // ---- the month's figures and the values typed by hand (Review › KPI results)
@@ -27556,20 +27726,18 @@ function figKpis(k) {
   return [...m.values()];
 }
 /** the KPIs of the month being built that rank a month's figure (AHT, Service Level, Floor QoS…) where someone has none (not typed in
-    Month figures, not from the final incentive workbook, not typed by hand): by KPI id, { k, own: names ranked on their own value
-    (their own AHT from Genesys), none: names with no value (the KPI left out) }. A value from the KPI file for one person is theirs. */
+    Month figures, not typed by hand for them): by KPI id, { k, none: their names }. Such a KPI is left out for them: a month's figure
+    is never replaced by their own AHT or a KPI file column (Kpi.score) */
 function figGaps() {
   const out = new Map();
   for (const K of state.kpi.values()) for (const x of K.res.rows) {
-    if (!x.k.fig || x.na || ['fig', 'book', 'hand'].includes(x.s)) continue;
-    const own = x.v != null && x.k.src !== 'file', none = x.v == null && x.r == null; if (!own && !none) continue;
-    const g = out.get(x.k.id) || { k: x.k, own: [], none: [] }; out.set(x.k.id, g); (own ? g.own : g.none).push(K.m.exp);
+    if (!x.k.fig || x.na || ['fig', 'hand'].includes(x.s) || x.r != null) continue;
+    const g = out.get(x.k.id) || { k: x.k, none: [] }; out.set(x.k.id, g); g.none.push(K.m.exp);
   }
   return out;
 }
-/** the gaps in words, one line per KPI: 'AHT: 6 people ranked on their own AHT (…)' */
-const figGapLines = (G, max = 12) => [...G.values()].flatMap(g => [g.own.length ? `${g.k.name}: ${plural(g.own.length, 'person', 'people')} ranked on their own ${g.k.name} (${g.own.slice(0, max).join(', ')}${g.own.length > max ? ', …' : ''})` : '',
-  g.none.length ? `${g.k.name}: left out for ${plural(g.none.length, 'person', 'people')} (${g.none.slice(0, max).join(', ')}${g.none.length > max ? ', …' : ''})` : ''].filter(Boolean));
+/** the gaps in words, one line per KPI: 'AHT: left out for 6 people (…)' */
+const figGapLines = (G, max = 12) => [...G.values()].map(g => `${g.k.name}: left out for ${plural(g.none.length, 'person', 'people')} (${g.none.slice(0, max).join(', ')}${g.none.length > max ? ', …' : ''})`);
 /** a stored value as it is typed: 88.5% for a percent, seconds, NA */
 const kxIn = (kk, v) => (v == null ? '' : v === Kpi.NA ? 'NA' : kk.unit === 'pct' ? `${+(v * 100).toFixed(2)}%` : String(+(+v).toFixed(3)));
 function kxSaved(col, k, what, undo, redo) {
@@ -27753,6 +27921,7 @@ function renderScore() {
   const free = DEP_ORDER.filter(x => !teams.includes(x)), B = { ...BASES0, ...(C.bases || {}) };
   const bandIn = (k, i) => { const v = k.bands[i]; const shown = v == null || v === '' ? '' : k.unit === 'pct' ? +(v * 100).toFixed(3) : v; return `<input class="cell bandin" data-sb="${i}" value="${esc(shown)}" placeholder="–" inputmode="decimal" aria-label="Rank ${5 - i} ${k.dir === 'low' ? 'up to' : 'from'}">`; };
   $('scoreBody').innerHTML = `${rulesBarHtml()}
+    ${can ? `<div class="kdbar"><button class="btn sm" id="kdPick">Settle the scorecards from a KPIs file</button><small>The file with every role's KPIs, weights, bands and base (one block each, as KPIs_2026.xlsx). Each difference is shown first; nothing changes until you apply.</small></div>` : ''}${kdefsHtml()}
     <div class="field"><span class="lbl">Scorecard</span><div class="seg wrap" id="scTeams">${teams.slice().sort(cardOrder).map(x => `<button data-f="${esc(x)}" aria-pressed="${x === t}" title="${esc(C.teams[x].title)}">${esc(x)}</button>`).join('')}</div>
       <small>A team's card scores everyone in the team. A role's card (CT-SPV, QA-MGR…) scores the people given it on their page or with the roster's Scorecard column.</small>
       ${free.length && can ? `<div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><select class="cell" id="scAddTeam" aria-label="Team to add">${free.map(x => `<option value="${x}">${x} – ${esc(DEP_NAMES[x] || '')}</option>`).join('')}</select><button class="btn sm" id="scAdd">Add a scorecard</button></div>` : ''}</div>
@@ -27773,7 +27942,7 @@ function renderScore() {
       ${[0, 1, 2, 3].map(j => `<td>${bandIn(k, j)}</td>`).join('')}
       <td>${can ? `<button class="rowbtn danger" data-sdel="${i}" aria-label="Remove ${esc(k.name)}">Remove</button>` : ''}</td></tr>`).join('')}
     </tbody></table></div>
-    <p class="hint">Bands: the lowest value for each ranking when higher is better, or the highest value when lower is better. Percent KPIs are typed as %. Leave a ranking empty when it is not used (for example "NIL"). Below the last band is ranking 1. A month figure is typed once a month on Review › KPI results; until it is, the KPI's own source counts. A value typed there for one person wins over every source.</p>
+    <p class="hint">Bands: the lowest value for each ranking when higher is better, or the highest value when lower is better. Percent KPIs are typed as %. Leave a ranking empty when it is not used (for example "NIL"). Below the last band is ranking 1. A month figure is typed once a month on Review › KPI results; until it is, the KPI is left out and the others make the final ranking. A value typed there for one person wins over every source.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${can ? '<button class="btn sm" id="scKpiAdd">Add a KPI</button>' : ''}<span class="pill ${Math.abs(wsum - 1) < 0.001 ? 'good' : 'bad'}">Weights ${+(wsum * 100).toFixed(1)}%</span>${issues.map(x => `<span class="pill bad">${esc(x.replace(/^[A-Z]+: /, ''))}</span>`).join('')}</div>
     ${can ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm ghost" id="scReset">Reset ${esc(t)} to kpi.xlsx</button>${Kpi.DEFAULTS().teams[t] ? '' : `<button class="btn sm ghost" id="scRemove">Remove the ${esc(t)} scorecard</button>`}</div>` : ''}</fieldset>`;
 }
@@ -29856,6 +30025,7 @@ function scoreRun(ek, fn, what) {
 }
 $('scoreBtn').addEventListener('click', () => { renderScore(); openDrawer('dScore'); });
 $('scoreBody').addEventListener('click', e => {
+  if (kdClick(e)) return;   // the KPIs file (rules.js)
   const tb = e.target.closest('#scTeams button'); if (tb) { state.scoreTeam = tb.dataset.f; renderScore(); return; }
   if (e.target.closest('#ruleNew')) { startRules($('ruleFrom').value); return; }
   const rd = e.target.closest('#ruleDel'); if (rd) { dropRules(ruleEditKey()); return; }   // at once: Undo puts the set back
@@ -29887,6 +30057,7 @@ $('scoreBody').addEventListener('click', e => {
 });
 $('scoreBody').addEventListener('change', e => {
   const el = e.target;
+  if (el.dataset.kdc != null) { kdTick(el); return; }   // the KPIs file (rules.js)
   if (el.id === 'ruleSel') { state.ruleEdit = el.value; renderScore(); return; }
   if (el.id === 'ruleFrom') return;
   if (!canRules()) { renderScore(); return; }
@@ -30695,6 +30866,74 @@ function openHow(pid, k) {
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-how]'); if (b) { e.preventDefault(); openHow(b.dataset.how, b.dataset.howk); } });
 
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-rulesopen]'); if (b) openRules(b.dataset.rulesset !== undefined && (b.dataset.rulesset === '' || state.rules[b.dataset.rulesset]) ? b.dataset.rulesset : undefined); });
+
+// ---------------------------------------------------------------- the KPIs file: every role's scorecard settled at once (Settings › Scorecards)
+// The senior manager (or an admin) drops the KPIs file once (KPIs_2026.xlsx: each role's KPIs, weights, bands and base): each block is
+// lined up with its scorecard and every difference is listed, ticked unless it needs a look. The ticked ones go into the rules shown in
+// the drawer (all months, or the set from a month), with one entry in their history and Undo. Nothing changes before Apply.
+state.kdefs = null;   // { name, defs, pick: { changeId: true | false } }
+const kdPicker = Object.assign(document.createElement('input'), { type: 'file', accept: '.xlsx,.xlsm,.xlsb,.xls,.csv', hidden: true, id: 'kdPicker' }); document.body.appendChild(kdPicker);
+kdPicker.addEventListener('change', () => { const f = kdPicker.files[0]; kdPicker.value = ''; if (f) kdefsFile(f); });
+/** a KPIs file read and shown in the scorecards drawer, its changes listed (nothing applied yet) */
+async function kdefsFile(f) {
+  let sheets; try { sheets = await parseRaw(f.name, await f.arrayBuffer()); } catch (e) { toast(`${f.name}: it could not be read.`); return false; }
+  const defs = Kpi.readDefs(sheets);
+  if (!defs.cards.length) { toast(`${f.name}: no scorecard in it (a title, then a row with KPI, Target, Weight (%) and the rankings 5 4 3 2 1).`); return false; }
+  state.kdefs = { name: f.name, defs, pick: {} };
+  renderScore(); openDrawer('dScore');
+  setTimeout(() => { const el = $('kdCard'); if (el) el.scrollIntoView({ behavior: RM() ? 'auto' : 'smooth', block: 'start' }); }, 80);
+  return true;
+}
+/** the Virgin base of the rules shown (for a card on the brands' bases) */
+const kdVirgin = () => ({ ...BASES0, ...(ruleCards().bases || {}) }).Virgin;
+const kdPlan = () => Kpi.defPlan(ruleCards().teams, state.kdefs.defs, { virgin: kdVirgin() });
+const kdOn = x => (x.unread ? false : state.kdefs.pick[x.id] ?? x.tick);
+/** a change's two sides in words */
+function kdSide(card, x, v) {
+  if (x.kind === 'weight') return `${+(v * 100).toFixed(2)}%`;
+  if (x.kind === 'base') return `${v} SR${typeof card.pay === 'object' || card.pay == null ? ' (Virgin)' : ''}`;
+  if (x.kind === 'add') return v ? `weight ${+(v.weight * 100).toFixed(2)}% · ${Kpi.bandText({ ...v, bands: v.bands })}` : '–';
+  if (x.kind === 'remove') return v === null ? 'on the scorecard' : '–';
+  const kk = card.kpis.find(q => q.id === x.kpi); return kk ? Kpi.bandText({ ...kk, bands: v }) : '–';
+}
+function kdefsHtml() {
+  const D = state.kdefs; if (!D) return '';
+  const can = canRules(), P = kdPlan(), C = ruleCards(), ek = ruleEditKey(), all = P.cards.flatMap(c => c.changes.map(x => ({ c, x }))), on = all.filter(({ x }) => kdOn(x)).length;
+  const same = P.cards.filter(c => !c.changes.length).map(c => c.key), lbl = { weight: 'Weight', bands: 'Bands', base: 'Base', add: 'New KPI', remove: 'Not in the file' };
+  const rows = all.map(({ c, x }) => `<tr><td>${x.unread ? '' : `<input type="checkbox" data-kdc="${esc(x.id)}"${kdOn(x) ? ' checked' : ''}${can ? '' : ' disabled'} aria-label="${esc(`${c.key} ${x.name}: ${lbl[x.kind]}`)}">`}</td>
+    <td><b>${esc(c.key)}</b><br><small class="subtle">${esc(c.title)}</small></td><td>${esc(x.name)}<br><small class="subtle">${esc(lbl[x.kind])}</small></td>
+    <td><small>${esc(kdSide(C.teams[c.key], x, x.kind === 'remove' ? null : x.old))}</small></td><td><small>${esc(x.kind === 'remove' ? 'taken off' : kdSide(C.teams[c.key], x, x.now))}</small></td><td>${x.note ? `<small class="${x.tick ? 'subtle' : 'warnline'}">${esc(x.note)}</small>` : ''}</td></tr>`).join('');
+  return `<section class="card kdcard" id="kdCard"><div class="cardhead"><div><h3>From ${esc(D.name)}</h3>
+    <p class="cap">${plural(D.defs.cards.length, 'scorecard')} read. The ticked changes go into the rules ${esc(ruleRange(ek))}${ek ? '' : ' (choose a set above, or start new rules from a month, to keep the months before it as they are)'}; untick what should stay as it is.</p></div></div>
+    ${all.length ? `<div class="tablewrap formtab"><table><thead><tr><th></th><th>Scorecard</th><th>KPI</th><th>Now</th><th>In the file</th><th>Look at</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p data-kdsame><b>Every scorecard already matches the file:</b> nothing to change.</p>'}
+    ${same.length && all.length ? `<p class="hint">Already the same as the file: ${esc(same.join(', '))}.</p>` : ''}
+    ${P.unmatched.length ? `<p class="hint warnline">Not used: no scorecard has the name ${esc(P.unmatched.map(t => `"${t}"`).join(', '))}. Rename the scorecard (or the block) to match, then drop the file again.</p>` : ''}
+    ${P.notIn.length ? `<p class="hint">Not in the file, so they stay as they are: ${esc(P.notIn.join(', '))}.</p>` : ''}
+    ${can ? '' : '<p class="hint">Only the senior manager or an admin applies it.</p>'}
+    <div class="formbtns">${can && all.length ? `<button class="btn sm primary" id="kdApply"${on ? '' : ' disabled'}>Apply ${plural(on, 'change')}</button>` : ''}<button class="btn sm ghost" id="kdClose">Close</button></div></section>`;
+}
+/** the ticked changes into the rules shown, as one change with its history line and Undo */
+function kdApply() {
+  if (!canRules() || !state.kdefs) return;
+  const D = state.kdefs, ek = ruleEditKey(), C = ruleCards(), P = kdPlan(), picked = new Set(P.cards.flatMap(c => c.changes).filter(kdOn).map(x => x.id));
+  if (!picked.size) { toast('Nothing is ticked.'); return; }
+  const old = clone(C.teams), n = Kpi.defApply(C.teams, P, picked, { virgin: kdVirgin() }), now = clone(C.teams);
+  const keys = [...new Set(P.cards.filter(c => c.changes.some(x => picked.has(x.id))).map(c => c.key))], what = `Scorecards from ${D.name}: ${plural(n, 'change')} (${keys.join(', ')})`;
+  state.kdefs = null; scoreChanged(what);
+  undoable(what, { undo: () => scoreRun(ek, C2 => { C2.teams = clone(old); }, `Undone: ${what}`), redo: () => scoreRun(ek, C2 => { C2.teams = clone(now); }, what), keys: [uhRulesKey(ek)], can: () => canRules() });
+}
+/** the drawer's clicks and ticks for the KPIs file (true when it was one of them) */
+function kdClick(e) {
+  if (e.target.closest('#kdPick')) { kdPicker.click(); return true; }
+  if (e.target.closest('#kdClose')) { state.kdefs = null; renderScore(); return true; }
+  if (e.target.closest('#kdApply')) { kdApply(); return true; }
+  return false;
+}
+function kdTick(el) {
+  if (!state.kdefs || !canRules()) { renderScore(); return; }
+  state.kdefs.pick[el.dataset.kdc] = el.checked; const n = kdPlan().cards.flatMap(c => c.changes).filter(kdOn).length, b = $('kdApply');
+  if (b) { b.disabled = !n; b.textContent = `Apply ${plural(n, 'change')}`; }
+}
 
 // ================================================================ ROLES, WORKSPACES AND THE SHARED DATA
 // Everyone works on one set of data: the shared folder next to the HTML (or the online page's database). The month being built
@@ -31775,35 +32014,30 @@ function figValue(kk, card, k, p, r) {
   const L = FIG_COLS.slice(0, 3).map(b => f[b]).filter(v => typeof v === 'number' && Number.isFinite(v));
   return L.length ? L.reduce((a, v) => a + v, 0) / L.length : null;
 }
-/** a person's KPIs in the month's KPI file when it is a final incentive workbook (kpi/<month>.book: [{ id, name, k: [[header, value,
-    typed rank], …] }], their department block), by National ID, then by name; null for anyone else */
-function kpiBookRow(k, p, r) {
-  const F = state.kpiFiles[k], B = F && Array.isArray(F.book) ? F.book : null; if (!B) return null;
-  const pp = p ? effP(p._id) || p : null, id = Core.cleanId(pp ? pp.nid : r && r.id), names = new Set([pp && normName(pp.name), pp && normName(pp.sys), r && normName(r.n)].filter(Boolean));
-  return (id && B.find(x => x.id === id)) || B.find(x => names.has(normName(x.name))) || null;
-}
-/** the values that win over a KPI's own source for one person: typed by hand; then, when the month's KPI file is the final incentive
-    workbook, every KPI as it has it (AHT, Team Performance, adherence days and tardiness too: the approved month) with the rank it
-    typed; then the month's figure (for KPIs that take one) */
+/** the values that win over a KPI's own source for one person: typed by hand, then the month's figure (for the KPIs that take one).
+    The month's final incentive workbook is never one of them: Cadence works the month out itself (AHT, adherence, attendance and
+    tardiness from the systems, Team Performance from the team, the ranks from the bands); the workbook is the check (Results ›
+    Reconcile), and as a KPI file it gives only the KPIs typed per person that no system has (Staff Satisfaction…) */
 function kpiOver(card, k, p, r) {
-  const H = p && state.khand[k] ? state.khand[k][p._id] : null, over = {}, from = {}, ranks = {}, B = kpiBookRow(k, p, r), bk = B ? Kpi.bookPairs(B.k, card) : null;
+  const H = p && state.khand[k] ? state.khand[k][p._id] : null, over = {}, from = {};
   for (const kk of card.kpis) {
     const h = H ? H[kk.id] : null;
     if (h === Kpi.NA || (typeof h === 'number' && Number.isFinite(h))) { over[kk.id] = h; from[kk.id] = 'hand'; continue; }
-    const x = bk && bk.get(kk.id);
-    if (x) {
-      const v = x.v == null || x.v === '' ? null : Kpi.normValue(kk, x.v);
-      if (v != null) { over[kk.id] = v; from[kk.id] = 'book'; }
-      if (Number.isInteger(x.r) && x.r >= 1 && x.r <= 5) ranks[kk.id] = x.r;
-      if (v != null || ranks[kk.id] != null) continue;
-    }
     if (kk.fig) { const f = figValue(kk, card, k, p, r); if (f != null) { over[kk.id] = f; from[kk.id] = 'fig'; } }
   }
-  return { over, from, ranks };
+  return { over, from };
 }
-/** Team Performance: the average final % of the people someone supervises (the roster's Supervisor column) who have one */
+/** everyone under a person on the roster's Supervisor column: the people they supervise, the people those supervise, and so on (a
+    senior manager's team is the whole department under them, as the incentive workbook averages it) */
+function teamUnder(pid) {
+  const kids = new Map(); for (const x of state.roster) if (x.spv && x._id !== x.spv) { if (!kids.has(x.spv)) kids.set(x.spv, []); kids.get(x.spv).push(x._id); }
+  const out = [], seen = new Set([pid]), todo = [...(kids.get(pid) || [])];
+  while (todo.length) { const id = todo.shift(); if (seen.has(id)) continue; seen.add(id); out.push(id); todo.push(...(kids.get(id) || [])); }
+  return out;
+}
+/** Team Performance: the average final % of everyone under someone (teamUnder) who has one */
 function teamPerf(pid, finOf) {
-  const L = state.roster.filter(x => x.spv === pid && x._id !== pid).map(x => finOf(x._id)).filter(v => typeof v === 'number' && Number.isFinite(v));
+  const L = teamUnder(pid).map(id => finOf(id)).filter(v => typeof v === 'number' && Number.isFinite(v));
   return L.length ? L.reduce((a, v) => a + v, 0) / L.length : null;
 }
 const hasTeamKpi = card => !!(card && card.kpis.some(kk => kk.src === 'team'));
@@ -42098,7 +42332,7 @@ function needItems() {
     { ok: allDets().length > 0 || state.attFiles.length > 0, block: true, t: allDets().length || state.attFiles.length ? 'At least one export or attendance file' : 'No export and no attendance file yet' },
     { ok: n === 4, block: false, t: n === 4 ? 'All four Genesys exports' : `${n} of 4 Genesys exports: ${KINDS.filter(k => !state.slots[k.kind]).map(k => k.title).join(', ')} missing, so ${n ? 'their sheets stay empty' : 'the sheets stay empty'}` },
     { ok: state.attFiles.length > 0 || !!(state.attRes && state.attRes.auto), block: false, t: state.attFiles.length ? `${plural(state.attFiles.length, 'attendance file')}${state.attRes && state.attRes.genesys ? `, and ${plural(state.attRes.genesys, 'person', 'people')} from Genesys` : ''}` : state.attRes && state.attRes.auto ? 'Attendance counted from Genesys' : 'No attendance yet: the Attendance sheet is an empty grid to fill in Excel' },
-    ...(usesFig ? [{ ok: !G.size, block: false, t: G.size ? `Month figures not typed: ${[...G.values()].map(g => g.k.name).join(', ')} (${plural(new Set([...G.values()].flatMap(g => [...g.own, ...g.none])).size, 'person', 'people')} ranked without them)` : "The month's figures are typed", go: G.size ? 'kpi' : '', act: 'Type them' }] : [])
+    ...(usesFig ? [{ ok: !G.size, block: false, t: G.size ? `Month figures not typed: ${[...G.values()].map(g => g.k.name).join(', ')} (${plural(new Set([...G.values()].flatMap(g => g.none)).size, 'person', 'people')} ranked without them)` : "The month's figures are typed", go: G.size ? 'kpi' : '', act: 'Type them' }] : [])
   ];
 }
 function renderImpSide() {
@@ -44274,7 +44508,7 @@ const RC_ROUTE = {
   distribution: { l: () => 'the Teams Distribution (you see who moves first)', can: () => isBuilder() },
   inter: { l: () => 'WFM team › Interactions', can: () => canInter() },
   rb: { l: () => 'WFM team › Daily run', can: () => canDailyTool() },
-  scorecards: { l: () => 'Settings › Scorecards (typed there: this file is not read)', can: () => isBuilder() },
+  scorecards: { l: () => 'Settings › Scorecards: every role\'s KPIs, weights, bands and base, each change shown before it is applied', can: () => isBuilder() },
   logo: { l: () => 'the logo on the forms and Excel files', can: () => isBuilder() },
   rbHistory: { l: () => 'the brands\' history (read and shown first, then added)', can: () => canDailySave() },
 };
@@ -44425,7 +44659,7 @@ async function recogUse(i, route) {
     if (route === 'distribution') { if (/\.msg$/i.test(f.name)) await importDistributionMsg(f); else { const sheets = await parseRaw(f.name, await f.arrayBuffer()), rows = (sheets[0] && sheets[0].rows) || []; showDistribution(distributionPairs(rows), f.name); } return; }
     if (route === 'inter') { await importInteractions(f); return; }
     if (route === 'rb') { state.wfmTab = 'run'; if (state.ws !== 'wfm') setWs('wfm'); else renderWs(); await rbAddFiles([f]); return; }
-    if (route === 'scorecards') { renderScore(); openDrawer('dScore'); return; }
+    if (route === 'scorecards') { await kdefsFile(f); return; }
     if (route === 'logo') { await setLogoFile(f); return; }
     if (route === 'rbHistory') { await rbImportHistory(f); }
   } catch (e) { toast(`${f.name}: ${(e && e.message) || 'it could not be used there'}.`); }

@@ -24,7 +24,7 @@ const RC_ROUTE = {
   distribution: { l: () => 'the Teams Distribution (you see who moves first)', can: () => isBuilder() },
   inter: { l: () => 'WFM team › Interactions', can: () => canInter() },
   rb: { l: () => 'WFM team › Daily run', can: () => canDailyTool() },
-  scorecards: { l: () => 'Settings › Scorecards (typed there: this file is not read)', can: () => isBuilder() },
+  scorecards: { l: () => 'Settings › Scorecards: every role\'s KPIs, weights, bands and base, each change shown before it is applied', can: () => isBuilder() },
   logo: { l: () => 'the logo on the forms and Excel files', can: () => isBuilder() },
   rbHistory: { l: () => 'the brands\' history (read and shown first, then added)', can: () => canDailySave() },
 };
@@ -175,7 +175,7 @@ async function recogUse(i, route) {
     if (route === 'distribution') { if (/\.msg$/i.test(f.name)) await importDistributionMsg(f); else { const sheets = await parseRaw(f.name, await f.arrayBuffer()), rows = (sheets[0] && sheets[0].rows) || []; showDistribution(distributionPairs(rows), f.name); } return; }
     if (route === 'inter') { await importInteractions(f); return; }
     if (route === 'rb') { state.wfmTab = 'run'; if (state.ws !== 'wfm') setWs('wfm'); else renderWs(); await rbAddFiles([f]); return; }
-    if (route === 'scorecards') { renderScore(); openDrawer('dScore'); return; }
+    if (route === 'scorecards') { await kdefsFile(f); return; }
     if (route === 'logo') { await setLogoFile(f); return; }
     if (route === 'rbHistory') { await rbImportHistory(f); }
   } catch (e) { toast(`${f.name}: ${(e && e.message) || 'it could not be used there'}.`); }

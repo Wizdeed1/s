@@ -764,6 +764,76 @@ A value from the final workbook, typed by hand or from the KPI file for one pers
 KPI values check leaves these KPIs to the new one. `test/figwarn.cjs` (12 checks, new): a leader on the SPV card with no figures,
 every warning, the link, and all of it gone once the figures are typed, the leader taking them.
 
+**Replaced on 9 December** (below): the final workbook is the check, not the month's input, and a month's-figure KPI no longer falls
+back to the person's own value.
+
+## After the six phases · Cadence in place of the incentive workbook, and the KPIs file (9 December 2026)
+
+Asked on 9 December: the incentive workbook is no longer to be made; Cadence is its replacement. The workbook is the reference to
+check Cadence's numbers against, not a file to upload into it. The KPIs file (every role's KPIs, weights, bands and base, one block
+per role) is to be put in once, so that everyone has their KPIs, with any agent who has none named, and the differences in the
+bonus explained.
+
+**The workbook is the check.** Dropped as the month's KPI file, the final workbook is now read as any KPI file: it gives only the KPIs
+typed per person that no system has (Staff Satisfaction, a leader's Quality of Work, Agent development, Digital projects, CST
+compliance…). AHT, adherence, the adherence days, the attendance and tardiness, Team Performance, the month's figures and the rankings
+are Cadence's own; no rank the workbook typed counts. Its KPI file card says so and points to Results › Reconcile, which compares
+Cadence's month with the workbook person by person. This takes back 8 December's reading (every KPI and typed rank from the
+workbook): a record kept then is read the new way.
+
+**A month's figure, and nothing else.** A KPI that ranks the month's figure (AHT on the leaders', the Quality and Digital experience
+cards; Service Level; Floor QoS; Resources Adherence; the Digital manager's Utilization; the resolution times) takes the figure typed
+in Review › KPI results › Month figures, or a value typed for the person, and nothing else: never the person's own AHT from Genesys
+(a leader's own few calls ranked them, where the workbook ranks the brands' average), never a column of a KPI file. With none typed it
+is left out and the others make the final ranking; Checks, the Month figures box, the person's KPI card ("the month's figure, and none
+is typed") and Import's checklist say so. The month's figures are the brand table under the workbook's Virgin sheet: typed once a
+month, per brand, Cadence averages the brands where a card ranks all brands.
+
+**Team Performance** is the average final % of everyone under the person: the people they supervise, the people those supervise, and
+so on (`teamUnder`), as the workbook averages a whole department for the Complaint senior manager. A leader whose team is not on
+the roster's Supervisor column has none (the final ranking uses the other KPIs); the roster needs each agent's supervisor.
+
+**Who has no scorecard.** Checks names everyone in the month with no scorecard (their team has no card and none is set on their
+page), by team, managers included: they have no KPI results and no incentive.
+
+**The KPIs file.** Settings › Scorecards › *Settle the scorecards from a KPIs file* (the senior manager or an admin): each block is
+found by its title (the scorecard's, or its default title), each KPI by its name or an alias (what is in brackets left aside), its
+bands read from the text as written ("85% and above", "84.99% - 80%", "4.25 -5" of a 1-5 score, "< = 150", "151 - 160", "< 180", "less
+than 5", "30:01 till 34:59 M", NIL, n/a, -) and its base from "Monthly (… SAR)" (the Virgin amount: a card on the brands' bases takes
+it for Virgin only). Every difference is listed, ticked unless it needs a look: bands whose ranking 5 is not the file's own target,
+bands out of order or not read, a lower base, a KPI added (typed per person) or taken off. Apply puts the ticked ones into the rules
+shown in the drawer (all months, or a set from a month: start one first to keep the months before it as they are), with one line in
+their history and Undo. Dropped on Import, or anywhere, the file is recognised (role blocks with Target, Weight and the rankings 5 4 3
+2 1) and opens the same list; nothing changes before Apply. A WFM analyst sees no way to apply it.
+
+**KPIs_2026 against Cadence's scorecards.** All 15 roles are found and match Cadence's cards (KPIs, weights, bands, bases) except
+two, both left unticked: the Champions' DRC-CSAT ranking 5 starts at 4.5 of 5 in the file while its own target, every other card and
+the October workbook rank 85% (4.25) as 5; and the Digital Experience Champion's base is 1,000 SR in the file, where the October
+workbook (and Cadence) pay 1,600 SR. The SPV / leaders' "1,600" is the Virgin base (FRiENDi leaders 1,000 SR, as the workbook pays).
+
+**October, checked against the workbook.** With the month's figures typed as the workbook's brand table has them, the values typed
+per person as the workbook has them and the bands' own ranks, 91 of the 93 people on its department sheets get its Final % and amount
+exactly; the other 2 are the typed ranks below (a Contact Rate under 100 typed as 5; three quality ranks typed for an agent on leave,
+who is paid nothing by Cadence's five-day rule). Outside the department sheets: the five managers are worked out there but are not on
+the brand lists the workbook pays; two CC agents are worked out and not on the lists either, with no comment; 16 people on October's
+attendance have no KPI row at all (CC staff most of them recent joiners by the HR hire dates, some with no hire date, and a manager):
+Cadence pays them unless their joining date (the months-in-the-job rule) or the senior manager says otherwise. The OP leaders' amounts
+in Cadence differed because the month's AHT was not typed (each was ranked on their own AHT); the SM tardiness came from the
+fingerprint fix of 8 December.
+
+**Proof.** `test/kpidefs.test.cjs` (7 checks, new, in `npm test`): every built-in scorecard written out reads back with no change;
+the band texts; the differences and their ticks; only the picked changes go in (a base of one number, per brand, on the brands'
+bases); a KPI added typed per person; a real workbook (titles in merged cells); a month's-figure KPI never takes the person's own
+value. `test/kpidefs.cjs` (13 checks, new): the drawer, the list and its ticks, Apply and its history line, Undo, the file dropped on
+Import, a WFM analyst. `test/figwarn.cjs` (13): the leader's AHT left out, Team Performance two levels down, who has no scorecard.
+`test/kpibook.cjs` (8): the final workbook as the KPI file gives only the KPIs typed per person. `test/rules.cjs` and
+`test/mci.test.cjs` give the month's-figure KPIs their figures as typed.
+
+**Code.** `js/kpi.js` (`readDefs`, `defBand`, `defTarget`, `defPlan`, `defApply`; `score`: a month's-figure KPI takes only the
+figure or a typed value), `js/extras.js` (`kpiOver` without the workbook; `teamUnder`, `teamPerf`), `js/rules.js` (the KPIs file in
+the scorecards drawer), `js/ui3.js` (the drawer's button and handlers, Import's routing, the KPI file card, the month's-figure lines,
+who has no scorecard), `js/recog_core.js` and `js/recog.js` (the KPIs file recognised and routed), `js/checks.js`.
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the
@@ -777,9 +847,11 @@ every warning, the link, and all of it gone once the figures are typed, the lead
   Cadence's workbook writes the ranks the bands give. The workbook's own Tele Sales table gives that Contact Rate a 4 (7 December).
 - **The SM team's shifts** (8 December 2026): 06:00 and 14:00, read off October's fingerprint report, are in the code. If the SM
   shifts change, or another team works without a Genesys schedule, they become a setting.
-- **DRC-CSAT on the CC card**: the October CC table says 4.5–5 for a 5, its target ≥ 85%, and its typed ranks give 85% a 5. Cadence
-  ranks 85% and up as 5, as every other card's table does (4.25–5). Now that each agent's own CSAT counts, to confirm with the senior
-  manager.
+- **DRC-CSAT on the CC card**: the October CC table and KPIs_2026 say 4.5–5 for a 5, their target ≥ 85%, and the October workbook's
+  ranks give 85% a 5. Cadence ranks 85% and up as 5, as every other card's table does (4.25–5); the KPIs file's import lists the
+  change unticked. To confirm with the senior manager.
+- **The Digital Experience Champion's base**: 1,000 SR in KPIs_2026, 1,600 SR in the October workbook and in Cadence; the import lists
+  the lower base unticked. To confirm.
 - **The WF, Quality and Digital experience managers' base**: settled on 7 December 2026: 1600 SR, as the October workbook pays them.
 - The bands' edge readings (an AHT of exactly 170 s, an SM-AHT of 180 s, a resolution time of 35:00 or 45:00) are Cadence's, to
   confirm with the senior manager (6.4).

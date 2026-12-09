@@ -1,7 +1,7 @@
 // The month's KPI file is the final incentive workbook (made-up people, test/fixture.js; exports, test/exports.cjs; November 2026):
-// for the people it has, every KPI is as their department sheet has it (AHT and tardiness too, over Genesys and the attendance), with
-// the rank it typed (a rank the bands do not give counts, and says so); someone it does not have keeps Genesys's; a value typed by
-// hand still wins (and no typed rank comes with it). The KPI file card says what the workbook gives.
+// Cadence reads it as any KPI file, never as the month's answers. A person's KPIs typed per person come from it (Quality, ranked by the
+// bands: no rank the workbook typed); AHT and tardiness stay Cadence's own (Genesys, the attendance) even for a record saved when the
+// workbook gave every KPI (kpi/<month>.book); a value typed by hand still wins; the KPI file card says what Cadence takes from it.
 // Usage: node test/kpibook.cjs page.html outDir
 const { chromium } = require('playwright');
 const fs = require('node:fs'), path = require('node:path'), { execFileSync } = require('node:child_process');
@@ -26,19 +26,21 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '�
   await p.waitForFunction(() => { const S = window.__mc.state; return S.ctx && !S.pending.length && S.y === 2026 && S.m === 11 && S.kpi.size > 0; }, null, { timeout: 60000 });
   const [Aid, Bid] = [await ev(n => window.__mc.state.roster.find(x => x.name === n)._id, A.name), await ev(n => window.__mc.state.roster.find(x => x.name === n)._id, B.name)];
   const before = await ev(x => { const K = window.__mc.state.kpi.get(x); return K.res.rows.find(r => r.k.id === 'aht').v; }, Bid);
-  // the final workbook as the month's KPI file: A on the CC sheet (Quality typed 5 where the bands give 4; AHT the Excel time of 152.5 s)
+  const beforeA = await ev(x => { const K = window.__mc.state.kpi.get(x), r = id => K.res.rows.find(z => z.k.id === id); return { aht: r('aht').v, tardy: r('tardy').v }; }, Aid);
+  // the final workbook as the month's KPI file, as a record saved when it gave every KPI with its typed rank (AHT the Excel time of
+  // 152.5 s, Quality typed 5 where the bands give 4, Tardiness 12): only the KPIs typed per person count, ranked by the bands
   await ev(([a]) => {
     const M = window.__mc, S = M.state;
-    S.kpiFiles['2026-11'] = { name: 'Member Care Monthly incentive - Nov 2026.xlsx', at: '2026-12-07T10:00:00Z', rows: [{ id: String(a.nid), name: a.name, cols: { 'drc csat': 0.85, quality: 0.93 } }], cols: ['DRC-CSAT', 'Quality'],
+    S.kpiFiles['2026-11'] = { name: 'Member Care Monthly incentive - Nov 2026.xlsx', at: '2026-12-07T10:00:00Z', rows: [{ id: String(a.nid), name: a.name, cols: { 'drc csat': 0.85, quality: 0.93 } }], cols: ['DRC-CSAT', 'Quality'], final: true,
       book: [{ id: String(a.nid), name: a.name, k: [['DRC-CSAT', 0.85, 5], ['Quality', 0.93, 5], ['AHT', 0.0017650462962962963, 4], ['Empowerment Utilization', 0.97, 5], ['Call Reason & FCR Accuracy', 0.97, 5], ['Adherance', 0.96, 5], ['Tardiness', 12, 3]] }] };
     M.refresh();
   }, [A]);
   await p.waitForTimeout(300);
-  const ka = await ev(x => { const K = window.__mc.state.kpi.get(x), R = K.res, row = id => R.rows.find(r => r.k.id === id); return { aht: [row('aht').v, row('aht').s, row('aht').r], q: [row('qobs').r, row('qobs').br, row('qobs').tr], t: [row('tardy').v, row('tardy').r], fin: R.finalPct, band: R.how.kpis.find(z => z.id === 'qobs').band }; }, Aid);
-  ok(ka.aht[0] === 152.5 && ka.aht[1] === 'book' && ka.aht[2] === 4, `${A.name}: AHT from the workbook (152.5 s, rank 4), not Genesys · ${JSON.stringify(ka.aht)}`);
-  ok(JSON.stringify(ka.q) === '[5,4,5]' && ka.band === '5 as the incentive workbook typed it (the bands give 4)', `Quality 93% counts 5 as the workbook typed it, the bands' 4 kept beside it ("${ka.band}")`);
-  ok(ka.t[0] === 12 && ka.t[1] === 3, `Tardiness 12 minutes from the workbook ranks 3 · ${JSON.stringify(ka.t)}`);
-  ok(Math.abs(ka.fin - 0.95) < 1e-9, `the final %: 95% (4.75) · ${ka.fin}`);
+  const ka = await ev(x => { const K = window.__mc.state.kpi.get(x), R = K.res, row = id => R.rows.find(r => r.k.id === id); return { aht: [row('aht').v, row('aht').s || ''], q: [row('qobs').v, row('qobs').r, row('qobs').tr ?? null], t: row('tardy').v, emp: row('emp').v, band: R.how.kpis.find(z => z.id === 'qobs').band }; }, Aid);
+  ok(ka.aht[0] === beforeA.aht && ka.aht[1] === '', `${A.name}: AHT stays Cadence's own from Genesys (${ka.aht[0]} s), not the workbook's 152.5 s`);
+  ok(ka.t === beforeA.tardy, `Tardiness stays the attendance's (${ka.t} min), not the workbook's 12`);
+  ok(JSON.stringify(ka.q) === '[0.93,4,null]' && ka.band === '≥ 90%', `Quality 93% from the KPI file ranks 4 by the bands, no rank the workbook typed ("${ka.band}")`);
+  ok(ka.emp == null, `a KPI the workbook has but the KPI file columns do not (Empowerment) is not taken from it: ${ka.emp}`);
   const kb = await ev(x => { const r = window.__mc.state.kpi.get(x).res.rows.find(z => z.k.id === 'aht'); return [r.v, r.s || '']; }, Bid);
   ok(kb[0] === before && kb[1] === '', `${B.name}, not in the workbook: AHT from Genesys as before (${kb[0]})`);
   // a value typed by hand wins, and no typed rank comes with it
@@ -50,7 +52,7 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '�
   await ev(() => { window.__mc.setStep('import'); });
   await p.waitForTimeout(300);
   const card = await ev(() => { const el = document.getElementById('kpiCardImp'); return el ? el.textContent.replace(/\s+/g, ' ') : ''; });
-  ok(card.includes('The final incentive workbook of the month: for its 1 person, every KPI is as their department sheet has it (AHT, Team Performance, adherence days and tardiness too), with the rank it typed; a value typed by hand still wins.'), 'the KPI file card says what the workbook gives');
+  ok(card.includes("The month's final incentive workbook: Cadence takes from it only the KPIs typed per person that no system has (Staff Satisfaction, Quality of Work of the leaders…). AHT, adherence, attendance, tardiness, Team Performance, the month's figures and the rankings are Cadence's own. To check them against the workbook, drop it on Results › Reconcile with the old Excel."), 'the KPI file card says what Cadence takes from it');
   await p.screenshot({ path: path.join(out, 'kpibook.png') });
   ok(!errs.length, errs.length ? 'page errors: ' + errs.join(' | ') : 'no page errors');
   await b.close();

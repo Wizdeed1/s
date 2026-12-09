@@ -26,6 +26,12 @@ const V33 = { valDp: -1, pctDp: -1, secDp: -1, money: 'round' };   // what v33 d
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 const SCORE_KEYS = ['finalRank', 'finalPct', 'sched', 'actual', 'daysPct', 'target', 'earned', 'missing', 'complete', 'weightsOk'];
 const core = res => ({ ...Object.fromEntries(SCORE_KEYS.map(k => [k, res[k]])), rows: res.rows.map(x => [x.k.id, x.v, x.r, x.w]) });
+/** a KPI that ranks the month's figure takes it from the figures typed (over, from 'fig'), never from the person's own value: the
+    random value of such a KPI is given as that month's figure (v33 had no month's figures and read it from the KPI's own source) */
+function asFig(card, v) {
+  for (const k of card.kpis) if (k.fig) { const x = k.src === 'file' ? v.file[k.id] : v[k.src]; if (x != null) { v.over = v.over || {}; v.from = v.from || {}; v.over[k.id] = x; v.from[k.id] = 'fig'; } }
+  return v;
+}
 function randomValue(r, k) {
   const b = (k.bands || []).filter(x => x != null && x !== ''), u = r();
   if (u < 0.18) return null;
@@ -40,6 +46,7 @@ ok('Kpi.score with percent KPIs and the Final % not rounded gives v33\'s numbers
   for (let i = 0; i < 10000; i++) {
     const card = pick(r, cards), vals = { file: {} };
     for (const k of card.kpis) { const v = randomValue(r, k); if (k.src === 'file') vals.file[k.id] = v; else vals[k.src] = v; }
+    asFig(card, vals);
     const sched = pick(r, [0, null, undefined, ...Array.from({ length: 31 }, (_, j) => j + 1)]);
     const att = r() < 0.05 ? null : { sched, actual: sched ? Math.floor(r() * (sched + 1)) : pick(r, [0, 3, null]) };
     const base = pick(r, [500, 1000, 1600, 1545, null, undefined]);
@@ -63,6 +70,7 @@ ok('Kpi.score with the default rules is v33 on percent KPIs rounded to a whole %
       const v = randomValue(r, k), w = k.unit === 'pct' && v != null ? xl(v * 100, 0) / 100 : k.unit === 'sec' && v != null ? xl(v, 0) : v;
       if (k.src === 'file') { vals.file[k.id] = v; whole.file[k.id] = w; } else { vals[k.src] = v; whole[k.src] = w; }
     }
+    asFig(card, vals);
     const sched = pick(r, [0, null, ...Array.from({ length: 31 }, (_, j) => j + 1)]);
     const att = r() < 0.05 ? null : { sched, actual: sched ? Math.floor(r() * (sched + 1)) : pick(r, [0, 3, null]) };
     const base = pick(r, [500, 1000, 1600, 1545, null]), B = base ?? 1000;

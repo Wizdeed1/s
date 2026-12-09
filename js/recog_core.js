@@ -166,7 +166,13 @@ function features(t) {
   let best = null;
   for (let i = 0; i < N; i++) { if (isBlankRow(rows[i])) continue; const H = headerInfo(rows[i]); if (!best || H.score > best.score) best = { ...H, i }; }
   const F = { sheet: t.name, hidden: !!t.state && t.state !== 'visible', nrows: rows.length, head: best ? best.i : -1, toks: best ? best.toks : new Set(), tokCols: best ? best.tokCols : new Map(), hdr: best ? best.cells : [],
-    dates: [], dateN: 0, gday: best ? best.gday : 0, sub: false, titles: [], titleText: '', census: null };
+    dates: [], dateN: 0, gday: best ? best.gday : 0, sub: false, titles: [], titleText: '', census: null, defBlocks: 0 };
+  // the KPIs file: role blocks one under the other, each with a header of Target, Weight (%) and the rankings 5 4 3 2 1
+  for (const r of rows.slice(0, 600)) {
+    if (!r) continue; const H = Array.from(r, v => hnorm(v)), ti = H.indexOf('target'), wi = H.findIndex(v => /^weight\b/.test(v)); if (ti < 0 || wi < 0) continue;
+    const n = Array.from(r, v => (typeof v === 'number' ? v : v == null || v === '' ? null : Number(hnorm(v)))), j = n.findIndex((v, c) => c > Math.max(ti, wi) && v === 5);
+    if (j >= 0 && n[j + 1] === 4 && n[j + 2] === 3 && n[j + 3] === 2 && n[j + 4] === 1) F.defBlocks++;
+  }
   if (!best) return F;
   // the date headers (dd/mm against mm/dd decided once for the row, as the reader does)
   const parsed = F.hdr.map(v => (v instanceof Date || typeof v === 'number' || typeof v === 'string' ? dateOf(v) : null)), swap = parsed.some(p => p && p.alt && p.m > 12);
@@ -315,7 +321,8 @@ function sheetCands(F, opts, dl) {
   if (has(F, 'asa', 'offer')) add('dailySm', 0.86, ['ASA with Offer: the social media and email export']);
   if (F.toks.has('category') && any(F, 'subCategory', 'assignedTo')) add('tickets', 0.74, ['Category with Sub Category: a tickets export']);
   if (F.toks.has('adh') && F.toks.has('mgmtUnit') && !idOrName) add('wfmDaily', 0.7, ['Adherence by management unit: a WFM Daily Review export']);
-  // kpi.xlsx: the scorecards
+  // kpi.xlsx: the scorecards (a KPIs file: one block per role)
+  if (F.defBlocks >= 2) add('scorecard', 0.96, [`${F.defBlocks} scorecards one under the other, each with KPI, Target, Weight (%) and the rankings 5 4 3 2 1`]);
   if (has(F, 'kpi', 'weight')) add('scorecard', F.toks.has('rank') || F.toks.has('target') ? 0.88 : 0.8, ['KPI and Weight columns' + (F.toks.has('target') ? ' with Target' : '') + (F.toks.has('rank') ? ' and the rank bands' : '')]);
   return out;
 }

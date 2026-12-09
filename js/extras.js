@@ -246,7 +246,8 @@ const hasTeamKpi = card => !!(card && card.kpis.some(kk => kk.src === 'team'));
     the month's rules count other codes than the row was counted with */
 function scoreLive(r, p, k, team) {
   const card = p ? cardOf(p, k) || cardFor(r.team, k) : cardFor(r.team, k); if (!card) return null;
-  const cfg = countFor(k), vals = { adh: r.adh ?? null, adhUnder: r.adhUnder ?? null, aht: r.aht ?? null, tardy: r.tardy ?? null, team: team ?? null, file: fileValues(card, k, p, r), ...kpiOver(card, k, p, r) };
+  const fp = p ? fpAdh(p, +k.slice(0, 4), +k.slice(5)) : null;   // Tele Sales and Digital Experience: the fingerprint report's days, when it is in
+  const cfg = countFor(k), vals = { adh: r.adh ?? null, adhUnder: fp ? fp.under : r.adhUnder ?? null, aht: r.aht ?? null, tardy: r.tardy ?? null, team: team ?? null, file: fileValues(card, k, p, r), ...kpiOver(card, k, p, r) };
   // kat = days attended (ka on rows saved before the counting rules), kab = absences as the rules count them (when a long late
   // day counts as one), kr = runs of absent days. Kpi.score takes the absence penalty off, so it is never taken twice.
   let att = r.ks != null ? { sched: r.ks, attended: r.kat ?? r.ka, absent: r.kab ?? r.absent, runs: r.kr } : null, again = false;
@@ -331,12 +332,13 @@ let autoMemo = null;
  */
 // ---------------------------------------------------------------- the fingerprint reports (the SM team's attendance)
 let punchMemo = null;
-/** the month's punches by person: { byPid: Map(pid -> Map(day -> first punch time)), byFile: Map(file -> { people, matched, punches }),
-    first, last (the days of the month the reports cover), left: [names not on the roster] } */
+/** the month's punches by person: { byPid: Map(pid -> Map(day -> first punch time)), spans: Map(pid -> Map(day -> { a: first punch,
+    b: last punch })), byFile: Map(file -> { people, matched, punches }), first, last (the days of the month the reports cover),
+    left: [names not on the roster] } */
 function punchIndex(Y, M) {
   const D = punchDets(), key = D.map(d => d._uid).join(',') + '|' + Y + '-' + M + '|' + state.roster.length + '|' + state.ver + '|' + state.memoVer;
   if (punchMemo && punchMemo.key === key) return punchMemo.out;
-  const byPid = new Map(), byFile = new Map(), left = new Set(), who = punchWho(rosterRows()); let first = 0, last = 0;
+  const byPid = new Map(), spans = new Map(), byFile = new Map(), left = new Set(), who = punchWho(rosterRows()); let first = 0, last = 0;
   for (const d of D) {
     const F = byFile.get(d.file) || { people: new Set(), matched: new Set(), punches: 0 }; byFile.set(d.file, F);
     for (const x of d.data.punches) {
@@ -345,9 +347,11 @@ function punchIndex(Y, M) {
       const pid = who(x.name); if (!pid) { left.add(x.name); continue; }
       F.matched.add(x.name); if (!byPid.has(pid)) byPid.set(pid, new Map());
       const m = byPid.get(pid); if (!m.has(day) || x.t < m.get(day)) m.set(day, x.t);   // the day's first punch: when they came
+      if (!spans.has(pid)) spans.set(pid, new Map());
+      const s = spans.get(pid), o = s.get(day); if (!o) s.set(day, { a: x.t, b: x.t }); else { if (x.t < o.a) o.a = x.t; if (x.t > o.b) o.b = x.t; }   // and the last: when they left
     }
   }
-  const out = { byPid, byFile: new Map([...byFile].map(([f, v]) => [f, { people: v.people.size, matched: v.matched.size, punches: v.punches }])), first, last, left: [...left] };
+  const out = { byPid, spans, byFile: new Map([...byFile].map(([f, v]) => [f, { people: v.people.size, matched: v.matched.size, punches: v.punches }])), first, last, left: [...left] };
   punchMemo = { key, out }; return out;
 }
 /** a fingerprint name -> the roster person: an attendance link made before, the same name (or system name, or a name they go by),
@@ -416,6 +420,39 @@ function autoAttendance(ctx) {
   }
   return { byPerson, files: [], unmatched: [], clashes: [], missing: [], partial: [], cross: [], idFills: [], fixes: [], warns: [], auto: true, last,
     stats: { files: 0, people, noSched, tardy: [...byPerson.values()].reduce((s, a) => s + (a.dayTardy || 0), 0) } };
+}
+// ---------------------------------------------------------------- adherence from the fingerprint report (Tele Sales, Digital Experience)
+// Tele Sales and the Digital Experience champions take no Genesys calls: their manager counts their adherence from the fingerprint
+// report, and so does Cadence when the month's report is in. A day's adherence is the time from its first punch to its last against
+// an 8-hour day, with an exception's minutes (or its whole day) counted as worked, never over 100%. As with Genesys's days, a day under
+// the NA cut-off (Settings; a punch alone, when the other was forgotten) is NA and not counted, and the days under the adherence
+// target make the scorecard's "Adherence (days under 95%)". A day the supervisor corrected to a leave, OFF or Absent is not a working
+// day. On these teams the fingerprint report comes before Genesys; with no punch in the month, Genesys's days (if any) count.
+const FP_ADH_TEAMS = ['TS', 'DE'], FP_DAY_MIN = 8 * 60;
+const fpAdhTeam = p => FP_ADH_TEAMS.includes(normSpace(p && p.team).toUpperCase());
+/** a person's daily adherence from the month's fingerprint report: { days: [0-1, or null: no punch, or not a working day], span:
+    [{ a, b } the first and last punch, or null], counted, under, low: [[day, value]] }; null when they are not on those teams or
+    punched no day */
+function fpAdh(p, Y, M) {
+  if (!p || !fpAdhTeam(p)) return null;
+  const sp = punchIndex(Y, M).spans.get(p._id); if (!sp || !sp.size) return null;
+  const set = state.settings, ND = Core.daysIn(Y, M), E = attEditsOf(ymKey(Y, M)), ed = E ? E.get(p._id) : null, X = ed ? excOfEdits(ed, M) : null;
+  const days = new Array(ND).fill(null), span = new Array(ND).fill(null);
+  for (const [day, s] of sp) {
+    if (day < 1 || day > ND) continue;
+    const v = editedDay('Attend', ed && ed.days ? ed.days[day] : null); span[day - 1] = s;
+    if (v !== 'Attend' && typeof v !== 'number') continue;   // corrected to a leave, OFF or Absent: not a working day
+    const exc = X ? X.exc[day - 1] : null, mins = (s.b - s.a) / 60000 + (exc != null && exc !== 'day' ? Math.max(0, +exc || 0) : 0);
+    days[day - 1] = exc === 'day' ? 1 : Math.round(Math.min(1, mins / FP_DAY_MIN) * 1e4) / 1e4;
+  }
+  const L = days.map((v, i) => [i + 1, v]).filter(([, v]) => v != null && v >= set.floor), low = L.filter(([, v]) => v < set.target);
+  return { days, span, counted: L.length, under: low.length, low };
+}
+/** the days under the adherence target a person's scorecard takes: the fingerprint report's on those teams, else Genesys's daily
+    adherence (null for neither) */
+function adhUnderOf(m, Y, M) {
+  const fp = m ? fpAdh(m.p, Y, M) : null;
+  return { fp, under: fp ? fp.under : m && m.adh ? m.adh.filter(v => v != null && v < state.settings.target).length : null };
 }
 /** the supervisors' corrections, kept live for each month that is looked at (once per month) */
 const attEditsOf = k => state.attEditsBy[k] || null;

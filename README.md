@@ -129,6 +129,12 @@ their own; a FRiENDi Champion the file does not have is N/A (not counted yet); t
 quality sheet's figure or the file's overall. The Champions' DRC-CSAT stays 85% for a 5 and the Digital Experience Champion's base
 1,600 SR, as decided.
 
+**Tele Sales adherence from the fingerprint report (9 December 2026).** Tele Sales and the Digital Experience Champions take no
+Genesys calls, so their "Adherence (days under 95%)" comes from the month's fingerprint report: each day is its first punch to its
+last against 8 hours (a punch alone, or a day under the 50% cut-off, is NA), an exception counts as worked and a day corrected to a
+leave is not counted. The KPI card lists the days under 95%, the person page shows the strip, and the month's rows keep the days
+(`test/fpadh.cjs`).
+
 ## No real names or addresses in the code (November 2026)
 
 The code no longer carries a colleague's name or work address as a default value. Those values live only in the shared data,

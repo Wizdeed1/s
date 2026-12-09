@@ -880,6 +880,37 @@ resolution times, and DRC-CSAT: own, FRiENDi N/A, Virgin with and without the ty
 quality export's DRC-CSAT), `js/ui3.js` (the Month figures box, the words), `js/checks.js`, `js/recog.js`, `js/wfmx.js`,
 `js/ui6/76_ux.css` (a worked-out figure in grey).
 
+## After the six phases · Tele Sales adherence from the fingerprint report (9 December 2026)
+
+Asked on 9 December: the Tele Sales cards showed "Missing: Adherence (days under 95%)", so their final % left that KPI out. Tele
+Sales and the Digital Experience Champions take no Genesys calls; their manager counts their adherence from the fingerprint report,
+and now Cadence does too, from the same report the SM team's late minutes come from.
+
+**The count** (`fpAdh`). For a person on the Tele Sales or Digital Experience team, each day of the month's fingerprint report is
+the time from the day's first punch to its last against an 8-hour day, never over 100% (a break punched in between changes
+nothing). As with Genesys's days: a day under the NA cut-off (Settings, 50%), such as a punch alone when the other was forgotten, is
+NA and not counted, and the days under the adherence target (95%) are the scorecard's "Adherence (days under 95%)". The supervisor's
+corrections count: an exception's minutes (or its whole day) count as worked, and a day corrected to a leave, OFF or Absent is not a
+working day. On these two teams the fingerprint report comes before Genesys; a person with no punch in the month keeps Genesys's days,
+if any. Nobody else is touched (the other teams' punches are not regular enough to count this way).
+
+**Where it shows.** The person's KPI card has a line under it: the days counted, the days under 95% with their percentages, the NA
+days. With no punch, it says why the KPI is missing (no report for the month, or none of their punches in it). The person page's
+Daily adherence is the fingerprint strip, each day's first and last punch on hover, and its tiles read the fingerprint average and
+days counted. The one-to-one forms list the days under 95%. The month's rows keep the days under and the days counted (marked as
+the fingerprint's), so the saved month, the agent's page and the team pages show them, and How this was counted says "(the
+fingerprint report)". The incentive data workbook's Adherence tabs stay Genesys's.
+
+**Proof.** `test/fpadh.cjs` (17 checks, new): a made-up November with a made-up fingerprint report: a Tele Sales agent's days (100%,
+93.75% under, a punch alone and a 3 h 56 day NA, a break punched), ranked on the Tele Sales card; the card's line, the strip and its
+tiles; a 30-minute exception and an AL correction counted again; a Tele Sales agent on the attendance sheet with no punch (the card
+says why); a Digital Experience Champion; a Tele Sales agent in Genesys too (the fingerprint's days count); a CC agent untouched; the
+month's rows; the incentive data workbook unchanged.
+
+**Code.** `js/extras.js` (`punchIndex` keeps each day's first and last punch, `fpAdh`, `adhUnderOf`, `scoreLive`), `js/ui3.js`
+(`computeKpi`, the card's lines, the strip, the tiles, the forms), `js/portal.js` (`addModelFp`), `js/rules.js` (How this was
+counted), `js/kpi.js` (the source's words).
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the
@@ -893,6 +924,9 @@ quality export's DRC-CSAT), `js/ui3.js` (the Month figures box, the words), `js/
   Cadence's workbook writes the ranks the bands give. The workbook's own Tele Sales table gives that Contact Rate a 4 (7 December).
 - **The SM team's shifts** (8 December 2026): 06:00 and 14:00, read off October's fingerprint report, are in the code. If the SM
   shifts change, or another team works without a Genesys schedule, they become a setting.
+- **Tele Sales and Digital Experience adherence from the fingerprint report** (9 December 2026): an 8-hour day, as their punches
+  show it (first to last punch). To confirm with their manager: a day with a punch alone is NA (not counted), as Genesys treats a day
+  under the cut-off; and in Ramadan, when the day is shorter, the 8 hours become a setting.
 - **DRC-CSAT on the CC card**: settled on 9 December 2026: 85% and up ranks 5 (the KPIs file's 4.5 stays unticked).
 - **The Digital Experience Champion's base**: settled on 9 December 2026: 1,600 SR (the KPIs file's 1,000 stays unticked).
 - **The Daily run's AHT and Service Level as the month's figures** (9 December 2026): the month's row of the brands' history, else

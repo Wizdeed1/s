@@ -313,12 +313,12 @@ function peopleBasesClick(e) {
 
 // ---------------------------------------------------------------- how this was counted: one person's month, step by step
 /** where a KPI's value came from, when not from its own source */
-const HOW_FROM = { hand: '(typed by hand)', fig: "(month's figure)", team: "(team's average final %)", book: '(the final incentive workbook)' };
+const HOW_FROM = { hand: '(typed by hand)', fig: "(month's figure)", team: "(team's average final %)", book: '(the final incentive workbook)', fp: '(the fingerprint report)' };
 /** a Build-month KPI result (state.kpi) as a month row, for the explanation */
 function kpiRowOfK(K) {
   const res = K.res;
   return { n: K.m.exp, kc: K.card.title, kpi: kpiTuples(res), kv: kvOf(res), kx: howLite(res), fr: res.finalRank, fin: res.finalPct, ks: res.sched, kat: res.attended, ka: res.actual, kt: res.target,
-    earned: res.earned, earnedCalc: res.earnedCalc, base: res.how ? res.how.b : null, absent: res.absent, _el: res.elig };
+    earned: res.earned, earnedCalc: res.earnedCalc, base: res.how ? res.how.b : null, absent: res.absent, _el: res.elig, ...(K.fp ? { afp: 1 } : {}) };
 }
 const f2 = v => (v == null || !Number.isFinite(+v) ? '–' : (+v).toFixed(2));
 const andList = L => (L.length < 2 ? L.join('') : `${L.slice(0, -1).join(', ')} and ${L[L.length - 1]}`);
@@ -354,7 +354,7 @@ function howHtml(r, k, o = {}) {
     const rows = T.map(([name, w, , val, rk, band], i) => {
       // a KPI rounded before it was ranked reads 'what it was → what it counted as' (x.vr and r.kv are kept by KPI id)
       const kk = kOf(name, i), vr = x && x.vr && kk ? x.vr[kk.id] : undefined, raw = vr != null && r.kv ? r.kv[kk.id] : undefined;
-      const pts = rk != null ? f2(rk * w / 100) : mm === 'rank1' && val !== 'N/A' ? f2(w / 100) : '–', from = (kk && x && x.vs && HOW_FROM[x.vs[kk.id]]) || (kk && kk.src === 'team' ? HOW_FROM.team : '');
+      const pts = rk != null ? f2(rk * w / 100) : mm === 'rank1' && val !== 'N/A' ? f2(w / 100) : '–', from = (kk && x && x.vs && HOW_FROM[x.vs[kk.id]]) || (kk && kk.src === 'team' ? HOW_FROM.team : '') || (kk && kk.src === 'adhUnder' && r.afp ? HOW_FROM.fp : '');
       return `<tr><td>${esc(name)}${from ? ` <small class="subtle">${esc(from)}</small>` : ''}</td><td class="r num">${vr != null ? `${esc(raw != null ? Kpi.fmtVal(kk, raw) : val)} <small>→ ${esc(Kpi.fmtVal(kk, vr))}</small>` : esc(val)}</td><td>${rk == null ? `<span class="subtle">${val === 'N/A' ? 'N/A, left out' : 'no value'}</span>` : esc(band || '–')}</td><td class="r">${rankChip(rk)}</td><td class="r num">${esc(w)}%</td><td class="r num">${pts}</td></tr>`; }).join('');
     step('Each KPI', `<div class="tablewrap howtab"><table><thead><tr><th>KPI</th><th class="r">Result</th><th>Band reached</th><th class="r">Ranking</th><th class="r">Weight</th><th class="r">Points</th></tr></thead><tbody>${rows}</tbody></table></div>
       <p>Points = ranking × weight.${howRoundText(x, T, kOf)}${x && x.na ? ` N/A ${x.na === 'scale' ? 'is left out' : 'counts as ranking 5'}.` : ''}${x && x.ed === 'out' ? ' A value on a band edge gets the ranking below.' : ''}</p>

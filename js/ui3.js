@@ -997,11 +997,12 @@ function renderPerson() {
   h += `<div class="pexp">${badgesCell(p)}<span class="hint">Found in these exports</span></div>`;
   if (!m.shown) h += m.noSched ? `<div class="banner">Left out of the reports: no day in the Schedule export and no attendance this month. If they are in the Schedule export under another spelling, link the name; to keep everyone, turn off Settings › Leave out people with no schedule.</div>`
     : `<div class="banner">Left out of the reports: Inactive with ${plural(m.attended, 'attended day')} (limit ${set.inactiveMin}). Attendance typed in Excel can bring them back.</div>`;
-  h += `<div class="minis"><div><b>${pct(m.avg)}</b><span>Adherence Avr.</span></div><div><b>${m.adh ? m.days : '–'}</b><span>Days counted</span></div><div><b>${mss(m.aht)}</b><span>AHT (m:ss)</span></div><div><b>${m.inDed ? m.ded : '–'}</b><span>${m.inDed ? 'Deduction (min)' : 'Not in deduction scope'}</span></div></div>`;
+  const FPA = fpAdh(p, Y, Mo), fpd = FPA ? FPA.days.filter(v => v != null && v >= set.floor) : null;   // Tele Sales, Digital Experience: the fingerprint report's days
+  h += `<div class="minis"><div><b>${FPA ? (fpd.length ? pct(fpd.reduce((a, v) => a + v, 0) / fpd.length) : '–') : pct(m.avg)}</b><span>Adherence Avr.${FPA ? ' (fingerprint)' : ''}</span></div><div><b>${FPA ? FPA.counted : m.adh ? m.days : '–'}</b><span>Days counted</span></div><div><b>${mss(m.aht)}</b><span>AHT (m:ss)</span></div><div><b>${m.inDed ? m.ded : '–'}</b><span>${m.inDed ? 'Deduction (min)' : 'Not in deduction scope'}</span></div></div>`;
   h += kpiCardHtml(p._id) + perfSectionHtml(m) + wfSectionHtml(m) + agentHistoryHtml(p) + formsListHtml(p._id);
   const wd = d => Core.weekday(Y, Mo, d);
   const rawRow = m.adh ? (state.ctx.rawAdh.find(x => normName(x.name) === m.ek) || { days: [] }).days : [];
-  h += `<section class="sec"><div class="sechead"><h3>Daily adherence</h3><span class="spacer"></span>${m.adh || m.sch || m.wfDays ? '<button class="btn sm" data-adhexport><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Export day by day</button>' : ''}</div>${m.adh ? `<div class="strip">${Array.from({ length: ND }, (_, i) => { const v = m.adh[i]; const raw = rawRow[i];
+  h += `<section class="sec"><div class="sechead"><h3>Daily adherence</h3><span class="spacer"></span>${m.adh || m.sch || m.wfDays ? '<button class="btn sm" data-adhexport><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Export day by day</button>' : ''}</div>${FPA ? fpStripHtml(FPA, Y, Mo, wd) : m.adh ? `<div class="strip">${Array.from({ length: ND }, (_, i) => { const v = m.adh[i]; const raw = rawRow[i];
       return `<div class="${v == null ? 'na' : v < set.target ? 'low' : 'ok'}" title="${wd(i + 1)} ${i + 1} ${MON[Mo - 1]}: ${v == null ? (raw == null ? 'blank' : pct(raw) + ' (under the NA cut-off)') + ', NA' : pct(v)}"><small>${i + 1}</small><b>${v == null ? 'NA' : v >= 0.99995 ? '100' : (v * 100).toFixed(2)}</b></div>`; }).join('')}</div>`
     : `<p class="subtle">${m.files.adh ? 'Not found in the Monthly Adherence export. Check the Genesys name above.' : 'Add the Monthly Adherence export to see this.'}</p>`}</section>`;
   const dedNote = !m.files.sch || !m.files.tl ? `Add the Schedule and Agent Status Timeline exports to see this. ${GX.schedule} ${GX.timeline}`
@@ -2016,15 +2017,16 @@ function kpiFileRowFor(p) {
 }
 function computeKpi() {
   const out = new Map(); if (!state.model) return out;
-  const md = incModel(), attByPid = md ? new Map(md.att.map(r => [r.pid, r])) : new Map(), target = state.settings.target, k0 = monthKey();
+  const md = incModel(), attByPid = md ? new Map(md.att.map(r => [r.pid, r])) : new Map(), k0 = monthKey();
   const one = (m, card, team) => {
     const a = attOf(m.p._id), cnt = a ? Att.counts(a.days, a.tardyFile) : null, fr = kpiFileRowFor(m.p), file = fileValues(card, k0, m.p, null);
-    const vals = { adh: m.avg, adhUnder: m.adh ? m.adh.filter(v => v != null && v < target).length : null, aht: m.aht, tardy: cnt ? cnt.tardyMin : null, team: team ?? null, file, ...kpiOver(card, k0, m.p, null) };
+    const U = adhUnderOf(m, state.y, state.m);   // Genesys's days under the target, or the fingerprint report's (Tele Sales, Digital Experience)
+    const vals = { adh: m.avg, adhUnder: U.under, aht: m.aht, tardy: cnt ? cnt.tardyMin : null, team: team ?? null, file, ...kpiOver(card, k0, m.p, null) };
     const ar = attByPid.get(m.p._id);   // the days as the month's rules count them (attended: the penalty for absence is taken in Kpi.score)
     const res = Kpi.score(card, vals, ar && ar.has ? { sched: ar.sched, attended: ar.attended, absent: ar.absent, runs: ar.runs } : null, baseOf(m.p, null, k0), countFor(k0));
     res.elig = eligibility(res, qRow(k0, m.p._id), null, k0, m.p);
     if (!res.elig.ok && res.earned != null) { res.earnedCalc = res.earned; res.earned = 0; }
-    out.set(m.p._id, { m, card, ck: cardKeyOf(m.p, k0), fileRow: fr, res });
+    out.set(m.p._id, { m, card, ck: cardKeyOf(m.p, k0), fileRow: fr, res, ...(U.fp ? { fp: U.fp } : {}) });
   };
   for (const m of state.model) { if (!m.shown) continue; const card = cardOf(m.p, k0); if (card) one(m, card); }
   // Team Performance: the supervisors' cards rank their team's average final %, so they are scored again once their team is
@@ -2036,6 +2038,25 @@ const kpiSum = r => ({ finalRank: r.finalRank == null ? '–' : r.finalRank.toFi
 const kpiRowsOut = res => res.rows.map(x => ({ name: x.k.name, weight: `${+(x.w * 100).toFixed(1)}%`, target: Kpi.target(x.k), result: Kpi.fmtVal(x.k, Kpi.rankedVal(x)), rank: x.r }));
 function agentOf(p) { return { name: gname(p), id: Core.cleanId(p.nid) || normSpace(p.nid) || '', team: p.team || '', teamName: DEP_NAMES[p.team] || '', brand: p.brand || '' }; }
 const rankChip = r => (r == null ? '<span class="rk na" title="No value">–</span>' : `<span class="rk r${r}">${r}</span>`);
+/** a person's daily adherence from the fingerprint report (fpAdh) as the Genesys strip shows it: NA under the cut-off, each day's
+    first and last punch in its title */
+function fpStripHtml(fp, Y, Mo, wd) {
+  const set = state.settings, hm = t => { const d = new Date(t); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
+  return `<p class="hint" style="margin:0 0 6px">From the fingerprint report: each day's first punch to its last, against 8 hours (Tele Sales and Digital Experience).</p><div class="strip" data-fpstrip>${fp.days.map((v, i) => {
+    const s = fp.span[i], na = v == null || v < set.floor;
+    const t = v == null ? (s ? 'corrected to a leave or a day off, not counted' : 'no punch') : `${hm(s.a)}${s.b > s.a ? ` to ${hm(s.b)}` : ' (a punch alone)'}, ${pct(v)}${na ? ' (under the NA cut-off), NA' : ''}`;
+    return `<div class="${na ? 'na' : v < set.target ? 'low' : 'ok'}" title="${esc(`${wd(i + 1)} ${i + 1} ${MON[Mo - 1]}: ${t}`)}"><small>${i + 1}</small><b>${na ? 'NA' : v >= 0.99995 ? '100' : (v * 100).toFixed(2)}</b></div>`; }).join('')}</div>`;
+}
+/** the card's line for adherence counted from the fingerprint report (fpAdh): the days counted, those under the target, and the NA ones */
+function fpAdhLine(fp) {
+  const set = state.settings, mo = MON[state.m - 1], na = fp.days.filter(v => v != null && v < set.floor).length;
+  return `<p class="hint" data-fpadh>Adherence from the fingerprint report: ${plural(fp.counted, 'day')} counted, ${fp.under} under ${esc(pct(set.target, 0))}${fp.low.length ? ` (${esc(fp.low.map(([d, v]) => `${d} ${mo} ${pct(v, 1)}`).join(', '))})` : ''}. Each day is its first punch to its last, against 8 hours${na ? `; ${plural(na, 'day')} under ${esc(pct(set.floor, 0))} (a punch alone, or a few hours) ${na > 1 ? 'are' : 'is'} NA` : ''}. An exception on the day counts as worked.</p>`;
+}
+/** why a Tele Sales or Digital Experience person's days under the target are missing: no fingerprint report for the month, or no punch */
+function fpMissText() {
+  const L = ymLabel(monthKey()), any = punchIndex(state.y, state.m).last > 0;
+  return `Tele Sales and Digital Experience count it from the fingerprint report, and ${any ? `${L}'s report has no punch for them` : `no fingerprint report for ${L} is in`}. ${any ? 'Check their name in the report (Import › Attendance), or type' : 'Drop the month\'s report on Import, or type'} the days in Review › KPI results; until then the final ranking uses the other KPIs.`;
+}
 function kpiCardHtml(pid) {
   const p = (state.ctx ? state.ctx.roster : rosterRows()).find(x => x._id === pid); if (!p) return '';
   const K = state.kpi.get(pid);
@@ -2050,8 +2071,10 @@ function kpiCardHtml(pid) {
     ${r.rows.map(x => `<tr><td>${esc(x.k.name)}</td><td class="r num">${+(x.w * 100).toFixed(1)}%</td><td class="r num">${esc(Kpi.target(x.k))}</td><td class="r num"><b>${esc(Kpi.fmtVal(x.k, Kpi.rankedVal(x)))}</b></td><td class="r">${rankChip(x.r)}</td></tr>`).join('')}
     </tbody></table>
     <div class="kpisum"><div><b>${esc(S.finalRank)}</b><span>Final ranking</span></div><div><b>${esc(S.finalPct)}</b><span>Final %</span></div><div><b>${S.actual ?? '–'} / ${S.sched ?? '–'}</b><span>Actual / scheduled days (${esc(S.daysPct)})</span></div>${srHidden() ? '' : `<div><b>${srWhole(r.target) ?? '–'}</b><span>Incentive target (SR)</span></div><div class="earned"><b>${srWhole(r.earned) ?? '–'}</b><span>Earned (SR)</span></div>`}</div>${r.elig && !r.elig.ok ? `<p class="hint warnline">Not eligible for the incentive: ${esc(r.elig.why.join(', '))}.${srHidden() ? '' : ` Calculated ${srWhole(r.earnedCalc) ?? '–'} SR; the senior manager can override it.`}</p>` : ''}</div>
-    ${(L => { const fig = new Set(r.rows.filter(x => x.k.fig && !x.na && x.r == null).map(x => x.k.name)), rest = L.filter(n => !fig.has(n));
-      return (fig.size ? `<p class="hint warnline" data-figmiss>${esc([...fig].join(', '))}: the month's figure, and Cadence found none in ${esc(ymLabel(monthKey()))}'s uploads. It comes from the Daily run or the quality sheet's Month figures table (or type it in Review › KPI results › Month figures); until then the final ranking uses the other KPIs.</p>` : '')
+    ${K.fp && r.rows.some(x => x.k.src === 'adhUnder' && !x.s) ? fpAdhLine(K.fp) : ''}
+    ${(L => { const fig = new Set(r.rows.filter(x => x.k.fig && !x.na && x.r == null).map(x => x.k.name)), fpm = new Set(fpAdhTeam(p) ? r.rows.filter(x => x.k.src === 'adhUnder' && !x.na && x.r == null).map(x => x.k.name) : []), rest = L.filter(n => !fig.has(n) && !fpm.has(n));
+      return (fpm.size ? `<p class="hint warnline" data-fpmiss>${esc([...fpm].join(', '))}: ${esc(fpMissText())}</p>` : '')
+        + (fig.size ? `<p class="hint warnline" data-figmiss>${esc([...fig].join(', '))}: the month's figure, and Cadence found none in ${esc(ymLabel(monthKey()))}'s uploads. It comes from the Daily run or the quality sheet's Month figures table (or type it in Review › KPI results › Month figures); until then the final ranking uses the other KPIs.</p>` : '')
         + (rest.length ? `<p class="hint warnline">Missing: ${esc(rest.join(', '))}. The final ranking uses the other KPIs until ${rest.length > 1 ? 'they have a value' : 'it has a value'}: from the quality EVAL, or typed in Review › KPI results (one person's value).</p>` : ''); })(r.missing)}
     <div class="formbtns" style="margin-top:8px"><button class="btn sm" data-kpipdf="${esc(pid)}">PDF card</button><button class="btn sm" data-kpicopy="${esc(pid)}">Copy for email</button><button class="btn sm" data-kpixl="${esc(pid)}">Excel</button></div></section>`;
 }
@@ -2075,7 +2098,7 @@ function kpiNotes(add) {
   for (const K of state.kpi.values()) for (const x of K.res.rows) if (x.r == null && !(x.k.fig && !['fig', 'hand'].includes(x.s))) { if (!miss.has(x.k.name)) miss.set(x.k.name, []); miss.get(x.k.name).push(K.m.exp); }
   if (!miss.size) return;
   add({ id: 'kpi:miss', sev: state.quality[monthKey()] ? 'warn' : 'info', group: 'KPI results', title: `KPI values missing for ${plural(new Set([...miss.values()].flat()).size, 'agent')}`,
-    body: 'Their final ranking uses the KPIs that have a value. The tool works the KPIs out itself: the quality ones come from the Final EVAL (DRC-CSAT from its one number on Quality), and the month\'s figures and one person\'s values are typed in Review › KPI results.',
+    body: 'Their final ranking uses the KPIs that have a value. The tool works the KPIs out itself: the quality ones come from the Final EVAL (DRC-CSAT from its one number on Quality), the adherence days of Tele Sales and Digital Experience from the month\'s fingerprint report, and the month\'s figures and one person\'s values are typed in Review › KPI results.',
     list: [...miss].map(([k, names]) => `${k}: ${names.length} (${names.slice(0, 12).join(', ')}${names.length > 12 ? ', …' : ''})`), go: 'kpi' });
 }
 async function tryKpiFile(it, notes) {
@@ -2738,7 +2761,9 @@ function formDefaults(kind, pid) {
     if (m.avg != null) results.push({ on: true, metric: 'Adherence', target: pct(set.target), result: pct(m.avg), status: m.avg < set.target ? 'Below target' : 'On target' });
     if (m.aht != null) results.push({ on: true, metric: 'AHT', target: '', result: mss(m.aht), status: '' });
   }
-  if (m && m.adh) {
+  const FPA = m ? fpAdh(m.p, state.y, state.m) : null;
+  if (FPA) { if (FPA.low.length) details.push(`Days under ${pct(set.target, 0)} adherence (fingerprint report, first punch to last against 8 hours): ${FPA.low.map(([d, v]) => `${d} ${MON[state.m - 1]} (${pct(v)})`).join(', ')}.`); }
+  else if (m && m.adh) {
     const under = m.adh.map((v, i) => [i + 1, v]).filter(([, v]) => v != null && v < set.target);
     if (under.length) details.push(`Days under ${pct(set.target, 0)} adherence: ${under.map(([d, v]) => `${d} ${MON[state.m - 1]} (${pct(v)})`).join(', ')}.`);
   }
@@ -3369,7 +3394,7 @@ state.pview = lsGet2('mc-pview') === 'cards' ? 'cards' : 'table';   // the dense
 state.rteam = ''; state.eSort = 'name'; state.eTeam = ''; state.pfTeam = ''; state.pfSort = 'ans'; state.pfDir = 'desc'; state.pfOpen = false; state.perf = null; state.wfTeam = ''; state.wfSort = 'score'; state.wfDir = 'desc'; state.wfOpen = false; state.wfDaysOpen = false; state.review = null; state.phMetric = 'adh'; state.autoLinks = []; state.autoTried = new Set();
 function agentNums(pid) {
   const m = state.byId.get(pid), K = state.kpi.get(pid), a = attOf(pid), c = a && a.filled ? Att.counts(a.days, a.tardyFile) : null;
-  const under = m && m.adh ? m.adh.filter(v => v != null && v < state.settings.target).length : null;
+  const under = adhUnderOf(m, state.y, state.m).under;   // Genesys's days under the target, or the fingerprint report's (Tele Sales, Digital Experience)
   return { m, K, c, under };
 }
 const belowB = (v, txt) => `<b class="bad" title="Below the target"><svg class="ico-dn" aria-hidden="true"><use href="#i-dn"/></svg>${txt}<span class="sr"> (below the target)</span></b>`;
@@ -4720,7 +4745,8 @@ window.__mc = { state, rep: () => REP, todayGo: g => todayGo(g), renderWs, setWs
   peopleSet: P => { state.people = P; watchSigs(); watchReplies(); watchObjs(); }, publishAgent: (pid, k) => publishAgent(pid, k), roleApply: () => applyRole(),
   leaves: () => ({ lvOf, lvAgentCopy, meLeaveHtml, lvParse, lvPlanSave, lvStart }),
   csat: () => ({ own: (k, pid) => csatOwn(k, state.roster.find(p => p._id === pid)), all: csatAll, parse: parseCsat, monthOf: csatMonthOf }),
-  scan: () => rosterScan().map(f => ({ id: f.id, g: f.g, title: f.title })), punches: (y, m) => { const P = punchIndex(y, m); return { byPid: Object.fromEntries([...P.byPid].map(([k, v]) => [k, Object.fromEntries(v)])), first: P.first, last: P.last, left: P.left }; } };   // for testing
+  scan: () => rosterScan().map(f => ({ id: f.id, g: f.g, title: f.title })), punches: (y, m) => { const P = punchIndex(y, m); return { byPid: Object.fromEntries([...P.byPid].map(([k, v]) => [k, Object.fromEntries(v)])), first: P.first, last: P.last, left: P.left }; },
+  fpAdh: (pid, y, m) => { const q = state.roster.find(x => x._id === pid); return q ? fpAdh(q, y, m) : null; } };   // for testing
 Object.assign(window.__mc, { cmpFiles, rcRun, rcPasted });   // reconcile: for testing
 Object.assign(window.__mc, { howHtml });   // How this was counted: for testing
 Object.assign(window.__mc, { watchDaily });   // the daily watch on a store (what connecting one does): for testing

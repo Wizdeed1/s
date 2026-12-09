@@ -177,7 +177,7 @@ function renderAutoNote() {
     + (state.autoKeep ? ' <button class="linkbtn" data-autoreplace>Replace it with this page\'s numbers</button>' : '');
 }
 /** everything a month record carries for the workspaces: deduction, performance, the daily review, daily adherence and the KPI scorecard */
-function enrichRec(rec) { return addModelKpi(addModelDaily(addModelWf(addModelPerf(addModelDed(rec))))); }
+function enrichRec(rec) { return addModelKpi(addModelFp(addModelDaily(addModelWf(addModelPerf(addModelDed(rec)))))); }
 function rowFinder(rec) {
   const byId = new Map(), byName = new Map(); rec.rows.forEach(r => { if (r.id) byId.set(r.id, r); byName.set(normName(r.n), r); });
   return m => { const id = Core.cleanId((effP(m.p._id) || m.p).nid); return (id && byId.get(id)) || byName.get(normName(m.p.name)) || byName.get(m.ek) || null; };
@@ -186,6 +186,14 @@ function addModelDaily(rec) {
   if (!state.model || rec.y !== state.y || rec.m !== state.m) return rec;
   const find = rowFinder(rec);
   for (const m of state.model) { if (!m.adh) continue; const r = find(m); if (r) r.ad = m.adh.map(v => (v == null ? '' : Math.round(v * 10000))).join(','); }
+  return rec;
+}
+/** Tele Sales and Digital Experience: the days under the adherence target from the fingerprint report (fpAdh) on the month's rows,
+    marked afp (the days counted in adhDays); their daily adherence is not Genesys's, so the rows keep no ad */
+function addModelFp(rec) {
+  if (!state.model || rec.y !== state.y || rec.m !== state.m) return rec;
+  const find = rowFinder(rec);
+  for (const m of state.model) { const fp = fpAdh(m.p, state.y, state.m); if (!fp) continue; const r = find(m); if (r) Object.assign(r, { adhUnder: fp.under, adhDays: fp.counted, afp: 1 }); }
   return rec;
 }
 function addModelKpi(rec) {

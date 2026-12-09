@@ -407,3 +407,6 @@ details.upddone > summary { cursor: pointer; font: 600 13px/18px var(--text); co
 details.upddone[open] > summary { margin-bottom: 6px; }
 .rsvdel { margin-top: var(--s2); }
 .rsvdel .ilist { margin-top: 6px; }
+
+/* ---- Month figures: a figure Cadence worked out from the month's uploads shows as the input's placeholder, set apart from typed ones */
+.kxcard .cell.figauto::placeholder { color: var(--muted); font-style: italic; opacity: 1; }

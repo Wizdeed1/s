@@ -119,6 +119,16 @@ scorecard. **Settings › Scorecards › Settle the scorecards from a KPIs file*
 not the file's own target, a lower base, a KPI added or taken off); Apply puts the ticked ones into the rules shown, with Undo. The
 same file dropped on Import, or anywhere, opens that list (`test/kpidefs.cjs`, `test/kpidefs.test.cjs`).
 
+**The month's figures from the uploads, DRC-CSAT per agent (9 December 2026).** Nobody types the month's figures: Resources
+Adherence is each brand's CC agents' average Genesys adherence, the Digital manager's Utilization the SM team's; each brand's AHT and
+Service Level come from the Daily run's history (the month's row, else the average of its days); Floor QoS / Empowerment and the
+Complaints and Digital resolution times come from the Month figures table of the quality sheet (a new sheet of the Final EVAL template;
+the incentive workbook's brand table reads the same way). Review › KPI results › Month figures shows them in grey with where from;
+a number typed there still wins (`test/figauto.cjs`, `test/figs.test.cjs`). With the month's CSAT results in, a Champion's DRC-CSAT is
+their own; a FRiENDi Champion the file does not have is N/A (not counted yet); the floor cards take the score typed on Quality, the
+quality sheet's figure or the file's overall. The Champions' DRC-CSAT stays 85% for a 5 and the Digital Experience Champion's base
+1,600 SR, as decided.
+
 ## No real names or addresses in the code (November 2026)
 
 The code no longer carries a colleague's name or work address as a default value. Those values live only in the shared data,

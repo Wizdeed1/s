@@ -501,6 +501,55 @@ function defApply(teams, plan, picked, o = {}) {
   }
   return n;
 }
+// ---------------------------------------------------------------- the month's figures written in a sheet (the quality sheet's table)
+// Two layouts: a table with a column per brand (Figure | Virgin | FRiENDi | FRiENDi Pay | All brands), or the incentive workbook's
+// brand table (one row per figure with the brand in its label, the value last: "Virgin AHT | 150 | 2:38"). A label names the KPI
+// (Complaints resolution time before any other resolution time; "Floor Empowerment" alone is not Floor QoS); averages, team
+// performances and the TKT evaluation are not read (Cadence works them out).
+const FIG_LBL = [['cresp', /complain/i, /resol/i], ['dres', /resolution/i], ['fqos', /quality\s*of\s*service|\bqos\b/i], ['aht', /\baht\b|handl(e|ing)\s*time/i],
+  ['sl', /\bsla\b|service\s*level/i], ['radh', /adher/i], ['util', /utili[sz]/i], ['csat', /drc[\s-]*c[\s-]*sat|\bc[\s-]*sat\b|\bfcr\b/i]];
+const FIG_UNIT = { cresp: 'pct', dres: 'sec', fqos: 'pct', aht: 'sec', sl: 'pct', radh: 'pct', util: 'pct', csat: 'pct' };
+/** the KPI a figure's label names, or null */
+function figOf(t) { const s = normSpace(t); if (!s) return null; for (const [id, a, b] of FIG_LBL) if (a.test(s) && (!b || b.test(s))) return id; return null; }
+/** the brand a label or a column heading names: 'Virgin', 'Friendi', 'Friendi Pay', or 'all' (none, both, or all brands) */
+function figBrand(t) {
+  const s = normSpace(t), pay = /f\s*-?\s*pay\b|friendi\s*pay/i.test(s), fr = /\bfr\w{0,3}di\b/i.test(s), vi = /virgin/i.test(s);
+  return pay ? 'Friendi Pay' : fr && vi ? 'all' : fr ? 'Friendi' : vi ? 'Virgin' : 'all';
+}
+/** a sheet's month figures -> { figs: { kpiId: { Virgin, Friendi, 'Friendi Pay', all } }, n } (percentages as 0.85, times in seconds),
+    or null when it has none */
+function readFigs(sheets) {
+  const figs = {}; let n = 0;
+  // the Digital team's resolution time typed as a number is in minutes (27); a time ("27:00", an Excel 0:27) is read as a time
+  const mins = (id, raw) => id === 'dres' && ((typeof raw === 'number' && raw >= 1) || (typeof raw === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(raw)));
+  const put = (id, col, raw) => {
+    const v0 = mins(id, raw) ? +raw * 60 : normValue({ id, unit: FIG_UNIT[id] }, raw); if (v0 == null || v0 === NA) return;
+    (figs[id] = figs[id] || {})[col] = FIG_UNIT[id] === 'pct' ? Math.round(v0 * 1e6) / 1e6 : Math.round(v0 * 1000) / 1000; n++;   // 94.2% is 0.942
+  };
+  const isVal = v => (typeof v === 'number' && Number.isFinite(v)) || v instanceof Date || (typeof v === 'string' && /^\s*\d+([.:]\d+)*\s*%?\s*$/.test(v));
+  for (const S of sheets || []) {
+    const R = (S && S.rows) || [];
+    // a heading row with a column per brand
+    const hi = R.findIndex(r => r && r.filter(v => /^(virgin|fr\w{0,3}di|f(riendi)?\s*pay|all( brands)?)$/i.test(normSpace(v))).length >= 2);
+    if (hi >= 0) {
+      const H = R[hi].map(v => normSpace(v)), cols = H.map((h, c) => (/^(virgin|fr\w{0,3}di|f(riendi)?\s*pay|all( brands)?)$/i.test(h) ? [c, figBrand(h)] : null)).filter(Boolean), c0 = Math.min(...cols.map(x => x[0]));
+      for (const r of R.slice(hi + 1)) {
+        if (!r) continue; const lab = r.slice(0, c0).map(v => normSpace(v)).filter(Boolean).join(' '), id = figOf(lab); if (!id) continue;
+        for (const [c, b] of cols) if (isVal(r[c])) put(id, b, r[c]);
+      }
+      continue;
+    }
+    // the workbook's brand table: the label (with its brand) and the value last on the row; only short rows (a label, a target, a
+    // value), never a person's row of an EVAL sheet
+    for (const r of R) {
+      if (!r || r.filter(v => v != null && v !== '').length > 4) continue;
+      const li = r.findIndex(v => typeof v === 'string' && normSpace(v).length <= 60 && figOf(v)); if (li < 0) continue;
+      const rest = r.slice(li + 1), vi = rest.map((v, i) => (isVal(v) ? i : -1)).filter(i => i >= 0).pop(); if (vi == null) continue;
+      const lab = normSpace(r[li]); put(figOf(lab), figBrand(lab), rest[vi]);
+    }
+  }
+  return n ? { figs, n } : null;
+}
 function validate(cards) {
   const issues = [];
   for (const [t, c] of Object.entries(cards.teams)) {
@@ -514,7 +563,7 @@ function validate(cards) {
   return issues;
 }
 return { DEFAULTS: () => clone(DEFAULTS), SRC, NA, isRoleCard, bookPairs, clockSec, rank, score, normValue, fmtVal, rankedVal, bandText, target, readFile, fileValue, key, validate,
-  readDefs, defBand, defTarget, defPlan, defApply,
+  readDefs, defBand, defTarget, defPlan, defApply, readFigs, figOf, figBrand,
   COUNT0: () => clone(COUNT0), normCount, fromSaved, countDiff, countDays, penalty, dayRulesKey, DAY_CODES, CODES, dayCode, bandOf, bandVal };
 })(typeof Core !== 'undefined' ? Core : require('./core.js'));
 if (typeof module !== 'undefined') module.exports = Kpi;

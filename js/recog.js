@@ -168,7 +168,7 @@ async function recogUse(i, route) {
     if (route === 'compare') { await cmpFiles([f], k || ''); return; }
     if (route === 'email') { if (state.ws !== 'build') setWs('build'); setStep('email'); await loadWorkbook(f); return; }
     if (route === 'incmail') { openIncMail(); await loadWorkbook(f); return; }
-    if (route === 'quality') { const ok = await tryEvalFile({ name: f.name, file: f }, null, k || undefined); if (!ok) toast(`${f.name} could not be read as the Final EVAL.`); else if (wsOfNow().includes('quality') && state.ws !== 'quality') setWs('quality'); return; }
+    if (route === 'quality') { const it = { name: f.name, file: f }, ok = await tryEvalFile(it, null, k || undefined) || await tryCsatFile(it, k || undefined) || await tryFigsFile(it, k || undefined); if (!ok) toast(`${f.name} could not be read as the Final EVAL, the CSAT results or a Month figures table.`); else if (wsOfNow().includes('quality') && state.ws !== 'quality') setWs('quality'); return; }
     if (route === 'kpi') { const notes = []; if (await tryKpiFile({ name: f.name, file: f }, notes)) { refresh(); toast(`KPI file for ${ymLabel(monthKey())}: ${notes[0].kpi}`); } else toast(`${f.name} could not be read as the KPI file.`); return; }
     if (route === 'roster') { await importRosterFile(f, { recog: x.kind }); return; }
     if (route === 'joining') { await importRosterFile(f, { recog: x.kind, join: true }); return; }

@@ -40,23 +40,23 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '�
 
   // Checks
   const note = await ev(() => { const n = (window.__mc.state.notes || []).find(x => x.id === 'kpi:figs'); return n ? { title: n.title, list: n.list, sev: n.sev, go: n.go } : null; });
-  ok(note && note.title === 'Month figures not typed: Service Level, AHT' && note.sev === 'warn' && note.go === 'kpi', `Checks: "${note && note.title}"`);
+  ok(note && note.title === 'Month figures not found: Service Level, AHT' && note.sev === 'warn' && note.go === 'kpi', `Checks: "${note && note.title}"`);
   ok(note && JSON.stringify(note.list) === JSON.stringify([`Service Level: left out for 1 person (${L.name})`, `AHT: left out for 1 person (${L.name})`]), `for whom: ${JSON.stringify(note && note.list)}`);
   const miss = await ev(() => { const n = (window.__mc.state.notes || []).find(x => x.id === 'kpi:miss'); return n ? n.list : []; });
   ok(!miss.some(t => /^(Service Level|AHT):/.test(t)), `the missing KPI values check leaves the month's figures to their own check (${miss.length} lines)`);
 
   // Import › Needed for the workbook, with a link to the KPI results
   const need = await ev(() => [...document.querySelectorAll('#needList li')].map(li => li.textContent.replace(/\s+/g, ' ').trim()).find(t => /Month figures/.test(t)) || '');
-  ok(need === 'Month figures not typed: Service Level, AHT (1 person ranked without them) Warning Type them', `Needed for the workbook: "${need}"`);
+  ok(need === 'Month figures not found: Service Level, AHT (1 person ranked without them) Warning See them', `Needed for the workbook: "${need}"`);
   await p.click('#needList [data-go="kpi"]'); await p.waitForTimeout(300);
   const at = await ev(() => ({ step: window.__mc.state.step, tab: window.__mc.state.tab, box: ((document.querySelector('[data-figgaps]') || {}).textContent || '').replace(/\s+/g, ' ').trim() }));
   ok(at.step === 'review' && at.tab === 'kpi', `Type them opens Review › KPI results (${at.step} › ${at.tab})`);
-  ok(at.box === `Not typed yet: Service Level: left out for 1 person (${L.name}) · AHT: left out for 1 person (${L.name}).`, `the Month figures box says it: "${at.box}"`);
+  ok(at.box === `Not found in the month's uploads: Service Level: left out for 1 person (${L.name}) · AHT: left out for 1 person (${L.name}).`, `the Month figures box says it: "${at.box}"`);
 
   // their KPI card
   await ev(x => window.__mc.openPerson(x), Lid); await p.waitForTimeout(400);
   const hint = await ev(() => ((document.querySelector('[data-figmiss]') || {}).textContent || '').replace(/\s+/g, ' ').trim());
-  ok(hint === "Service Level, AHT: the month's figure, and none is typed for Nov 2026. Type it in Review › KPI results › Month figures; until then the final ranking uses the other KPIs.", `their KPI card says it: "${hint}"`);
+  ok(hint === "Service Level, AHT: the month's figure, and Cadence found none in Nov 2026's uploads. It comes from the Daily run or the quality sheet's Month figures table (or type it in Review › KPI results › Month figures); until then the final ranking uses the other KPIs.", `their KPI card says it: "${hint}"`);
   await p.screenshot({ path: path.join(out, 'figwarn-card.png') });
   await p.keyboard.press('Escape');
 
@@ -65,7 +65,7 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '�
   await p.waitForTimeout(400);
   const after = await ev(x => { const S = window.__mc.state, K = S.kpi.get(x), r = id => K.res.rows.find(z => z.k.id === id); return { note: !!(S.notes || []).find(n => n.id === 'kpi:figs'), aht: [r('aht').v, r('aht').s], sl: [r('sl').v, r('sl').s], need: [...document.querySelectorAll('#needList li')].map(li => li.textContent.replace(/\s+/g, ' ').trim()).find(t => /month's figures|Month figures/.test(t)) || '' }; }, Lid);
   ok(!after.note && after.aht[0] === 152 && after.aht[1] === 'fig' && after.sl[0] === 0.86 && after.sl[1] === 'fig', `the figures typed: no check, the leader takes them · ${JSON.stringify(after)}`);
-  ok(after.need === "The month's figures are typed", `Needed for the workbook: "${after.need}"`);
+  ok(after.need === "The month's figures are in", `Needed for the workbook: "${after.need}"`);
   ok(!errs.length, errs.length ? 'page errors: ' + errs.join(' | ') : 'no page errors');
   await b.close();
   console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);

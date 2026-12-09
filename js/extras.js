@@ -118,10 +118,34 @@ function ksrcRowK(k, p, r) {
 function csatOwn(k, p) { const Q = k && p ? state.quality[k] : null, x = Q && Q.csatRows ? Q.csatRows[p._id] : null; return x && typeof x.v === 'number' && Number.isFinite(x.v) ? x.v : null; }
 /** DRC-CSAT is the same for every agent: one number per month, typed once (null when nobody typed it) */
 function csatAll(k) { const Q = k ? state.quality[k] : null, v = Q ? Q.csat : null; return typeof v === 'number' && Number.isFinite(v) ? v : null; }
+/** the CSAT file's overall for a month: every agent's score weighted by their responses (the plain average when it has no counts) */
+function csatOverall(k) {
+  const Q = k ? state.quality[k] : null; if (!Q || !Q.csatSrc) return null;
+  const L = [...Object.values(Q.csatRows || {}), ...(Q.csatLeft || [])].filter(x => x && typeof x.v === 'number' && Number.isFinite(x.v)); if (!L.length) return null;
+  const w = L.reduce((a, x) => a + (+x.c > 0 ? +x.c : 0), 0);
+  return w ? L.reduce((a, x) => a + x.v * (+x.c > 0 ? +x.c : 0), 0) / w : L.reduce((a, x) => a + x.v, 0) / L.length;
+}
+/** DRC-CSAT for someone the CSAT file does not have (9 December 2026). On the Champions' card it is the agent's own: with the month's
+    CSAT file in, a FRiENDi or FRiENDi Pay agent is not counted yet (NA; the file has the FRiENDi agents who took Virgin's Urdu calls),
+    anyone else takes the month's one score typed on Quality. On the other cards (Complaint team, the Quality and Digital people, the
+    managers) it is the floor's: the one score typed on Quality, else the quality sheet's figure (the person's brand's on a card of their
+    brand), else the CSAT file's overall */
+function csatFor(k, card, p, r) {
+  const Q = k ? state.quality[k] : null, typed = csatAll(k), brand = normBrand((p && p.brand) || (r && r.brand)), ck = p ? cardKeyOf(p, k) : normSpace(r && r.team);
+  if (ck === 'CC') return Q && Q.csatSrc && /^Friendi/.test(brand) ? Kpi.NA : typed;
+  if (typed != null) return typed;
+  const A = autoFigs(k).csat, num = v => typeof v === 'number' && Number.isFinite(v);
+  if (A) {
+    if (card && card.scope === 'brand' && num(A[brand])) return A[brand];
+    if (num(A.all)) return A.all;
+    const L = ['Virgin', 'Friendi', 'Friendi Pay'].map(b => A[b]).filter(num); if (L.length) return L.reduce((a, v) => a + v, 0) / L.length;
+  }
+  return csatOverall(k);
+}
 function fileValues(card, k, p, r) {
-  const fr = kpiFileRowK(k, p, r), q = p ? qRow(k, p._id) : null, out = {}, csat = csatAll(k);
+  const fr = kpiFileRowK(k, p, r), q = p ? qRow(k, p._id) : null, out = {};
   for (const kk of card.kpis) if (kk.src === 'file') {
-    if (kk.id === 'csat') { const own = csatOwn(k, p); if (own != null) { out.csat = own; continue; } if (csat != null) { out.csat = csat; continue; } }   // their own CSAT (the CSAT file), else the month's typed score
+    if (kk.id === 'csat') { const own = csatOwn(k, p); if (own != null) { out.csat = own; continue; } const v = csatFor(k, card, p, r); if (v != null) { out.csat = v; continue; } }   // their own CSAT (the CSAT file), else csatFor
     const fromQ = q && q.kpi ? q.kpi[kk.id] : null, fromF = Kpi.fileValue(kk, fr && fr.cols);
     out[kk.id] = ownerOf(kk) === 'quality' ? (fromQ != null ? fromQ : fromF) : (fromF != null ? fromF : fromQ);
     if (out[kk.id] == null) { const xr = ksrcRowK(k, p, r); out[kk.id] = Kpi.fileValue(kk, xr && xr.cols); }   // what the KPI file has not: a team's own workbook (the CT file's Utilization)
@@ -133,9 +157,57 @@ function fileValues(card, k, p, r) {
 // whole floor (Service Level, Floor QoS, AHT of the brand…), typed once a month. khand/<month>: { pid: { kpiId: value | 'NA' } } —
 // a value typed for one person (Staff Satisfaction, Digital projects, Team Performance…), which wins over every other source.
 const FIG_COLS = ['Virgin', 'Friendi', 'Friendi Pay', 'all'];
+// ---------------------------------------------------------------- the month's figures Cadence works out itself (9 December 2026)
+// The incentive workbook's brand table, from the month's uploads, so nobody has to type it: Resources Adherence = each brand's CC
+// agents' average adherence (Genesys); the Digital manager's Utilization = the SM team's average adherence (Genesys); each brand's
+// AHT and Service Level = the brands' history of the Daily run (the month's row, else the average of its days, as the brand emails
+// count a month; AHT for Virgin and FRiENDi, as the workbook averages it); Floor QoS / Empowerment, the resolution times and any figure
+// written there = the Month figures table of the quality sheet (Quality: Q.figs), which wins over the others. A figure typed in Review ›
+// KPI results › Month figures wins over all of them.
+const FIG_DAILY = [['virgin', 'Virgin'], ['friendi', 'Friendi'], ['fpay', 'Friendi Pay']];
+let figAutoMemo = null;
+/** the month's people with their adherence and scorecard: the month being built (its exports), else the month's saved rows */
+function figPeople(k) {
+  if (state.model && k === monthKey()) return state.model.filter(m => m.shown).map(m => ({ adh: m.avg, brand: normBrand(m.p.brand), ck: cardKeyOf(m.p, k) }));
+  const D = monthData(k); if (!D || D.final) return [];
+  const byId = new Map(), byName = new Map(); for (const p of rosterRows()) { const id = Core.cleanId((effP(p._id) || p).nid); if (id) byId.set(id, p); byName.set(normName(p.name), p); }
+  return (D.rows || []).map(r => { const p = (r.id && byId.get(String(r.id))) || byName.get(normName(r.n)) || null; return { adh: r.adh, brand: normBrand((p && p.brand) || r.brand), ck: p ? cardKeyOf(p, k) : cardFor(r.team, k) ? normSpace(r.team) : '' }; });
+}
+/** the month's figures worked out from its uploads: { kpiId: { Virgin, Friendi, 'Friendi Pay', all, why: { column: where from } } } */
+function autoFigs(k) {
+  const sig = [k, state.ver, state.histVer, state.finVer, state.rulesVer, state.qualityVer, state.dailyVer, state.roster.length, state.model ? state.model.length : 0, typeof RB !== 'undefined' && RB.lastSaved ? +RB.lastSaved.at : 0].join('|');
+  if (figAutoMemo && figAutoMemo.sig === sig && figAutoMemo.model === state.model) return figAutoMemo.out;   // new exports make a new model
+  const out = {}, num = v => typeof v === 'number' && Number.isFinite(v), avg = L => L.reduce((a, v) => a + v, 0) / L.length;
+  const put = (id, col, v, why) => { if (!num(v)) return; const o = out[id] = out[id] || { why: {} }; o[col] = v; o.why[col] = why; };
+  // Genesys: the CC agents' adherence of each brand, the SM team's
+  const P = k ? figPeople(k) : [];
+  for (const b of ['Virgin', 'Friendi', 'Friendi Pay']) { const L = P.filter(x => x.ck === 'CC' && x.brand === b && num(x.adh)).map(x => x.adh); if (L.length) put('radh', b, avg(L), `the average adherence of ${plural(L.length, `${b === 'Friendi' ? 'FRiENDi' : b === 'Friendi Pay' ? 'FRiENDi Pay' : b} CC agent`)} (Genesys)`); }
+  const sm = P.filter(x => x.ck === 'SM' && num(x.adh)).map(x => x.adh); if (sm.length) put('util', 'all', avg(sm), `the SM team's average adherence (${plural(sm.length, 'agent')}, Genesys)`);
+  // the Daily run: each brand's month
+  let H = null; try { H = typeof rbHist === 'function' ? rbHist() : state.dhist; } catch (e) { H = state.dhist; }
+  for (const [key, b] of k ? FIG_DAILY : []) {
+    const V = ((H || {})[key] || {}).voice || {}, mrow = (V.monthly || []).find(r => r && r.date === k + '-01'), days = (V.daily || []).filter(r => r && typeof r.date === 'string' && r.date.startsWith(k + '-'));
+    const lab = b === 'Friendi' ? 'FRiENDi' : b === 'Friendi Pay' ? 'FRiENDi Pay' : b;
+    for (const f of ['sl', 'aht']) {
+      if (f === 'aht' && b === 'Friendi Pay') continue;
+      if (mrow && num(mrow[f])) { put(f, b, mrow[f], `${lab}'s month in the brands' history (Daily run)`); continue; }
+      const L = days.map(r => r[f]).filter(num); if (L.length) put(f, b, avg(L), `the average of ${plural(L.length, 'day')} of ${lab} in the Daily run`);
+    }
+  }
+  // the quality sheet's Month figures table: written, so it wins
+  const Q = k ? state.quality[k] : null, QF = Q && Q.figs && typeof Q.figs === 'object' ? Q.figs : null;
+  if (QF) for (const [id, row] of Object.entries(QF)) for (const [col, v] of Object.entries(row || {})) if (FIG_COLS.includes(col)) put(id, col, v, `the quality sheet${Q.figsSrc ? ` (${Q.figsSrc})` : ''}`);
+  figAutoMemo = { sig, out, model: state.model }; return out;
+}
+/** a figure's row for a month: each column typed in Month figures, else worked out (autoFigs) */
+function figRow(k, id) {
+  const T = (state.kfig[k] || {})[id] || null, A = autoFigs(k)[id] || null; if (!T && !A) return null;
+  const out = {}; for (const c of FIG_COLS) { const t = T ? T[c] : undefined; if (t === Kpi.NA || (typeof t === 'number' && Number.isFinite(t))) out[c] = t; else if (A && typeof A[c] === 'number') out[c] = A[c]; }
+  return Object.keys(out).length ? out : null;
+}
 /** the figure a KPI of a card takes for a person: their brand's (scope 'brand'), else all brands (typed, or the brands' average) */
 function figValue(kk, card, k, p, r) {
-  const F = state.kfig[k], f = F && F[kk.id]; if (!f) return null;
+  const f = figRow(k, kk.id); if (!f) return null;
   const num = v => (v === Kpi.NA || (typeof v === 'number' && Number.isFinite(v)) ? v : null);
   if (card && card.scope === 'brand') { const v = num(f[normBrand((p && p.brand) || (r && r.brand))]); if (v != null) return v; }
   if (num(f.all) != null) return f.all;

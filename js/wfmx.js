@@ -237,6 +237,7 @@ async function wsDrop(files) {
     if (state.ws === 'results' && K.old) { old.push(f); continue; }
     if (state.ws === 'quality' && v.kind === 'evalBook' && canQuality()) { const ok = await tryEvalFile({ name: f.name, file: f }, null, qMonthNow()); if (ok) continue; }
     if (state.ws === 'quality' && canQuality() && /\.(xlsx|xlsm|xlsb)$/i.test(f.name) && await tryCsatFile({ name: f.name, file: f }, qMonthNow())) continue;   // the DRC-CSAT results, with the EVAL or alone
+    if (state.ws === 'quality' && canQuality() && /\.(xlsx|xlsm|xlsb)$/i.test(f.name) && await tryFigsFile({ name: f.name, file: f }, qMonthNow())) continue;   // a Month figures table alone
     what.push({ file: f, v });
   }
   if (rb.length) { if (state.wfmTab !== 'run') { state.wfmTab = 'run'; renderWs(); } rbAddFiles(rb); }

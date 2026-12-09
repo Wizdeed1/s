@@ -2933,6 +2933,9 @@ details.upddone[open] > summary { margin-bottom: 6px; }
 .rsvdel { margin-top: var(--s2); }
 .rsvdel .ilist { margin-top: 6px; }
 
+/* ---- Month figures: a figure Cadence worked out from the month's uploads shows as the input's placeholder, set apart from typed ones */
+.kxcard .cell.figauto::placeholder { color: var(--muted); font-style: italic; opacity: 1; }
+
 /* ------------------------------------------------------------------------------------------------------------- WFM › Report builder (the analysts) and WFM › Daily emails (the WFM manager) */
 .rb { display: grid; gap: 18px; min-width: 0; }
 .rbgrid { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }
@@ -15002,6 +15005,55 @@ function defApply(teams, plan, picked, o = {}) {
   }
   return n;
 }
+// ---------------------------------------------------------------- the month's figures written in a sheet (the quality sheet's table)
+// Two layouts: a table with a column per brand (Figure | Virgin | FRiENDi | FRiENDi Pay | All brands), or the incentive workbook's
+// brand table (one row per figure with the brand in its label, the value last: "Virgin AHT | 150 | 2:38"). A label names the KPI
+// (Complaints resolution time before any other resolution time; "Floor Empowerment" alone is not Floor QoS); averages, team
+// performances and the TKT evaluation are not read (Cadence works them out).
+const FIG_LBL = [['cresp', /complain/i, /resol/i], ['dres', /resolution/i], ['fqos', /quality\s*of\s*service|\bqos\b/i], ['aht', /\baht\b|handl(e|ing)\s*time/i],
+  ['sl', /\bsla\b|service\s*level/i], ['radh', /adher/i], ['util', /utili[sz]/i], ['csat', /drc[\s-]*c[\s-]*sat|\bc[\s-]*sat\b|\bfcr\b/i]];
+const FIG_UNIT = { cresp: 'pct', dres: 'sec', fqos: 'pct', aht: 'sec', sl: 'pct', radh: 'pct', util: 'pct', csat: 'pct' };
+/** the KPI a figure's label names, or null */
+function figOf(t) { const s = normSpace(t); if (!s) return null; for (const [id, a, b] of FIG_LBL) if (a.test(s) && (!b || b.test(s))) return id; return null; }
+/** the brand a label or a column heading names: 'Virgin', 'Friendi', 'Friendi Pay', or 'all' (none, both, or all brands) */
+function figBrand(t) {
+  const s = normSpace(t), pay = /f\s*-?\s*pay\b|friendi\s*pay/i.test(s), fr = /\bfr\w{0,3}di\b/i.test(s), vi = /virgin/i.test(s);
+  return pay ? 'Friendi Pay' : fr && vi ? 'all' : fr ? 'Friendi' : vi ? 'Virgin' : 'all';
+}
+/** a sheet's month figures -> { figs: { kpiId: { Virgin, Friendi, 'Friendi Pay', all } }, n } (percentages as 0.85, times in seconds),
+    or null when it has none */
+function readFigs(sheets) {
+  const figs = {}; let n = 0;
+  // the Digital team's resolution time typed as a number is in minutes (27); a time ("27:00", an Excel 0:27) is read as a time
+  const mins = (id, raw) => id === 'dres' && ((typeof raw === 'number' && raw >= 1) || (typeof raw === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(raw)));
+  const put = (id, col, raw) => {
+    const v0 = mins(id, raw) ? +raw * 60 : normValue({ id, unit: FIG_UNIT[id] }, raw); if (v0 == null || v0 === NA) return;
+    (figs[id] = figs[id] || {})[col] = FIG_UNIT[id] === 'pct' ? Math.round(v0 * 1e6) / 1e6 : Math.round(v0 * 1000) / 1000; n++;   // 94.2% is 0.942
+  };
+  const isVal = v => (typeof v === 'number' && Number.isFinite(v)) || v instanceof Date || (typeof v === 'string' && /^\s*\d+([.:]\d+)*\s*%?\s*$/.test(v));
+  for (const S of sheets || []) {
+    const R = (S && S.rows) || [];
+    // a heading row with a column per brand
+    const hi = R.findIndex(r => r && r.filter(v => /^(virgin|fr\w{0,3}di|f(riendi)?\s*pay|all( brands)?)$/i.test(normSpace(v))).length >= 2);
+    if (hi >= 0) {
+      const H = R[hi].map(v => normSpace(v)), cols = H.map((h, c) => (/^(virgin|fr\w{0,3}di|f(riendi)?\s*pay|all( brands)?)$/i.test(h) ? [c, figBrand(h)] : null)).filter(Boolean), c0 = Math.min(...cols.map(x => x[0]));
+      for (const r of R.slice(hi + 1)) {
+        if (!r) continue; const lab = r.slice(0, c0).map(v => normSpace(v)).filter(Boolean).join(' '), id = figOf(lab); if (!id) continue;
+        for (const [c, b] of cols) if (isVal(r[c])) put(id, b, r[c]);
+      }
+      continue;
+    }
+    // the workbook's brand table: the label (with its brand) and the value last on the row; only short rows (a label, a target, a
+    // value), never a person's row of an EVAL sheet
+    for (const r of R) {
+      if (!r || r.filter(v => v != null && v !== '').length > 4) continue;
+      const li = r.findIndex(v => typeof v === 'string' && normSpace(v).length <= 60 && figOf(v)); if (li < 0) continue;
+      const rest = r.slice(li + 1), vi = rest.map((v, i) => (isVal(v) ? i : -1)).filter(i => i >= 0).pop(); if (vi == null) continue;
+      const lab = normSpace(r[li]); put(figOf(lab), figBrand(lab), rest[vi]);
+    }
+  }
+  return n ? { figs, n } : null;
+}
 function validate(cards) {
   const issues = [];
   for (const [t, c] of Object.entries(cards.teams)) {
@@ -15015,7 +15067,7 @@ function validate(cards) {
   return issues;
 }
 return { DEFAULTS: () => clone(DEFAULTS), SRC, NA, isRoleCard, bookPairs, clockSec, rank, score, normValue, fmtVal, rankedVal, bandText, target, readFile, fileValue, key, validate,
-  readDefs, defBand, defTarget, defPlan, defApply,
+  readDefs, defBand, defTarget, defPlan, defApply, readFigs, figOf, figBrand,
   COUNT0: () => clone(COUNT0), normCount, fromSaved, countDiff, countDays, penalty, dayRulesKey, DAY_CODES, CODES, dayCode, bandOf, bandVal };
 })(typeof Core !== 'undefined' ? Core : require('./core.js'));
 if (typeof module !== 'undefined') module.exports = Kpi;
@@ -27638,7 +27690,7 @@ function kpiCardHtml(pid) {
     </tbody></table>
     <div class="kpisum"><div><b>${esc(S.finalRank)}</b><span>Final ranking</span></div><div><b>${esc(S.finalPct)}</b><span>Final %</span></div><div><b>${S.actual ?? '–'} / ${S.sched ?? '–'}</b><span>Actual / scheduled days (${esc(S.daysPct)})</span></div>${srHidden() ? '' : `<div><b>${srWhole(r.target) ?? '–'}</b><span>Incentive target (SR)</span></div><div class="earned"><b>${srWhole(r.earned) ?? '–'}</b><span>Earned (SR)</span></div>`}</div>${r.elig && !r.elig.ok ? `<p class="hint warnline">Not eligible for the incentive: ${esc(r.elig.why.join(', '))}.${srHidden() ? '' : ` Calculated ${srWhole(r.earnedCalc) ?? '–'} SR; the senior manager can override it.`}</p>` : ''}</div>
     ${(L => { const fig = new Set(r.rows.filter(x => x.k.fig && !x.na && x.r == null).map(x => x.k.name)), rest = L.filter(n => !fig.has(n));
-      return (fig.size ? `<p class="hint warnline" data-figmiss>${esc([...fig].join(', '))}: the month's figure, and none is typed for ${esc(ymLabel(monthKey()))}. Type it in Review › KPI results › Month figures; until then the final ranking uses the other KPIs.</p>` : '')
+      return (fig.size ? `<p class="hint warnline" data-figmiss>${esc([...fig].join(', '))}: the month's figure, and Cadence found none in ${esc(ymLabel(monthKey()))}'s uploads. It comes from the Daily run or the quality sheet's Month figures table (or type it in Review › KPI results › Month figures); until then the final ranking uses the other KPIs.</p>` : '')
         + (rest.length ? `<p class="hint warnline">Missing: ${esc(rest.join(', '))}. The final ranking uses the other KPIs until ${rest.length > 1 ? 'they have a value' : 'it has a value'}: from the quality EVAL, or typed in Review › KPI results (one person's value).</p>` : ''); })(r.missing)}
     <div class="formbtns" style="margin-top:8px"><button class="btn sm" data-kpipdf="${esc(pid)}">PDF card</button><button class="btn sm" data-kpicopy="${esc(pid)}">Copy for email</button><button class="btn sm" data-kpixl="${esc(pid)}">Excel</button></div></section>`;
 }
@@ -27655,8 +27707,8 @@ function kpiNotes(add) {
   const mm = rulesFor(monthKey()).elig.minMonths, noJoin = mm > 0 ? shown.filter(m => cardOf(m.p, monthKey()) && !m.p.joined) : [];
   if (noJoin.length) add({ id: 'kpi:nojoin', sev: 'info', group: 'Scorecards', go: 'hiredates', title: `No joining date for ${plural(noJoin.length, 'person', 'people')}`, body: `The incentive starts after ${mm} months in the job, counted from the joining date on the roster. Without one the rule is not checked: ${noJoin.slice(0, 6).map(m => m.exp).join(', ')}${noJoin.length > 6 ? ` and ${noJoin.length - 6} more` : ''}. Add it on each person's page (Edit), or import HR's hire date file on People › Import roster (only the joining dates change).` });
   const G = figGaps();
-  if (G.size) add({ id: 'kpi:figs', sev: 'warn', group: 'KPI results', go: 'kpi', title: `Month figures not typed: ${[...G.values()].map(g => g.k.name).join(', ')}`,
-    body: 'These KPIs rank one number of the whole floor for the month, per brand (the incentive workbook has them under the Virgin sheet). With none typed, the KPI is left out and the others make the final ranking: nobody is ranked on their own AHT or a KPI file column instead. Type them in Review › KPI results › Month figures.',
+  if (G.size) add({ id: 'kpi:figs', sev: 'warn', group: 'KPI results', go: 'kpi', title: `Month figures not found: ${[...G.values()].map(g => g.k.name).join(', ')}`,
+    body: 'These KPIs rank one number of the whole floor for the month, per brand. Cadence works them out from the month\'s uploads (Resources Adherence and the Digital manager\'s Utilization from the Genesys adherence, AHT and Service Level from the Daily run, Floor QoS / Empowerment and the resolution times from the Month figures table of the quality sheet), and found none for these. Until there is one, the KPI is left out and the others make the final ranking: nobody is ranked on their own AHT instead. Run the Daily run for the month\'s days, drop the quality sheet with its Month figures table, or type the figure in Review › KPI results › Month figures.',
     list: figGapLines(G) });
   const miss = new Map();
   for (const K of state.kpi.values()) for (const x of K.res.rows) if (x.r == null && !(x.k.fig && !['fig', 'hand'].includes(x.s))) { if (!miss.has(x.k.name)) miss.set(x.k.name, []); miss.get(x.k.name).push(K.m.exp); }
@@ -27751,7 +27803,15 @@ function renderKpiExtra() {
   if (!state.ctx) { el.innerHTML = ''; return; }
   const k = monthKey(), can = canKx(), F = state.kfig[k] || {}, H = state.khand[k] || {}, L = figKpis(k), CT = curCards(k).teams || {};
   const cols = [['Virgin', 'Virgin'], ['Friendi', 'FRiENDi'], ['Friendi Pay', 'FRiENDi Pay'], ['all', 'All brands']];
-  const figs = L.length ? `<div class="tablewrap formtab"><table><thead><tr><th>KPI</th>${cols.map(([, l]) => `<th class="r">${esc(l)}</th>`).join('')}<th>Used by</th></tr></thead><tbody>${L.map(({ k: kk, cards }) => `<tr><td>${esc(kk.name)}<br><small class="subtle">${esc(kk.unit === 'pct' ? '%' : kk.unit === 'sec' ? 'seconds or m:ss' : kk.unit)}</small></td>${cols.map(([c, l]) => `<td><input class="cell r" data-kfig="${esc(kk.id)}|${esc(c)}" value="${esc(kxIn(kk, F[kk.id] ? F[kk.id][c] : null))}" placeholder="–" inputmode="decimal" aria-label="${esc(kk.name)}, ${esc(l)}"${can ? '' : ' disabled'}></td>`).join('')}<td><small>${esc(cards.join(', '))}</small></td></tr>`).join('')}</tbody></table></div>` : '<p class="subtle">No scorecard takes a month figure.</p>';
+  // each figure Cadence works out from the month's uploads shows in grey (where from: on hover); a number typed over it wins
+  const A = autoFigs(k), num = v => typeof v === 'number' && Number.isFinite(v);
+  const cell = (kk, c, l) => {
+    const T = F[kk.id] || {}, AU = A[kk.id] || {}, row = figRow(k, kk.id) || {}, B = FIG_COLS.slice(0, 3).map(b => row[b]).filter(num);
+    const auto = c === 'all' && !num(AU.all) ? (B.length ? B.reduce((a, v) => a + v, 0) / B.length : null) : AU[c] ?? null, why = (AU.why || {})[c] || (c === 'all' && auto != null ? 'the average of the brands' : '');
+    const typed = T[c] != null && T[c] !== '';
+    return `<td><input class="cell r${auto != null && !typed ? ' figauto' : ''}" data-kfig="${esc(kk.id)}|${esc(c)}" value="${esc(kxIn(kk, typed ? T[c] : null))}" placeholder="${esc(auto != null ? kxIn(kk, Math.round(auto * (kk.unit === 'pct' ? 1e4 : 10)) / (kk.unit === 'pct' ? 1e4 : 10)) : '–')}"${why ? ` title="${esc(`Worked out by Cadence: ${why}${typed ? ' (the number typed is used instead)' : ''}`)}"` : ''} inputmode="decimal" aria-label="${esc(kk.name)}, ${esc(l)}${auto != null && !typed ? `, worked out ${esc(kxIn(kk, auto))}` : ''}"${can ? '' : ' disabled'}></td>`;
+  };
+  const figs = L.length ? `<div class="tablewrap formtab"><table><thead><tr><th>KPI</th>${cols.map(([, l]) => `<th class="r">${esc(l)}</th>`).join('')}<th>Used by</th></tr></thead><tbody>${L.map(({ k: kk, cards }) => `<tr><td>${esc(kk.name)}<br><small class="subtle">${esc(kk.unit === 'pct' ? '%' : kk.unit === 'sec' ? 'seconds or m:ss' : kk.unit)}</small></td>${cols.map(([c, l]) => cell(kk, c, l)).join('')}<td><small>${esc(cards.join(', '))}</small></td></tr>`).join('')}</tbody></table></div>` : '<p class="subtle">No scorecard takes a month figure.</p>';
   // typed by hand: one value for one person, for any KPI of their card
   const people = [...state.kpi.values()].sort((a, b) => cardOrder(a.ck, b.ck) || a.m.exp.localeCompare(b.m.exp));
   if (!people.some(K => K.m.p._id === state.khPid)) state.khPid = people[0] ? people[0].m.p._id : '';
@@ -27762,8 +27822,8 @@ function renderKpiExtra() {
       <select class="cell" data-khk aria-label="KPI">${cur ? cur.card.kpis.map(kk => `<option value="${esc(kk.id)}">${esc(kk.name)}</option>`).join('') : ''}</select>
       <input class="cell" data-khv placeholder="91% or NA" aria-label="Value" spellcheck="false"><button class="btn sm" data-khadd>Add</button></div>` : ''}
     ${list.length ? `<div class="tablewrap"><table><thead><tr><th>Name</th><th>KPI</th><th class="r">Value</th>${can ? '<th></th>' : ''}</tr></thead><tbody>${list.map(x => `<tr><td dir="auto">${esc(x.name)}</td><td>${esc(x.kpi)}</td><td class="r num">${esc(x.val)}</td>${can ? `<td><button class="rowbtn danger" data-khdel="${esc(x.pid)}|${esc(x.id)}" aria-label="Remove ${esc(x.kpi)} of ${esc(x.name)}">Remove</button></td>` : ''}</tr>`).join('')}</tbody></table></div>` : '<p class="subtle">Nothing typed by hand this month.</p>'}`;
-  const G = figGaps(), gapLine = G.size ? `<p class="hint warnline" data-figgaps>Not typed yet: ${esc(figGapLines(G, 6).join(' · '))}.</p>` : '';
-  el.innerHTML = `<section class="card kxcard"><div class="cardhead"><div><h2>Month figures · ${esc(ymLabel(k))}</h2><p class="cap">One number per brand for the KPIs that rank a figure of the whole floor (Service Level, Floor QoS, AHT…). A card of the person's brand takes their brand's; the others take All brands, or the brands' average when it is empty. Type % values as 88.5%, seconds as 152 or 2:32.</p></div></div>${gapLine}${figs}</section>
+  const G = figGaps(), gapLine = G.size ? `<p class="hint warnline" data-figgaps>Not found in the month's uploads: ${esc(figGapLines(G, 6).join(' · '))}.</p>` : '';
+  el.innerHTML = `<section class="card kxcard"><div class="cardhead"><div><h2>Month figures · ${esc(ymLabel(k))}</h2><p class="cap">One number per brand for the KPIs that rank a figure of the whole floor. Cadence works them out from the month's uploads (in grey; hover for where from): Resources Adherence and the Digital manager's Utilization from the Genesys adherence, AHT and Service Level from the Daily run, Floor QoS / Empowerment and the resolution times from the Month figures table of the quality sheet. Type a number only to use another one (88.5%, seconds as 152 or 2:32). A card of the person's brand takes their brand's; the others take All brands, or the brands' average.</p></div></div>${gapLine}${figs}</section>
     <section class="card kxcard"><div class="cardhead"><div><h2>Typed by hand · ${esc(ymLabel(k))}</h2><p class="cap">A value for one person that is in no file: Staff Satisfaction, Digital projects, CST compliance, a Team Performance given by the senior manager… It wins over every other source. NA = does not apply this month (${esc(countFor(k).na === 'scale' ? 'left out' : 'counts as ranking 5')}).</p></div></div>${hand}</section>`;
 }
 $('kpiExtra').addEventListener('change', e => {
@@ -31990,10 +32050,34 @@ function ksrcRowK(k, p, r) {
 function csatOwn(k, p) { const Q = k && p ? state.quality[k] : null, x = Q && Q.csatRows ? Q.csatRows[p._id] : null; return x && typeof x.v === 'number' && Number.isFinite(x.v) ? x.v : null; }
 /** DRC-CSAT is the same for every agent: one number per month, typed once (null when nobody typed it) */
 function csatAll(k) { const Q = k ? state.quality[k] : null, v = Q ? Q.csat : null; return typeof v === 'number' && Number.isFinite(v) ? v : null; }
+/** the CSAT file's overall for a month: every agent's score weighted by their responses (the plain average when it has no counts) */
+function csatOverall(k) {
+  const Q = k ? state.quality[k] : null; if (!Q || !Q.csatSrc) return null;
+  const L = [...Object.values(Q.csatRows || {}), ...(Q.csatLeft || [])].filter(x => x && typeof x.v === 'number' && Number.isFinite(x.v)); if (!L.length) return null;
+  const w = L.reduce((a, x) => a + (+x.c > 0 ? +x.c : 0), 0);
+  return w ? L.reduce((a, x) => a + x.v * (+x.c > 0 ? +x.c : 0), 0) / w : L.reduce((a, x) => a + x.v, 0) / L.length;
+}
+/** DRC-CSAT for someone the CSAT file does not have (9 December 2026). On the Champions' card it is the agent's own: with the month's
+    CSAT file in, a FRiENDi or FRiENDi Pay agent is not counted yet (NA; the file has the FRiENDi agents who took Virgin's Urdu calls),
+    anyone else takes the month's one score typed on Quality. On the other cards (Complaint team, the Quality and Digital people, the
+    managers) it is the floor's: the one score typed on Quality, else the quality sheet's figure (the person's brand's on a card of their
+    brand), else the CSAT file's overall */
+function csatFor(k, card, p, r) {
+  const Q = k ? state.quality[k] : null, typed = csatAll(k), brand = normBrand((p && p.brand) || (r && r.brand)), ck = p ? cardKeyOf(p, k) : normSpace(r && r.team);
+  if (ck === 'CC') return Q && Q.csatSrc && /^Friendi/.test(brand) ? Kpi.NA : typed;
+  if (typed != null) return typed;
+  const A = autoFigs(k).csat, num = v => typeof v === 'number' && Number.isFinite(v);
+  if (A) {
+    if (card && card.scope === 'brand' && num(A[brand])) return A[brand];
+    if (num(A.all)) return A.all;
+    const L = ['Virgin', 'Friendi', 'Friendi Pay'].map(b => A[b]).filter(num); if (L.length) return L.reduce((a, v) => a + v, 0) / L.length;
+  }
+  return csatOverall(k);
+}
 function fileValues(card, k, p, r) {
-  const fr = kpiFileRowK(k, p, r), q = p ? qRow(k, p._id) : null, out = {}, csat = csatAll(k);
+  const fr = kpiFileRowK(k, p, r), q = p ? qRow(k, p._id) : null, out = {};
   for (const kk of card.kpis) if (kk.src === 'file') {
-    if (kk.id === 'csat') { const own = csatOwn(k, p); if (own != null) { out.csat = own; continue; } if (csat != null) { out.csat = csat; continue; } }   // their own CSAT (the CSAT file), else the month's typed score
+    if (kk.id === 'csat') { const own = csatOwn(k, p); if (own != null) { out.csat = own; continue; } const v = csatFor(k, card, p, r); if (v != null) { out.csat = v; continue; } }   // their own CSAT (the CSAT file), else csatFor
     const fromQ = q && q.kpi ? q.kpi[kk.id] : null, fromF = Kpi.fileValue(kk, fr && fr.cols);
     out[kk.id] = ownerOf(kk) === 'quality' ? (fromQ != null ? fromQ : fromF) : (fromF != null ? fromF : fromQ);
     if (out[kk.id] == null) { const xr = ksrcRowK(k, p, r); out[kk.id] = Kpi.fileValue(kk, xr && xr.cols); }   // what the KPI file has not: a team's own workbook (the CT file's Utilization)
@@ -32005,9 +32089,57 @@ function fileValues(card, k, p, r) {
 // whole floor (Service Level, Floor QoS, AHT of the brand…), typed once a month. khand/<month>: { pid: { kpiId: value | 'NA' } } —
 // a value typed for one person (Staff Satisfaction, Digital projects, Team Performance…), which wins over every other source.
 const FIG_COLS = ['Virgin', 'Friendi', 'Friendi Pay', 'all'];
+// ---------------------------------------------------------------- the month's figures Cadence works out itself (9 December 2026)
+// The incentive workbook's brand table, from the month's uploads, so nobody has to type it: Resources Adherence = each brand's CC
+// agents' average adherence (Genesys); the Digital manager's Utilization = the SM team's average adherence (Genesys); each brand's
+// AHT and Service Level = the brands' history of the Daily run (the month's row, else the average of its days, as the brand emails
+// count a month; AHT for Virgin and FRiENDi, as the workbook averages it); Floor QoS / Empowerment, the resolution times and any figure
+// written there = the Month figures table of the quality sheet (Quality: Q.figs), which wins over the others. A figure typed in Review ›
+// KPI results › Month figures wins over all of them.
+const FIG_DAILY = [['virgin', 'Virgin'], ['friendi', 'Friendi'], ['fpay', 'Friendi Pay']];
+let figAutoMemo = null;
+/** the month's people with their adherence and scorecard: the month being built (its exports), else the month's saved rows */
+function figPeople(k) {
+  if (state.model && k === monthKey()) return state.model.filter(m => m.shown).map(m => ({ adh: m.avg, brand: normBrand(m.p.brand), ck: cardKeyOf(m.p, k) }));
+  const D = monthData(k); if (!D || D.final) return [];
+  const byId = new Map(), byName = new Map(); for (const p of rosterRows()) { const id = Core.cleanId((effP(p._id) || p).nid); if (id) byId.set(id, p); byName.set(normName(p.name), p); }
+  return (D.rows || []).map(r => { const p = (r.id && byId.get(String(r.id))) || byName.get(normName(r.n)) || null; return { adh: r.adh, brand: normBrand((p && p.brand) || r.brand), ck: p ? cardKeyOf(p, k) : cardFor(r.team, k) ? normSpace(r.team) : '' }; });
+}
+/** the month's figures worked out from its uploads: { kpiId: { Virgin, Friendi, 'Friendi Pay', all, why: { column: where from } } } */
+function autoFigs(k) {
+  const sig = [k, state.ver, state.histVer, state.finVer, state.rulesVer, state.qualityVer, state.dailyVer, state.roster.length, state.model ? state.model.length : 0, typeof RB !== 'undefined' && RB.lastSaved ? +RB.lastSaved.at : 0].join('|');
+  if (figAutoMemo && figAutoMemo.sig === sig && figAutoMemo.model === state.model) return figAutoMemo.out;   // new exports make a new model
+  const out = {}, num = v => typeof v === 'number' && Number.isFinite(v), avg = L => L.reduce((a, v) => a + v, 0) / L.length;
+  const put = (id, col, v, why) => { if (!num(v)) return; const o = out[id] = out[id] || { why: {} }; o[col] = v; o.why[col] = why; };
+  // Genesys: the CC agents' adherence of each brand, the SM team's
+  const P = k ? figPeople(k) : [];
+  for (const b of ['Virgin', 'Friendi', 'Friendi Pay']) { const L = P.filter(x => x.ck === 'CC' && x.brand === b && num(x.adh)).map(x => x.adh); if (L.length) put('radh', b, avg(L), `the average adherence of ${plural(L.length, `${b === 'Friendi' ? 'FRiENDi' : b === 'Friendi Pay' ? 'FRiENDi Pay' : b} CC agent`)} (Genesys)`); }
+  const sm = P.filter(x => x.ck === 'SM' && num(x.adh)).map(x => x.adh); if (sm.length) put('util', 'all', avg(sm), `the SM team's average adherence (${plural(sm.length, 'agent')}, Genesys)`);
+  // the Daily run: each brand's month
+  let H = null; try { H = typeof rbHist === 'function' ? rbHist() : state.dhist; } catch (e) { H = state.dhist; }
+  for (const [key, b] of k ? FIG_DAILY : []) {
+    const V = ((H || {})[key] || {}).voice || {}, mrow = (V.monthly || []).find(r => r && r.date === k + '-01'), days = (V.daily || []).filter(r => r && typeof r.date === 'string' && r.date.startsWith(k + '-'));
+    const lab = b === 'Friendi' ? 'FRiENDi' : b === 'Friendi Pay' ? 'FRiENDi Pay' : b;
+    for (const f of ['sl', 'aht']) {
+      if (f === 'aht' && b === 'Friendi Pay') continue;
+      if (mrow && num(mrow[f])) { put(f, b, mrow[f], `${lab}'s month in the brands' history (Daily run)`); continue; }
+      const L = days.map(r => r[f]).filter(num); if (L.length) put(f, b, avg(L), `the average of ${plural(L.length, 'day')} of ${lab} in the Daily run`);
+    }
+  }
+  // the quality sheet's Month figures table: written, so it wins
+  const Q = k ? state.quality[k] : null, QF = Q && Q.figs && typeof Q.figs === 'object' ? Q.figs : null;
+  if (QF) for (const [id, row] of Object.entries(QF)) for (const [col, v] of Object.entries(row || {})) if (FIG_COLS.includes(col)) put(id, col, v, `the quality sheet${Q.figsSrc ? ` (${Q.figsSrc})` : ''}`);
+  figAutoMemo = { sig, out, model: state.model }; return out;
+}
+/** a figure's row for a month: each column typed in Month figures, else worked out (autoFigs) */
+function figRow(k, id) {
+  const T = (state.kfig[k] || {})[id] || null, A = autoFigs(k)[id] || null; if (!T && !A) return null;
+  const out = {}; for (const c of FIG_COLS) { const t = T ? T[c] : undefined; if (t === Kpi.NA || (typeof t === 'number' && Number.isFinite(t))) out[c] = t; else if (A && typeof A[c] === 'number') out[c] = A[c]; }
+  return Object.keys(out).length ? out : null;
+}
 /** the figure a KPI of a card takes for a person: their brand's (scope 'brand'), else all brands (typed, or the brands' average) */
 function figValue(kk, card, k, p, r) {
-  const F = state.kfig[k], f = F && F[kk.id]; if (!f) return null;
+  const f = figRow(k, kk.id); if (!f) return null;
   const num = v => (v === Kpi.NA || (typeof v === 'number' && Number.isFinite(v)) ? v : null);
   if (card && card.scope === 'brand') { const v = num(f[normBrand((p && p.brand) || (r && r.brand))]); if (v != null) return v; }
   if (num(f.all) != null) return f.all;
@@ -32727,19 +32859,20 @@ async function tryEvalFile(it, notes, kForce) {
   const ev = parseEval(sheets, it.name); if (!ev) return false;
   if (!canQuality()) { notes && notes.push({ bad: true }); toast('This is the quality team\'s Final EVAL. The quality team (or an analyst) drops it.'); return true; }
   const k = (ev.month ? ymKey(ev.month.y, ev.month.m) : '') || kForce || (state.ws === 'quality' ? qMonthNow() : monthKey());   // the month in the file's name wins
-  await importEval(ev, k, it.name);
+  await importEval(ev, k, it.name, Kpi.readFigs(sheets));
   state.qMonth = k;
   if (notes) notes.push({ evalK: k, routed: it.name, text: `${it.name}: the Final EVAL for ${ymLabel(k)} → Quality` });
   return true;
 }
-async function importEval(ev, k, fileName) {
+async function importEval(ev, k, fileName, F) {
   if (monthLocked(k)) { toast(`${ymLabel(k)} is final; the quality numbers cannot change any more.`); return; }
   const cur = await qFresh(k), { links: saved, no } = qSaved(), M = matchEval(ev, saved, no);
   const rows = { ...((cur && cur.rows) || {}) }, links = { ...((cur && cur.links) || {}) };
   for (const r of M.rows) { rows[r.pid] = qRowOf(r, rows[r.pid]); links[qKey(r.name)] = r.pid; }
   const leaders = { ...((cur && cur.leaders) || {}) };
   for (const l of M.leaders) { leaders[l.pid] = { n: l.name, items: l.items, how: l.how }; links[qKey(l.name)] = l.pid; }
-  const keep = {}; for (const f of ['csat', 'csatRows', 'csatLeft', 'csatSrc', 'csatLinks']) if (cur && cur[f] != null) keep[f] = cur[f];   // the DRC-CSAT stays with a newer EVAL
+  const keep = {}; for (const f of ['csat', 'csatRows', 'csatLeft', 'csatSrc', 'csatLinks', 'figs', 'figsSrc']) if (cur && cur[f] != null) keep[f] = cur[f];   // the DRC-CSAT and the month figures stay with a newer EVAL
+  if (F) { keep.figs = F.figs; keep.figsSrc = fileName; }   // the EVAL's own Month figures table wins
   const body = { k, src: fileName, at: new Date().toISOString(), by: whoNow(), rows, leaders, links, no: (cur && cur.no) || {}, check: M.check, unmatched: M.unmatched.map(qLeft), rsig: rosterSig(), log: (cur && cur.log) || [], ...keep };
   await qWrite(k, body);
   const n = M.rows.length + M.leaders.length;
@@ -32814,6 +32947,23 @@ function csatWho(name, Q) {
   let best = null, bs = 0, sec = 0;
   for (const p of R) { const sc = Math.max(0, ...[p.name, p.sys].filter(x => normSpace(x)).map(x => Core.nameScore(name, x))); if (sc > bs) { sec = bs; bs = sc; best = p; } else if (sc > sec) sec = sc; }
   return best && bs >= 0.86 && bs - sec >= 0.08 ? best._id : '';
+}
+/** a file whose only part the tool reads is a Month figures table (Floor QoS / Empowerment, the resolution times…): kept with the
+    month's quality record (Q.figs), so the month's figures need no typing */
+async function tryFigsFile(it, kForce) {
+  let sheets; try { sheets = await parseRaw(it.name, await it.file.arrayBuffer()); } catch (e) { return false; }
+  const F = Kpi.readFigs(sheets); if (!F) return false;
+  if (!canQuality()) { toast('These are the month\'s figures. The quality team (or an analyst) drops them on the Quality page.'); return true; }
+  const k = csatMonthOf(it.name) || kForce || qMonthNow();
+  await qEdit(k, Q => { Q.figs = F.figs; Q.figsSrc = it.name; }, `Month figures from ${it.name}: ${qFigsText(F.figs)}`);
+  toast(`Month figures for ${ymLabel(k)}: ${qFigsText(F.figs)}.`); state.qMonth = k; renderWs();
+  return true;
+}
+/** the month figures read from a quality sheet, in words: 'Floor QoS: Virgin 93.1%, FRiENDi 91%; Complaints Resolution Time 89%' */
+function qFigsText(F) {
+  const NM = { fqos: 'Floor QoS / Empowerment', aht: 'AHT', sl: 'Service Level', radh: 'Resources Adherence', util: 'Utilization', cresp: 'Complaints Resolution Time', dres: 'Digital Team Resolution Time', csat: 'DRC-CSAT' };
+  const BL = { Virgin: 'Virgin', Friendi: 'FRiENDi', 'Friendi Pay': 'FRiENDi Pay', all: 'all brands' }, UN = { aht: 'sec', dres: 'sec' };
+  return Object.entries(F || {}).map(([id, row]) => `${NM[id] || id}: ${Object.entries(row || {}).map(([b, v]) => `${BL[b] || b} ${UN[id] ? mss(v) : pct(v, 1)}`).join(', ')}`).join('; ');
 }
 async function tryCsatFile(it, kForce) {
   let sheets; try { sheets = await parseRaw(it.name, await it.file.arrayBuffer()); } catch (e) { return false; }
@@ -32930,7 +33080,7 @@ function renderQuality() {
       { id: 'qs-drop', short: 'Final EVAL', title: 'Drop the Final EVAL and the DRC-CSAT', done: EV, note: EV ? `${Q.src || 'typed by hand'} · ${Q.by || ''} ${Q.at ? fmtWhen(Q.at) : ''}${csatF ? ` · CSAT: ${Q.csatSrc.file}` : ''}` : csatF ? `CSAT: ${Q.csatSrc.file}; the Final EVAL still to come` : '',
         cap: 'The month\'s Final EVAL workbook (Virgin, FRiENDi and Leaders sheets) and the DRC\'s CSAT results (each agent\'s CSAT): drop both at once, or one at a time. Names are matched to the roster; anything left over is linked in the next steps.',
         acts: can ? `<button class="btn sm${EV ? '' : ' primary'}" data-qdrop><svg width="14" height="14" aria-hidden="true"><use href="#i-up"/></svg>${EV ? 'Drop newer files' : 'Drop the files'}</button>` : '',
-        body: EV ? '' : can ? '<div class="card qdrop" data-qdropzone><svg width="22" height="22" aria-hidden="true"><use href="#i-up"/></svg><b>Drop the Final EVAL and the CSAT results here</b><span>both at once, or one at a time · or use the button above</span></div>' : `<div class="card empty"><b>No quality results for ${esc(ymLabel(k))} yet</b>The quality team has not added them yet.</div>` },
+        body: (Q && Q.figs ? `<p class="hint" data-qfigs>Month figures from ${esc(Q.figsSrc || 'the quality sheet')}: ${esc(qFigsText(Q.figs))}.</p>` : '') + (EV ? '' : can ? '<div class="card qdrop" data-qdropzone><svg width="22" height="22" aria-hidden="true"><use href="#i-up"/></svg><b>Drop the Final EVAL and the CSAT results here</b><span>both at once, or one at a time · or use the button above</span></div>' : `<div class="card empty"><b>No quality results for ${esc(ymLabel(k))} yet</b>The quality team has not added them yet.</div>`) },
       { id: 'qs-names', short: 'Names', title: 'Link every name', done: !!Q && !U0.length, note: Q ? (U0.length ? `${plural(U0.length, 'name')} need you` : 'every name linked') : '',
         cap: Q ? '' : 'The names the tool could not match to the roster show here, to link by hand.', body: o.unm || '' },
       { id: 'qs-csat', short: 'DRC-CSAT', title: csatF ? 'The month\'s DRC-CSAT' : 'Type the month\'s DRC-CSAT', done: csat, note: csatF ? `${plural(Object.keys(Q.csatRows || {}).length, 'agent')} from the CSAT file${(Q.csatLeft || []).length ? `, ${(Q.csatLeft || []).length} to choose` : ''}` : '',
@@ -33029,6 +33179,11 @@ async function evalTemplate(k) {
   for (const sh of ['Virgin', 'FRiENDi']) sheetOf(sh, R.filter(p => !isCt(p) && (normBrand(p.brand) === 'Virgin' ? 'Virgin' : 'FRiENDi') === sh), MAIN, subM);
   sheetOf('CT', R.filter(isCt), CTC, 'Type the Evaluation score (95 or 95%). Keep the National ID column. A blank Final Score is the Evaluation score.');
   if (!sheets.length) { toast('Nobody in the roster yet.'); return; }
+  // the month's figures of the whole floor that only the quality team has (Kpi.readFigs reads them back; the rest Cadence works out)
+  sheets.push({ name: 'Month figures', title: `Month figures - ${ymLabel(k)}`, freezeCol: 1,
+    sub: 'The figures of the whole floor for the month (85 or 85%). Cadence works the others out itself: Resources Adherence and the Digital manager\'s Utilization from the Genesys adherence, each brand\'s AHT and Service Level from the Daily run, DRC-CSAT from the CSAT file. A figure left empty is not used.',
+    cols: [{ h: 'Figure', t: 'text', w: 44 }, ...['Virgin', 'FRiENDi', 'FRiENDi Pay', 'All brands'].map(h => ({ h, t: 'text', w: 13 }))],
+    rows: [['Floor Quality of Service / Empowerment (%)', '', '', '', ''], ['DRC-CSAT of the floor (%), when not the CSAT file\'s overall', '', '', '', ''], ['Complaints Resolution Time (%)', '', '', '', ''], ['Digital Team Resolution Time (minutes)', '', '', '', '']] });
   const [y, m] = k.split('-').map(Number);
   await xlBook(`Final EVAL - ${MONTH_LONG[m - 1]} ${y} - with IDs.xlsx`, sheets);
 }
@@ -33050,7 +33205,7 @@ function qExportPeople(k) {
 async function exportQuality() {
   const k = qMonthNow(), Q = state.quality[k] || {}; if (!k) return;
   const P = qExportPeople(k); if (!P.length && !Object.keys(Q.leaders || {}).length) { toast(`Nobody in ${ymLabel(k)} has a quality KPI yet.`); return; }
-  const KP = qualityKpis(), csat = csatAll(k), leads = new Set(supervisors().map(s => s.pid));
+  const KP = qualityKpis(), leads = new Set(supervisors().map(s => s.pid));
   const nm = o => gname(effP(o.pid) || o.p) || (o.x && o.x.n) || o.p.name;
   const kpiIds = L => new Set(L.flatMap(o => ((cardOf(o.p, k) || {}).kpis || []).map(x => x.id)));
   const brandRank = b => ['Virgin', 'Friendi', 'Friendi Pay'].indexOf(normBrand(b)) + 1 || 9;
@@ -33068,7 +33223,7 @@ async function exportQuality() {
     const rows = L.map(o => {
       const x = o.x, mine = new Set(((cardOf(o.p, k) || {}).kpis || []).map(z => z.id)), tpl = qTplOf(o.p, k);
       const own = f => (f === 'callqa' || f === 'emp' || f === 'fcr' ? tpl !== 'ct' : f === 'qa' ? tpl === 'ct' : f === 'final' ? true : mine.has(f));   // a column that is not this person's stays empty
-      const val = f => { if (!own(f) || (x && x.status)) return null; const v = x ? qVal(x, f) : null; return v != null ? v : f === 'csat' && mine.has('csat') ? csatOwn(k, o.p) ?? csat : null; };   // their own CSAT (the CSAT file), else the month's
+      const val = f => { if (!own(f) || (x && x.status)) return null; const v = x ? qVal(x, f) : null; return v != null ? v : f === 'csat' && mine.has('csat') ? csatOwn(k, o.p) ?? (c => (c === Kpi.NA ? null : c))(csatFor(k, cardOf(o.p, k), o.p, null)) : null; };   // their own CSAT (the CSAT file), else as it counts for them (csatFor; N/A empty)
       const note = x && x.status ? x.status : x ? '' : leads.has(o.pid) ? 'Team lead: items on the Team leads sheet' : [...mine].some(id => ['qobs', 'emp', 'fcr', 'qa'].includes(id)) ? 'No evaluation' : '';
       const n = ((x && x.crit) || []).reduce((a, c) => a + (+c.n || 1), 0);
       return [nm(o), Core.cleanId((effP(o.pid) || o.p).nid) || '', o.p.brand || '', o.p.team || '', spvOf(o.pid).map(a => a.name).join(', '),
@@ -33092,9 +33247,10 @@ async function qFiles(list) {
     const it = { name: f.name, file: f };
     if (await tryEvalFile(it, null, qMonthNow())) continue;
     if (await tryCsatFile(it, qMonthNow())) continue;
+    if (await tryFigsFile(it, qMonthNow())) continue;
     no.push(f.name);
   }
-  if (no.length) toast(`${no.join(', ')}: not the Final EVAL (no "Agent Name" with Call QA or Final Score) and not the CSAT results (no Name, Count Of Response and CSAT).`);
+  if (no.length) toast(`${no.join(', ')}: not the Final EVAL (no "Agent Name" with Call QA or Final Score), not the CSAT results (no Name, Count Of Response and CSAT) and no Month figures table.`);
 }
 qPicker.addEventListener('change', async () => { const L = [...qPicker.files]; qPicker.value = ''; if (L.length) await qFiles(L); });
 $('v-quality').addEventListener('click', e => {
@@ -37851,6 +38007,7 @@ async function wsDrop(files) {
     if (state.ws === 'results' && K.old) { old.push(f); continue; }
     if (state.ws === 'quality' && v.kind === 'evalBook' && canQuality()) { const ok = await tryEvalFile({ name: f.name, file: f }, null, qMonthNow()); if (ok) continue; }
     if (state.ws === 'quality' && canQuality() && /\.(xlsx|xlsm|xlsb)$/i.test(f.name) && await tryCsatFile({ name: f.name, file: f }, qMonthNow())) continue;   // the DRC-CSAT results, with the EVAL or alone
+    if (state.ws === 'quality' && canQuality() && /\.(xlsx|xlsm|xlsb)$/i.test(f.name) && await tryFigsFile({ name: f.name, file: f }, qMonthNow())) continue;   // a Month figures table alone
     what.push({ file: f, v });
   }
   if (rb.length) { if (state.wfmTab !== 'run') { state.wfmTab = 'run'; renderWs(); } rbAddFiles(rb); }
@@ -42332,7 +42489,7 @@ function needItems() {
     { ok: allDets().length > 0 || state.attFiles.length > 0, block: true, t: allDets().length || state.attFiles.length ? 'At least one export or attendance file' : 'No export and no attendance file yet' },
     { ok: n === 4, block: false, t: n === 4 ? 'All four Genesys exports' : `${n} of 4 Genesys exports: ${KINDS.filter(k => !state.slots[k.kind]).map(k => k.title).join(', ')} missing, so ${n ? 'their sheets stay empty' : 'the sheets stay empty'}` },
     { ok: state.attFiles.length > 0 || !!(state.attRes && state.attRes.auto), block: false, t: state.attFiles.length ? `${plural(state.attFiles.length, 'attendance file')}${state.attRes && state.attRes.genesys ? `, and ${plural(state.attRes.genesys, 'person', 'people')} from Genesys` : ''}` : state.attRes && state.attRes.auto ? 'Attendance counted from Genesys' : 'No attendance yet: the Attendance sheet is an empty grid to fill in Excel' },
-    ...(usesFig ? [{ ok: !G.size, block: false, t: G.size ? `Month figures not typed: ${[...G.values()].map(g => g.k.name).join(', ')} (${plural(new Set([...G.values()].flatMap(g => g.none)).size, 'person', 'people')} ranked without them)` : "The month's figures are typed", go: G.size ? 'kpi' : '', act: 'Type them' }] : [])
+    ...(usesFig ? [{ ok: !G.size, block: false, t: G.size ? `Month figures not found: ${[...G.values()].map(g => g.k.name).join(', ')} (${plural(new Set([...G.values()].flatMap(g => g.none)).size, 'person', 'people')} ranked without them)` : "The month's figures are in", go: G.size ? 'kpi' : '', act: 'See them' }] : [])
   ];
 }
 function renderImpSide() {
@@ -44652,7 +44809,7 @@ async function recogUse(i, route) {
     if (route === 'compare') { await cmpFiles([f], k || ''); return; }
     if (route === 'email') { if (state.ws !== 'build') setWs('build'); setStep('email'); await loadWorkbook(f); return; }
     if (route === 'incmail') { openIncMail(); await loadWorkbook(f); return; }
-    if (route === 'quality') { const ok = await tryEvalFile({ name: f.name, file: f }, null, k || undefined); if (!ok) toast(`${f.name} could not be read as the Final EVAL.`); else if (wsOfNow().includes('quality') && state.ws !== 'quality') setWs('quality'); return; }
+    if (route === 'quality') { const it = { name: f.name, file: f }, ok = await tryEvalFile(it, null, k || undefined) || await tryCsatFile(it, k || undefined) || await tryFigsFile(it, k || undefined); if (!ok) toast(`${f.name} could not be read as the Final EVAL, the CSAT results or a Month figures table.`); else if (wsOfNow().includes('quality') && state.ws !== 'quality') setWs('quality'); return; }
     if (route === 'kpi') { const notes = []; if (await tryKpiFile({ name: f.name, file: f }, notes)) { refresh(); toast(`KPI file for ${ymLabel(monthKey())}: ${notes[0].kpi}`); } else toast(`${f.name} could not be read as the KPI file.`); return; }
     if (route === 'roster') { await importRosterFile(f, { recog: x.kind }); return; }
     if (route === 'joining') { await importRosterFile(f, { recog: x.kind, join: true }); return; }

@@ -834,6 +834,52 @@ figure or a typed value), `js/extras.js` (`kpiOver` without the workbook; `teamU
 the scorecards drawer), `js/ui3.js` (the drawer's button and handlers, Import's routing, the KPI file card, the month's-figure lines,
 who has no scorecard), `js/recog_core.js` and `js/recog.js` (the KPIs file recognised and routed), `js/checks.js`.
 
+## After the six phases · the month's figures from the uploads, DRC-CSAT per agent (9 December 2026)
+
+Decided on 9 December: the Champions' DRC-CSAT ranks 85% and up as 5 (as Cadence does: the KPIs file's 4.5 stays unticked), and the
+Digital Experience Champion's base is 1,600 SR (as Cadence pays: the KPIs file's 1,000 stays unticked). From November, DRC-CSAT is
+each agent's own; FRiENDi's is not counted yet, except for the FRiENDi agents who took Virgin's Urdu calls (they are in the CSAT
+results). And nobody is to type the month's figures: Cadence writes them from the month's uploads; only the quality sheet is
+added by hand.
+
+**The month's figures, worked out** (`autoFigs`). Each one comes from an upload Cadence already takes, as the incentive workbook's
+brand table had it: **Resources Adherence** of each brand is the average Genesys adherence of that brand's CC agents (checked on
+October: the workbook's figures are these averages, rounded); the **Digital manager's Utilization** is the SM team's average Genesys
+adherence (the workbook's SM Utilization); each brand's **AHT** (Virgin and FRiENDi, as the workbook averages it) and **Service Level**
+(Virgin, FRiENDi and FRiENDi Pay) come from the brands' history of the Daily run: the month's row when the history has one, else the
+average of the month's days, as the brand emails count a month; **Floor QoS / Empowerment**, the **Complaints** and the **Digital
+team's resolution times**, and any other figure written there, come from the **Month figures table of the quality sheet**, which wins
+over the others. A figure typed in Review › KPI results › Month figures still wins over all of them. The box shows each worked-out
+figure in grey with where it came from (on hover); the "All brands" column shows the brands' average a card of all brands takes.
+Checks, the box, a person's KPI card and Import's checklist now say "not found" for a figure no upload has.
+
+**The quality sheet's Month figures table** (`Kpi.readFigs`). The Final EVAL template Cadence gives the quality team has a new
+sheet, Month figures: a row per figure (Floor Quality of Service / Empowerment, the floor's DRC-CSAT, Complaints Resolution Time,
+Digital Team Resolution Time in minutes) and a column per brand. Dropped with the EVAL, or alone on the Quality page (or chosen for
+Quality on Recognise files), its figures are kept with the month's quality record (`quality/<month>.figs`) and the Quality page
+says what it read. The incentive workbook's own brand table (the brand in the label, the value after the target) is read the same
+way, so the October figures need no typing either. A person's row of an EVAL sheet is never read as a figure.
+
+**DRC-CSAT per agent** (`csatFor`). With the month's CSAT results in: a Champion's own score counts; a FRiENDi or FRiENDi Pay
+Champion the file does not have is N/A, not counted yet (N/A counts as ranking 5, as the incentive files always did; How it is counted
+can leave it out instead); a Virgin Champion it does not have takes the month's score typed on Quality, else has none. On the other
+cards with DRC-CSAT (the Complaint team, the Quality and Digital people, the managers: the floor's figure) it is the score typed on
+Quality, else the quality sheet's figure (their brand's on a card of the person's brand), else the CSAT file's overall weighted by
+responses. A month with no CSAT file keeps one score for everyone, as October.
+
+**Proof.** `test/figs.test.cjs` (4 checks, new, in `npm test`): the table with a column per brand (minutes, times, percentages
+typed as text), the workbook's brand table (targets, averages, team rows and a Floor Empowerment row left aside), an EVAL sheet never
+read as figures, a real workbook. `test/figauto.cjs` (16 checks, new): November built from made-up exports with a made-up Daily run
+history and quality sheet: a leader's AHT and Service Level from the Daily run, Resources Adherence and the Digital manager's
+Utilization from Genesys, the box in grey with where from, a typed figure winning, the quality sheet's Floor QoS (by brand) and
+resolution times, and DRC-CSAT: own, FRiENDi N/A, Virgin with and without the typed score, a floor card on the file's overall.
+`test/figwarn.cjs` (13) says "not found".
+
+**Code.** `js/kpi.js` (`readFigs`, `figOf`, `figBrand`), `js/extras.js` (`figPeople`, `autoFigs`, `figRow`, `figValue`, `csatOverall`,
+`csatFor`), `js/quality.js` (the EVAL's table kept with the month, `tryFigsFile`, the template's sheet, the Quality page's line, the
+quality export's DRC-CSAT), `js/ui3.js` (the Month figures box, the words), `js/checks.js`, `js/recog.js`, `js/wfmx.js`,
+`js/ui6/76_ux.css` (a worked-out figure in grey).
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the
@@ -847,11 +893,11 @@ who has no scorecard), `js/recog_core.js` and `js/recog.js` (the KPIs file recog
   Cadence's workbook writes the ranks the bands give. The workbook's own Tele Sales table gives that Contact Rate a 4 (7 December).
 - **The SM team's shifts** (8 December 2026): 06:00 and 14:00, read off October's fingerprint report, are in the code. If the SM
   shifts change, or another team works without a Genesys schedule, they become a setting.
-- **DRC-CSAT on the CC card**: the October CC table and KPIs_2026 say 4.5–5 for a 5, their target ≥ 85%, and the October workbook's
-  ranks give 85% a 5. Cadence ranks 85% and up as 5, as every other card's table does (4.25–5); the KPIs file's import lists the
-  change unticked. To confirm with the senior manager.
-- **The Digital Experience Champion's base**: 1,000 SR in KPIs_2026, 1,600 SR in the October workbook and in Cadence; the import lists
-  the lower base unticked. To confirm.
+- **DRC-CSAT on the CC card**: settled on 9 December 2026: 85% and up ranks 5 (the KPIs file's 4.5 stays unticked).
+- **The Digital Experience Champion's base**: settled on 9 December 2026: 1,600 SR (the KPIs file's 1,000 stays unticked).
+- **The Daily run's AHT and Service Level as the month's figures** (9 December 2026): the month's row of the brands' history, else
+  the average of its days, as the brand emails count it, and Virgin's prepaid brand only (Virgin Postpaid is left out). To check
+  against the figures the senior manager's email has for November; a figure typed in Month figures still wins.
 - **The WF, Quality and Digital experience managers' base**: settled on 7 December 2026: 1600 SR, as the October workbook pays them.
 - The bands' edge readings (an AHT of exactly 170 s, an SM-AHT of 180 s, a resolution time of 35:00 or 45:00) are Cadence's, to
   confirm with the senior manager (6.4).

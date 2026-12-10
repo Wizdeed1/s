@@ -139,7 +139,12 @@ leave is not counted. The KPI card lists the days under 95%, the person page sho
 team's attendance sheets count it: the whole minutes (rounded) from the scheduled start to the first sign-on, up to 2 minutes on
 time, an exception that opens the shift (Tardy - PC, Excuse up to 180 minutes, Exceptions) taken off. A supervisor's sheet with the
 minutes typed still wins. Checked on October's Virgin sheet day by day (`test/lategrace.test.cjs`). The CT team, which has no
-Genesys adherence, has no day under 95% (`test/fpadh.cjs`).
+Genesys adherence, has no day under 95% (`test/fpadh.cjs`). An SM supervisor's sheet with late minutes typed keeps them; a
+sheet with none takes them from the fingerprint report (`test/punchshift.cjs`).
+
+**The IVR scorecard from 8 AM to 12 AM (10 December 2026).** The IVR's calls, deflection and transfers count the calls from 8 AM to
+midnight; a call before 8 AM is left out, and an outcome, milestone or data-action export by the hour is cut the same way
+(`test/rb158.cjs`).
 
 ## No real names or addresses in the code (November 2026)
 

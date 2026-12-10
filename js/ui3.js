@@ -1619,11 +1619,15 @@ function withGenesys(R, A) {
   for (const [pid, a] of A.byPerson) if (!byPerson.has(pid)) { byPerson.set(pid, a); gen.push(pid); }
   // the SM team's late minutes come from the fingerprint report against the scheduled shift, for someone on a supervisor's sheet too:
   // the sheet keeps each day (a leave, OFF, Absent); a day it has attended takes the punch's late minutes (as the Genesys count judged
-  // the punch: the scheduled start, or the SM shift nearest the first punch); a day the report covers with no punch is not late
-  const PI = punchIndex(state.y, state.m); let fpSheet = 0;
+  // the punch: the scheduled start, or the SM shift nearest the first punch); a day the report covers with no punch is not late.
+  // A sheet with late minutes typed for anyone is the supervisor's own count (as October 2026's SM sheet and its workbook): it keeps
+  // its minutes, and the punches are not counted for the people on it
+  const PI = punchIndex(state.y, state.m); let fpSheet = 0, ownSheet = 0;
+  const counted = new Set(); for (const a of R.byPerson.values()) if (a.days.some(v => typeof v === 'number')) for (const s of a.srcs || []) counted.add(s);
   for (const [pid, a] of R.byPerson) {
     const g = A.byPerson.get(pid), pp = PI.byPid.get(pid), p = state.roster.find(q => q._id === pid);
     if (!g || !pp || !p || !punchStarts(p)) continue;
+    if ([...(a.srcs || [])].some(s => counted.has(s))) { ownSheet++; continue; }
     const days = a.days.slice();
     for (let i = 0; i < days.length; i++) {
       const v = days[i], day = i + 1; if (!(v === 'Attend' || typeof v === 'number')) continue;
@@ -1634,7 +1638,7 @@ function withGenesys(R, A) {
     fpSheet++;
   }
   const tardy = [...byPerson.values()].reduce((t, a) => t + (a.dayTardy || a.tardyFile || 0), 0);
-  return { ...R, byPerson, missing: R.missing.filter(p => !byPerson.has(p._id) && T.has(normSpace(p.team))), genesys: gen.length, last: A.last, stats: { ...R.stats, people: byPerson.size, tardy, fpSheet, noSched: gen.filter(pid => A.byPerson.get(pid).noSched).length } };
+  return { ...R, byPerson, missing: R.missing.filter(p => !byPerson.has(p._id) && T.has(normSpace(p.team))), genesys: gen.length, last: A.last, stats: { ...R.stats, people: byPerson.size, tardy, fpSheet, ownSheet, noSched: gen.filter(pid => A.byPerson.get(pid).noSched).length } };
 }
 const tplBtn = () => (tplTeams().length ? '<button class="btn sm" id="attTplBtn">Attendance templates</button>' : '');
 function renderAttCard() {
@@ -1669,6 +1673,7 @@ function renderAttCard() {
     <ul class="attfiles">${rows}</ul>
     ${R && R.stats.noSched ? `<p class="hint">${plural(R.stats.noSched, 'SM agent has', 'SM agents have')} no Genesys schedule and is on no sheet: their days are the days they punched, late from the shift start nearest the first punch (06:00 or 14:00).</p>` : ''}
     ${R && R.stats.fpSheet ? `<p class="hint">${plural(R.stats.fpSheet, 'SM agent on a supervisor\'s sheet takes', 'SM agents on a supervisor\'s sheet take')} their late minutes from the fingerprint report, against the scheduled shift (06:00 or 14:00 with no Genesys schedule); the sheet keeps their leaves and days off.</p>` : ''}
+    ${R && R.stats.ownSheet ? `<p class="hint" data-ownsheet>${plural(R.stats.ownSheet, 'SM agent is', 'SM agents are')} on a supervisor's sheet with late minutes typed: the sheet's minutes count, not the fingerprint report's.</p>` : ''}
     ${R && R.genesys ? `<p class="hint">Everyone the files do not list (CC and SM, ${plural(R.genesys, 'person', 'people')}) is counted from the Schedule and the Agent Status Timeline.</p>` : state.ctx && !(state.slots.schedule && state.slots.timeline) ? '<p class="hint">Add the Schedule and the Agent Status Timeline to count CC and SM from Genesys.</p>' : ''}
     <div class="acts">${tplBtn()}<button class="btn sm" id="attPick">Add files</button><button class="btn sm ${open ? 'primary' : ''}" id="attNotes">Open the checks</button></div>`;
 }

@@ -95,6 +95,18 @@ const files = {
   ok(kept.n === 40 && kept.keys === 'Date,Duration,Flow Name,Queue' && !kept.leak.length && !/interactions/.test(kept.wfm),
     `  the Interactions export of the IVR's flow: for the IVR, not the WFM Daily Review; of each of its ${kept.n} calls only ${kept.keys} (no number, no name${kept.leak.length ? '; found: ' + kept.leak.join(', ') : ''})`);
   const U = await p.evaluate(() => { const r = (q, d, u) => ({ Queue: q, Duration: d, Users: u }); return window.Engine.ivrInteractions([r('', '0', ''), r('', '40', ''), r('', '40.001', ''), r('', '00:00:39', ''), r('', '60', ''), r('Virgin_Ar', '10', ''), r('Virgin_Ar', '200', 'Agent A.'), r('', '', '')]); });
+  // the IVR is counted from 8 AM to 12 AM: a call before 8 AM is left out; the outcome and milestone exports are cut the same way when
+  // exported by hour, and a whole day's row stays
+  const HR = await p.evaluate(() => {
+    const E = window.Engine, c = t => ({ Date: '10/7/26 ' + t, Queue: '', Duration: '90' });
+    const ix = E.ivrInteractions([c('12:01 AM'), c('07:59 AM'), c('08:00 AM'), c('01:30 PM'), c('11:59 PM')]);
+    const o = (a, b, n) => ({ 'Interval Start': '10/7/26 ' + a, 'Interval End': b, 'Outcome Name': 'Main Menu', Attempts: String(n) });
+    const hourly = E.ivrSummary([o('07:00 AM', '10/7/26 08:00 AM', 5), o('08:00 AM', '10/7/26 09:00 AM', 7)], []);
+    const whole = E.ivrSummary([o('12:00 AM', '10/8/26 12:00 AM', 12)], []);
+    return { calls: ix.calls, early: ix.early, hours: ix.hours, hourly: hourly.calls, whole: whole.calls };
+  });
+  ok(HR.calls === 3 && HR.early === 2 && HR.hours === '8 AM to 12 AM' && HR.hourly === 7 && HR.whole === 12,
+    `the IVR from 8 AM to 12 AM: 3 of 5 calls counted (12:01 AM and 7:59 AM left out); an hourly outcome export from 8 AM (7, not 12); a whole day's row as it is · ${JSON.stringify(HR)}`);
   // the Data Actions export as Genesys writes it today: an Errors column (the count itself), other categories (Genesys Cloud Data
   // Actions) and the roll-ups left out
   const DA = await p.evaluate(() => { const r = (c, n, x, e, er, a) => ({ 'Aggregate or Detailed': a || 'Detailed', 'Action Category': c, 'Action Name': n, 'Executions': x, 'Error %': e, 'Errors': er });
@@ -149,7 +161,7 @@ const files = {
   await p.click('#wfmDm [data-rba="ivr"]'); await p.waitForSelector('#dIvr:not([hidden]) #ivrImg', { timeout: 10000 }); await p.waitForTimeout(400);
   const card = await p.evaluate(() => { const i = document.getElementById('ivrImg'); return { w: i.naturalWidth, h: i.naturalHeight, alt: i.alt, sub: document.getElementById('ivrSub').textContent, title: document.getElementById('h-ivr').textContent }; });
   ok(card.w === 1280 && card.h > 600 && /Balance Inquiry/.test(card.alt) && /Virgin Mobile · /.test(card.sub), `IVR scorecard: the card in a drawer of the tool's own (${card.w}×${card.h}), described for screen readers`);
-  const names = ['IVR Summary daily report · Wed, 7 Oct 2026.', 'Virgin Main IVR flow · 24 hours.', 'IVR Calls: 40, calls into Virgin Main IVR.', 'IVR deflection · over 40s: 28%, 11 of 40 calls (18 with no queue, less 7 within 40 s).',
+  const names = ['IVR Summary daily report · Wed, 7 Oct 2026.', 'Virgin Main IVR flow · 8 AM to 12 AM.', 'IVR Calls: 40, calls into Virgin Main IVR.', 'IVR deflection · over 40s: 28%, 11 of 40 calls (18 with no queue, less 7 within 40 s).',
     'Transfer to Agent: 55%, 22 of 40 calls reached a queue.', 'Errors: 2.4%, 103 errors of 4,330 data action runs.', 'Top milestones: Self Service Balance 250, Self Service Recharge 100, Promo Played 80, Agent Callback 30.',
     'Data action errors: Customer_Type 90 errors, 3% of 3,000 runs; Get Balance 10 errors, 2% of 500 runs; Create Callback 3 errors, 10% of 30 runs.'];
   ok(names.every(t => card.alt.includes(t)) && !/visits to|abandoned left out|worst:|ReachedAgent|ReachAgent|Transfer_Billing|under 60s|under 30s|0–40s/.test(card.alt), `  the team's names on the card: the calls, the deflection (the calls with no queue less those within 40 s, of all the calls; no 60 s or 30 s any more), the transfers (queued calls), the errors, every failing action: "${card.alt.slice(0, 220)}…"${names.filter(t => !card.alt.includes(t)).map(t => ' MISSING: ' + t).join('')}`);
@@ -174,7 +186,7 @@ const files = {
     const d = new DOMParser().parseFromString(h.replace(/</g, ' <'), 'text/html'), dark = [...d.querySelectorAll('td[bgcolor="#201e1d"][style*="height:6.0pt"]')].map(td => +td.getAttribute('width'));
     return { txt: d.body.textContent.replace(/\s+/g, ' '), dark, imgs: d.images.length };
   }, html);
-  const said = ['IVR SCORECARD IVR Summary daily report · Wed, 7 Oct 2026 Virgin Main IVR flow · 24 hours', 'IVR CALLS 40 calls into Virgin Main IVR', 'IVR DEFLECTION · OVER 40S 28% 11 of 40 calls (18 with no queue, less 7 within 40 s)',
+  const said = ['IVR SCORECARD IVR Summary daily report · Wed, 7 Oct 2026 Virgin Main IVR flow · 8 AM to 12 AM', 'IVR CALLS 40 calls into Virgin Main IVR', 'IVR DEFLECTION · OVER 40S 28% 11 of 40 calls (18 with no queue, less 7 within 40 s)',
     'TRANSFER TO AGENT 55% 22 of 40 calls reached a queue', 'ERRORS 2.4% 103 errors of 4,330 data action runs', 'TOP 5 OUTCOMES · ATTEMPTS After Main Menu · 1,000 Balance Inquiry 300 Bill Payment 120 Data Bundle 80 Language 60 Recharge 40',
     'TOP 5 MILESTONES · HITS After Customer Type Check · 900 Self Service Balance 250 Self Service Recharge 100 Promo Played 80 Agent Callback 30',
     'DATA ACTION ERRORS · VIRGIN MAIN IVR Customer_Type 90 errors 3% of 3,000 runs Get Balance 10 errors 2% of 500 runs Create Callback 3 errors 10% of 30 runs',

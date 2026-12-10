@@ -241,7 +241,7 @@ function build(m) {
   A.width(1, 26); A.width(2, 96);
   A.set(3, 1, 'Number', head('left')); A.set(3, 2, 'How Cadence counts it', head('left'));
   const defs = [
-    ['IVR calls', `The rows of the day's Interactions export of the IVR's flow (${flow}): one row is one call into the IVR.`],
+    ['IVR calls', `The rows of the day's Interactions export of the IVR's flow (${flow}) from 8 AM to 12 AM (midnight): one row is one call into the IVR; a call before 8 AM is left out (days counted before 10 December 2026 keep every hour).`],
     ['No queue', 'The calls whose Queue column is blank: they never reached a queue.'],
     [`Within ${within}s`, `The calls with no queue that ended within ${within} seconds (0 s to ${within} s, ${within} s itself included).`],
     ['Deflected', `No queue less Within ${within}s: the calls that stayed in the IVR longer than ${within} seconds and never reached a queue.`],

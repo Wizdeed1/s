@@ -1328,7 +1328,7 @@ function rbIvrCard(key, p, x) {
   return {
     brand: flows.length ? S.brandOf(flows[0]) : RB_IVR_BRAND[key], flow: flows.join(', '),
     date: p.multi ? R.niceRange(p.start, p.end) : R.dayShort(p.end, p.end) + ', ' + R.niceRange(p.end, p.end),
-    span: p.multi ? R.dayShort(p.start, p.end) + ' · ' + p.days.length + ' days' : '24 hours', slug: p.multi ? p.start + '_to_' + p.end : p.end,
+    span: (p.multi ? R.dayShort(p.start, p.end) + ' · ' + p.days.length + ' days · ' : '') + (ix.hours || '24 hours'), slug: p.multi ? p.start + '_to_' + p.end : p.end,   // the hours the calls are counted in (8 AM to 12 AM)
     calls: ix.calls || 0, noQueue: ix.noQueue || 0, quick: ix.quick || 0, deflected: ix.deflected || 0, queued: ix.queued || 0, within: ix.within || 40,
     lists: !!x.lists, firstName: x.topOutcome ? x.topOutcome.name : '',
     afterOut: x.topOutcome ? 'After ' + x.topOutcome.name + ' · ' + E.fmtInt(x.topOutcome.attempts) : '',

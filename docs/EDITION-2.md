@@ -946,11 +946,38 @@ leaders rank and earn as the workbook does. What still differs needs data or a d
 Agent Status Timeline), Tele Sales' adherence days (October's Tele Sales fingerprint report), a leader with no one under them on the
 roster (Team Performance), two leaders with no October attendance, and the ranks and minutes typed by hand in the workbook.
 
+**An SM supervisor's sheet with late minutes typed keeps them.** On 8 December the SM agents' late minutes were taken from the
+fingerprint report even on a supervisor's sheet, because that month's sheet had no minutes. October's SM sheet does have them, and
+they are the workbook's Tardiness for 11 of its 12 agents, while the punches, judged against a shift Cadence has to guess for agents
+missing from the Genesys schedule (06:00 or 14:00), give other numbers for three of them. So a sheet with late minutes typed for
+anyone is the supervisor's own count: it keeps its minutes and the punches are not counted for the people on it; a sheet with no
+minutes typed (only Attend, leaves and days off) still takes the late minutes from the punches (`withGenesys`; the attendance card
+says how many). `test/punchshift.cjs` checks both sheets (13 checks).
+
+The October Agent Status Timeline must include the inactive agents: one exported after an agent was deactivated leaves them out, and
+their days then show no sign-on. With the complete export, Cadence's first sign-on is the WFM team's first login on 292 of the 297
+Virgin days in its Login Check, to the second.
+
 **Proof.** `test/lategrace.test.cjs` (5 checks, new, in `npm test`): a made-up agent's days: 2 minutes late on time, 3 counted, an
 exception at the start taking its minutes off (and covering a smaller lateness), the Exceptions activity, a mid-shift Excuse not
 covering, an Excuse counted up to 180, 180 late with nothing to cover it Absent, and the daily review's count unchanged.
 
 **Code.** `js/core.js` (`DR_EXC_START`, `EXCUSE_MAX`, `computeDayReview`, `judgeDay`), `js/extras.js` (`LATE_GRACE`, `autoAttendance`).
+
+## After the six phases · the IVR scorecard from 8 AM to 12 AM (10 December 2026)
+
+Asked on 10 December: the IVR scorecard counts the IVR from 8 AM to 12 AM (midnight). A call into the IVR before 8 AM, by its Date in
+the Interactions export of the IVR's flow, is left out of every number: the calls, the deflection, the transfers to an agent, and
+the day the IVR's daily record keeps (`Engine.ivrInHours`, `ivrInteractions`). The Flow Outcome, Flow Milestone and Data Actions
+exports are cut the same way when they are exported by interval (an hour, half an hour); one row for the whole day stays as it is,
+since it cannot be cut. The card says the hours ("8 AM to 12 AM") where it said "24 hours", and the workbook's definitions say it.
+Days kept in the daily record before 10 December keep their numbers until their Interactions export is dropped again.
+
+**Proof.** `test/rb158.cjs`: five calls at 12:01 AM, 7:59 AM, 8:00 AM, 1:30 PM and 11:59 PM count 3; an hourly outcome export counts
+from its 8 AM hour; a whole day's row is as it is; the card's words.
+
+**Code.** `dt/engine.js` (`IVR_FROM_HOUR`, `IVR_HOURS`, `ivrInHours`, `ivrInteractions`, `dataActionErrors`, `ivrSummary`),
+`js/rbx.js` (the card's hours), `js/ivrbook.js` (the workbook's definition).
 
 ## Open points and inputs
 

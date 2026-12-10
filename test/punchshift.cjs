@@ -16,23 +16,29 @@ const [page0, out = path.join(__dirname, 'out-punchshift')] = process.argv.slice
 const fixture = fs.readFileSync(path.join(__dirname, 'fixture.js'), 'utf8');
 let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '✗ ') + m); };
 (async () => {
-  const F = globalThis.__FIX__, agents = F.roster.filter(p => p.team !== 'OP').slice(0, 40), S = agents[9], T = agents[10], R = agents[11], Q = agents[12];
+  const F = globalThis.__FIX__, agents = F.roster.filter(p => p.team !== 'OP').slice(0, 40), S = agents[9], T = agents[10], R = agents[11], Q = agents[12], Q2 = agents[13];
   // November's made-up exports, with S and T taken out of the Schedule export (still in the status timeline, adherence and AHT)
   const dir = path.join(out, 'exports-11-punchshift'); execFileSync(process.execPath, [path.join(__dirname, 'exports.cjs'), dir, '11']);
   const files = fs.readdirSync(dir).filter(f => /\.csv$/i.test(f) && !/^Book1/.test(f)).map(f => path.join(dir, f));
   for (const f of files.filter(x => /Schedule/.test(x))) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').split('\r\n').filter(l => !l.startsWith(S.name + ',') && !l.startsWith(T.name + ',')).join('\r\n'));
   // the fingerprint report as the MCFP logs write it (every cell text, the dates month first)
   const punches = [[S.name, '2:07:36 PM', 3], [S.name, '10:05:44 PM', 3], [S.name, '1:51:22 PM', 2], [S.name, '10:04:13 PM', 2], [S.name, '6:03:33 AM', 4], [S.name, '2:02:19 PM', 4],
-    [S.name, '5:57:12 AM', 5], [S.name, '2:01:46 PM', 5], [S.name, '10:06:47 PM', 9], [T.name, '2:20:52 PM', 3], [R.name, '9:04:37 AM', 3], [R.name, '8:58:14 AM', 4], [Q.name, '9:06:58 AM', 3], [Q.name, '8:59:01 AM', 4], [Q.name, '9:20:05 AM', 10]];
+    [S.name, '5:57:12 AM', 5], [S.name, '2:01:46 PM', 5], [S.name, '10:06:47 PM', 9], [T.name, '2:20:52 PM', 3], [R.name, '9:04:37 AM', 3], [R.name, '8:58:14 AM', 4], [Q.name, '9:06:58 AM', 3], [Q.name, '8:59:01 AM', 4], [Q.name, '9:20:05 AM', 10], [Q2.name, '9:08:43 AM', 3]];
   const WS = new Writer2.Styles(), FS = new Writer2.Sheet('MCFPLogs01112026_30112026');
-  [['Name', 'No.', 'Date/Time', 'Location ID'], ...punches.map(([n, t, d]) => [n, n === S.name ? '911' : n === T.name ? '912' : n === R.name ? '913' : '914', `11/${d}/2026 ${t}`, '3'])].forEach((r, i) => r.forEach((v, j) => FS.set(i + 1, j + 1, v)));
+  [['Name', 'No.', 'Date/Time', 'Location ID'], ...punches.map(([n, t, d]) => [n, n === S.name ? '911' : n === T.name ? '912' : n === R.name ? '913' : n === Q2.name ? '915' : '914', `11/${d}/2026 ${t}`, '3'])].forEach((r, i) => r.forEach((v, j) => FS.set(i + 1, j + 1, v)));
   const fp = path.join(out, 'MCFPLogs01112026_30112026.xlsx'); fs.writeFileSync(fp, Buffer.from(await Writer2.pack([FS], WS)));
-  // the SM supervisor's attendance sheet with Q on it: Fri and Sat off, AL on the 10th, late 12 typed on the 5th and 15 on the 11th
+  // the SM supervisor's attendance sheet with Q on it, no late minutes typed: Fri and Sat off, AL on the 10th
   const AS = new Writer2.Styles(), dSt = AS.get({ numFmt: 'dd\\-mmm' }), AT = new Writer2.Sheet('Attendance Report Template'), ND = 30;
   ['ID', 'Name', 'Team', 'Dep'].forEach((h, j) => AT.set(1, j + 1, h)); for (let d = 1; d <= ND; d++) AT.set(1, 4 + d, new Date(Date.UTC(2026, 10, d)), dSt);
   [String(Q.nid), Q.name, Q.brand, 'SM'].forEach((v, j) => AT.set(2, j + 1, v));
-  for (let d = 1; d <= ND; d++) { const wd = new Date(Date.UTC(2026, 10, d)).getUTCDay(); AT.set(2, 4 + d, [5, 6].includes(wd) ? 'OFF' : d === 10 ? 'AL' : d === 5 ? 12 : d === 11 ? 15 : 'Attend'); }
+  for (let d = 1; d <= ND; d++) { const wd = new Date(Date.UTC(2026, 10, d)).getUTCDay(); AT.set(2, 4 + d, [5, 6].includes(wd) ? 'OFF' : d === 10 ? 'AL' : 'Attend'); }
   const sheetPath = path.join(out, 'Attendance SM Report Template Nov 2026.xlsx'); fs.writeFileSync(sheetPath, Buffer.from(await Writer2.pack([AT], AS)));
+  // another SM supervisor's sheet, with Q2 on it and the late minutes typed (12 on the 5th, 15 on the 11th): the supervisor's own count
+  const AS2 = new Writer2.Styles(), dSt2 = AS2.get({ numFmt: 'dd\\-mmm' }), AT2 = new Writer2.Sheet('Attendance Report Template');
+  ['ID', 'Name', 'Team', 'Dep'].forEach((h, j) => AT2.set(1, j + 1, h)); for (let d = 1; d <= ND; d++) AT2.set(1, 4 + d, new Date(Date.UTC(2026, 10, d)), dSt2);
+  [String(Q2.nid), Q2.name, Q2.brand, 'SM'].forEach((v, j) => AT2.set(2, j + 1, v));
+  for (let d = 1; d <= ND; d++) { const wd = new Date(Date.UTC(2026, 10, d)).getUTCDay(); AT2.set(2, 4 + d, [5, 6].includes(wd) ? 'OFF' : d === 5 ? 12 : d === 11 ? 15 : 'Attend'); }
+  const sheet2Path = path.join(out, 'Attendance SM2 Report Template Nov 2026.xlsx'); fs.writeFileSync(sheet2Path, Buffer.from(await Writer2.pack([AT2], AS2)));
 
   const b = await chromium.launch(), errs = [];
   const p = await (await b.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })).newPage();
@@ -40,7 +46,7 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '�
   await p.clock.setFixedTime(new Date('2026-12-07T10:00:00'));
   const U = { id: 'u9', name: 'Amal A.', username: 'amal.a', role: 'admin' };
   await p.addInitScript(([fx, u, sm]) => { eval(fx); try { localStorage.setItem('mc-today-toast:' + u.id, new Date().toISOString().slice(0, 10)); } catch (e) { /* none */ } window.__NOLOCK__ = true;
-    window.__ROSTER__ = window.__FIX__.roster.map(q => (sm.includes(q.name) ? { ...q, team: 'SM' } : q)); window.__mcUser = u; }, [fixture, U, [S.name, R.name, Q.name]]);
+    window.__ROSTER__ = window.__FIX__.roster.map(q => (sm.includes(q.name) ? { ...q, team: 'SM' } : q)); window.__mcUser = u; }, [fixture, U, [S.name, R.name, Q.name, Q2.name]]);
   await p.goto('file://' + path.resolve(page0)); await p.waitForFunction(() => window.__mc && window.__mc.state.rosterReady);
   const ev = (fn, a) => p.evaluate(fn, a);
   await ev(() => {
@@ -58,7 +64,7 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '�
   const found = await ev(([s]) => { const m = window.__mc.state.byId.get(s); return m ? m.found : null; }, [Sid]);
   ok(found && !found.sch && found.tl && found.adh, `${S.name} is in the status timeline and the adherence, not in the Schedule (${JSON.stringify(found)})`);
 
-  await p.setInputFiles('#picker', [fp, sheetPath]);
+  await p.setInputFiles('#picker', [fp, sheetPath, sheet2Path]);
   await p.waitForFunction(x => { const St = window.__mc.state, a = St.attRes && St.attRes.byPerson.get(x); return !St.pending.length && a && (a.srcs || []).includes('Fingerprint'); }, Sid, { timeout: 30000 });
   const a = await ev(([s, t]) => { const St = window.__mc.state, A = St.attRes.byPerson, x = A.get(s), y = A.get(t); return { s: [2, 3, 4, 5, 9].map(d => x.days[d - 1]), other: x.days.filter((v, i) => ![1, 2, 3, 4, 8].includes(i) && v != null).length, t3: y ? y.days[2] : 'none', tardy: x.dayTardy }; }, [Sid, Tid]);
   ok(JSON.stringify(a.s) === JSON.stringify(['Attend', 7, 3, 'Attend', 'Attend']) && a.other === 0, `${S.name} (SM, no schedule): the 2nd on time for 14:00 (13:51), late 7 on the 3rd (14:07:36), 3 on the 4th for 06:00 (06:03:33), on time the 5th, the 9th a punch out alone (22:06) and no late start; no other day · ${JSON.stringify(a)}`);
@@ -74,9 +80,12 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '�
   ok(r.cc > 0, `the CC agents keep their Genesys late minutes on those days (${r.cc} with some)`);
   // Q: SM, in the Schedule and on the supervisor's sheet
   const q = await ev(x => { const a = window.__mc.state.attRes.byPerson.get(x); return { d: [3, 4, 5, 10, 11, 6].map(d => a.days[d - 1]), t: a.dayTardy, srcs: a.srcs }; }, await ev(n => window.__mc.state.roster.find(x => x.name === n)._id, Q.name));
-  ok(JSON.stringify(q.d) === JSON.stringify([6, 'Attend', 'Attend', 'AL', 15, 'OFF']) && q.t === 21 && q.srcs.includes('Fingerprint'), `${Q.name} (SM, on the supervisor's sheet): late 6 on the 3rd by the punch (9:06:58 for 9:00), on time the 4th, the 5th's typed 12 not late (the report covers it, no punch), AL on the 10th as the sheet says (a punch that day does not change it), the 11th's 15 past the report stays, OFF stays · ${JSON.stringify(q)}`);
+  ok(JSON.stringify(q.d) === JSON.stringify([6, 'Attend', 'Attend', 'AL', 'Attend', 'OFF']) && q.t === 6 && q.srcs.includes('Fingerprint'), `${Q.name} (SM, on a supervisor's sheet with no late minutes typed): late 6 on the 3rd by the punch (9:06:58 for 9:00), on time the 4th, the 5th (no punch), AL on the 10th as the sheet says (a punch that day does not change it), the 11th as the sheet has it, OFF stays · ${JSON.stringify(q)}`);
+  const q2 = await ev(x => { const a = window.__mc.state.attRes.byPerson.get(x); return { d: [3, 5, 11].map(d => a.days[d - 1]), t: a.dayTardy, srcs: a.srcs }; }, await ev(n => window.__mc.state.roster.find(x => x.name === n)._id, Q2.name));
+  ok(JSON.stringify(q2.d) === JSON.stringify(['Attend', 12, 15]) && q2.t === 27 && !q2.srcs.includes('Fingerprint'), `${Q2.name} (SM, on a sheet with late minutes typed): the sheet's own count stays, 12 on the 5th and 15 on the 11th, and the 3rd's late punch (9:08:43) is not counted · ${JSON.stringify(q2)}`);
   const card = (await p.textContent('#attCard')).replace(/\s+/g, ' ');
   ok(card.includes("1 SM agent on a supervisor's sheet takes their late minutes from the fingerprint report, against the scheduled shift (06:00 or 14:00 with no Genesys schedule); the sheet keeps their leaves and days off."), 'the attendance card says it');
+  ok(card.includes("1 SM agent is on a supervisor's sheet with late minutes typed: the sheet's minutes count, not the fingerprint report's."), 'the attendance card says the sheet with minutes typed keeps them');
   ok(card.includes('1 SM agent has no Genesys schedule and is on no sheet: their days are the days they punched, late from the shift start nearest the first punch (06:00 or 14:00).'), 'the attendance card says it, with the sheets too');
   await p.screenshot({ path: path.join(out, 'punchshift.png') });
   ok(!errs.length, errs.length ? 'page errors: ' + errs.join(' | ') : 'no page errors');

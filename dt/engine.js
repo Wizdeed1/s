@@ -99,6 +99,7 @@
   function abandonedCol(rows) { const r = (rows || [])[0]; return r ? Object.keys(r).find(k => /abandon/i.test(k)) || null : null; }
   const isYes = v => /^\s*(yes|y|true|1)\s*$/i.test(String(v === null || v === undefined ? '' : v));
   function ivrSummary(outRows, msRows) {
+    outRows = (outRows || []).filter(ivrInHours); msRows = (msRows || []).filter(ivrInHours);   // from 8 AM, when exported by interval
     const sumBy = (rows, nameCol, numCol) => {
       const t = {};
       (rows || []).forEach(r => { const n = String(r[nameCol] || '').trim(); if (n) t[n] = (t[n] || 0) + (num(r[numCol]) || 0); });
@@ -153,17 +154,31 @@
      are taken off them, and what is left was deflected, out of all the calls. A call that reached a queue was transferred to an
      agent, out of all the calls. */
   const IVR_DEFLECT_S = 40;
+  /* The IVR scorecard counts the IVR from 8 AM to 12 AM (midnight), as the senior manager asked on 10 December 2026: a call into the
+     IVR before 8 AM (its Date in the Interactions export) is left out of every number. The Flow Outcome, Flow Milestone and Data
+     Actions exports are cut the same way when they are exported by interval (an hour, half an hour); one row for the whole day stays
+     as it is, since it cannot be cut. */
+  const IVR_FROM_HOUR = 8, IVR_HOURS = '8 AM to 12 AM';
+  function ivrInHours(r) {
+    const iv = r['Date'] === undefined && r['Interval Start'] !== undefined, st = parseStamp(iv ? r['Interval Start'] : r['Date']);
+    if (!st) return true;
+    if (iv) {   // an exported interval: the whole day stays; an hour or less is kept from 8 AM on
+      const en = r['Interval End'] ? parseStamp(r['Interval End']) : null;
+      if (!en || (en.date > st.date && st.hh === 0 && st.mm === 0 && en.hh === 0 && en.mm === 0)) return true;
+    }
+    return st.hh >= IVR_FROM_HOUR;
+  }
   function ivrInteractions(rows) {
-    const secs = v => (/:/.test(String(v)) ? dur(v) : num(v));
+    const secs = v => (/:/.test(String(v)) ? dur(v) : num(v)), all = rows || [], inH = all.filter(ivrInHours);
     let calls = 0, noQueue = 0, quick = 0, queued = 0;
-    (rows || []).forEach(r => {
+    inH.forEach(r => {
       calls++;
       if (String(r['Queue'] || '').trim()) { queued++; return; }
       noQueue++;
       const d = secs(r['Duration']);
       if (d !== null && d >= 0 && d <= IVR_DEFLECT_S) quick++;
     });
-    return { calls: calls, noQueue: noQueue, quick: quick, deflected: noQueue - quick, queued: queued, within: IVR_DEFLECT_S };
+    return { calls: calls, noQueue: noQueue, quick: quick, deflected: noQueue - quick, queued: queued, within: IVR_DEFLECT_S, early: all.length - inH.length, hours: IVR_HOURS };
   }
 
   /* Data Actions Performance export: the actions of the IVR's own flow (Action Category = the flow's name), Customer Type
@@ -173,7 +188,7 @@
   function dataActionErrors(rows, flows, brand) {
     const BRAND_RE = { virgin: /virgin/i, fpay: /fpay|friendi\s*pay/i, friendi: /friendi(?!\s*pay)/i };
     const want = flows && flows.length ? (c => flows.indexOf(c) >= 0) : (c => !!BRAND_RE[brand] && BRAND_RE[brand].test(c));
-    const det = (rows || []).filter(r => String(r['Aggregate or Detailed'] || '').trim().toLowerCase() !== 'aggregate' &&
+    const det = (rows || []).filter(ivrInHours).filter(r => String(r['Aggregate or Detailed'] || '').trim().toLowerCase() !== 'aggregate' &&
       String(r['Action Name'] || '').trim() && want(String(r['Action Category'] || '').trim()));
     const scale = det.some(r => (num(r['Error %']) || 0) > 1) ? 100 : 1;   // an export that writes 38 for 38%
     const errCol = det.length ? Object.keys(det[0]).find(k => /^(errors?|error count)$/i.test(k.trim())) || null : null;

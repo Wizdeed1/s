@@ -16,16 +16,16 @@ const [page0, out = path.join(__dirname, 'out-punchshift')] = process.argv.slice
 const fixture = fs.readFileSync(path.join(__dirname, 'fixture.js'), 'utf8');
 let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '✗ ') + m); };
 (async () => {
-  const F = globalThis.__FIX__, agents = F.roster.filter(p => p.team !== 'OP').slice(0, 40), S = agents[9], T = agents[10], R = agents[11], Q = agents[12], Q2 = agents[13];
+  const F = globalThis.__FIX__, agents = F.roster.filter(p => p.team !== 'OP').slice(0, 40), S = agents[9], T = agents[10], R = agents[11], Q = agents[12], Q2 = agents[13], C2 = agents[14];   // C2: a CC agent in the Schedule who punches too
   // November's made-up exports, with S and T taken out of the Schedule export (still in the status timeline, adherence and AHT)
   const dir = path.join(out, 'exports-11-punchshift'); execFileSync(process.execPath, [path.join(__dirname, 'exports.cjs'), dir, '11']);
   const files = fs.readdirSync(dir).filter(f => /\.csv$/i.test(f) && !/^Book1/.test(f)).map(f => path.join(dir, f));
   for (const f of files.filter(x => /Schedule/.test(x))) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').split('\r\n').filter(l => !l.startsWith(S.name + ',') && !l.startsWith(T.name + ',')).join('\r\n'));
   // the fingerprint report as the MCFP logs write it (every cell text, the dates month first)
   const punches = [[S.name, '2:07:36 PM', 3], [S.name, '10:05:44 PM', 3], [S.name, '1:51:22 PM', 2], [S.name, '10:04:13 PM', 2], [S.name, '6:03:33 AM', 4], [S.name, '2:02:19 PM', 4],
-    [S.name, '5:57:12 AM', 5], [S.name, '2:01:46 PM', 5], [S.name, '10:06:47 PM', 9], [T.name, '2:20:52 PM', 3], [R.name, '9:04:37 AM', 3], [R.name, '8:58:14 AM', 4], [Q.name, '9:06:58 AM', 3], [Q.name, '8:59:01 AM', 4], [Q.name, '9:20:05 AM', 10], [Q2.name, '9:08:43 AM', 3]];
+    [S.name, '5:57:12 AM', 5], [S.name, '2:01:46 PM', 5], [S.name, '10:06:47 PM', 9], [T.name, '2:20:52 PM', 3], [R.name, '9:04:37 AM', 3], [R.name, '8:58:14 AM', 4], [Q.name, '9:06:58 AM', 3], [Q.name, '8:59:01 AM', 4], [Q.name, '9:20:05 AM', 10], [Q2.name, '9:08:43 AM', 3], [C2.name, '9:41:27 AM', 3]];
   const WS = new Writer2.Styles(), FS = new Writer2.Sheet('MCFPLogs01112026_30112026');
-  [['Name', 'No.', 'Date/Time', 'Location ID'], ...punches.map(([n, t, d]) => [n, n === S.name ? '911' : n === T.name ? '912' : n === R.name ? '913' : n === Q2.name ? '915' : '914', `11/${d}/2026 ${t}`, '3'])].forEach((r, i) => r.forEach((v, j) => FS.set(i + 1, j + 1, v)));
+  [['Name', 'No.', 'Date/Time', 'Location ID'], ...punches.map(([n, t, d]) => [n, n === S.name ? '911' : n === T.name ? '912' : n === R.name ? '913' : n === Q2.name ? '915' : n === C2.name ? '916' : '914', `11/${d}/2026 ${t}`, '3'])].forEach((r, i) => r.forEach((v, j) => FS.set(i + 1, j + 1, v)));
   const fp = path.join(out, 'MCFPLogs01112026_30112026.xlsx'); fs.writeFileSync(fp, Buffer.from(await Writer2.pack([FS], WS)));
   // the SM supervisor's attendance sheet with Q on it, no late minutes typed: Fri and Sat off, AL on the 10th
   const AS = new Writer2.Styles(), dSt = AS.get({ numFmt: 'dd\\-mmm' }), AT = new Writer2.Sheet('Attendance Report Template'), ND = 30;
@@ -78,6 +78,9 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '�
     return { d3: a.days[2], d4: a.days[3], cov, cc }; }, [await ev(n => window.__mc.state.roster.find(x => x.name === n)._id, R.name)]);
   ok(r.d3 === 4 && r.d4 === 'Attend' && r.cov.every(v => typeof v !== 'number'), `${R.name} (SM, in the Schedule): late 4 on the 3rd by the punch against the scheduled 9:00 (9:04:37), on time the 4th (8:58:14), and no Genesys late minutes on the other days the report covers · ${JSON.stringify(r)}`);
   ok(r.cc > 0, `the CC agents keep their Genesys late minutes on those days (${r.cc} with some)`);
+  // a CC agent in the Schedule who punches is counted from Genesys: the punch (the building's whole report has everyone) is not their sign-on
+  const c2 = await ev(x => { const a = window.__mc.state.attRes.byPerson.get(x); return { d3: a.days[2], srcs: a.srcs }; }, await ev(n => window.__mc.state.roster.find(x => x.name === n)._id, C2.name));
+  ok(c2.d3 !== 41 && !c2.srcs.includes('Fingerprint'), `${C2.name} (CC, in the Schedule, a punch 41 minutes late on the 3rd): the day is Genesys's (${c2.d3}), not the punch's · ${JSON.stringify(c2)}`);
   // Q: SM, in the Schedule and on the supervisor's sheet
   const q = await ev(x => { const a = window.__mc.state.attRes.byPerson.get(x); return { d: [3, 4, 5, 10, 11, 6].map(d => a.days[d - 1]), t: a.dayTardy, srcs: a.srcs }; }, await ev(n => window.__mc.state.roster.find(x => x.name === n)._id, Q.name));
   ok(JSON.stringify(q.d) === JSON.stringify([6, 'Attend', 'Attend', 'AL', 'Attend', 'OFF']) && q.t === 6 && q.srcs.includes('Fingerprint'), `${Q.name} (SM, on a supervisor's sheet with no late minutes typed): late 6 on the 3rd by the punch (9:06:58 for 9:00), on time the 4th, the 5th (no punch), AL on the 10th as the sheet says (a punch that day does not change it), the 11th as the sheet has it, OFF stays · ${JSON.stringify(q)}`);

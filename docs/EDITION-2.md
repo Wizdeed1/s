@@ -954,6 +954,18 @@ anyone is the supervisor's own count: it keeps its minutes and the punches are n
 minutes typed (only Attend, leaves and days off) still takes the late minutes from the punches (`withGenesys`; the attendance card
 says how many). `test/punchshift.cjs` checks both sheets (13 checks).
 
+**A punch judges the day only for the SM team.** The building's whole fingerprint report (October's has 101 people) has the CC agents
+too; a CC agent in the Genesys schedule is counted from Genesys, punches or not: their late minutes are their Genesys sign-on's, as
+the WFM team's sheet counts them (on the October days a CC agent's punch and sign-on disagree, the sheet follows the sign-on, and a
+punch with no sign-on is Absent or a leave on the sheet). Only the SM team's days are judged by their punches. Someone with no Genesys
+schedule and on no sheet still has the days they punched (an OP leader, say). `test/punchshift.cjs` checks a CC agent's late punch;
+`test/monthups.cjs` and `test/csatpunch.cjs` put their fingerprint person on the SM team.
+
+**October rebuilt again** with every sheet the senior manager sent (the Virgin teams', FRiENDi's Smart-Link sheet with its Tardy
+column, SM, QA, Management, Tele Sales, the CT file), the complete timeline, the building's fingerprint report and the roster with the
+managers' scorecards: 77 of the workbook's 93 people rank and are paid as the workbook pays them. The others are the decisions and
+the hand-typed numbers listed in the open points.
+
 The October Agent Status Timeline must include the inactive agents: one exported after an agent was deactivated leaves them out, and
 their days then show no sign-on. With the complete export, Cadence's first sign-on is the WFM team's first login on 292 of the 297
 Virgin days in its Login Check, to the second.
@@ -999,6 +1011,12 @@ from its 8 AM hour; a whole day's row is as it is; the card's words.
   managers (Management team) have no card and no incentive, and the Complaint team's SPV and Control manager and the Digital
   Experience champion take their team's card. Only a third of the people have a Supervisor, so a leader's Team Performance averages
   few people or none. Both are set on People (each person's page, or the roster file's columns).
+- **October, what still differs from the workbook** (10 December 2026): the months in the job before the incentive (four CC agents
+  the workbook paid in their first months); an attitude critical error the workbook paid; late minutes the workbook typed as 0
+  where a sheet has them (Virgin, Smart-Link, SM: one agent each); a Contact Rate rank typed by hand; one agent's National ID that
+  differs from the roster's; the leaders' Team Performance until the roster has their teams; one agent's adherence (a later
+  download of the Monthly Adherence); and Tele Sales' adherence days, which the workbook typed as 0 for October and Cadence now counts
+  from the fingerprint report.
 - **Four October exceptions the Virgin sheet did not take** and one SM agent's late minutes typed as 0 in the workbook: to confirm
   which way the senior manager wants them (Cadence takes the exceptions in Genesys, and the sheet's minutes).
 - **Tele Sales and Digital Experience adherence from the fingerprint report** (9 December 2026): an 8-hour day, as their punches

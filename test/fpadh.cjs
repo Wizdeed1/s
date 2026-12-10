@@ -23,13 +23,13 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? 'âœ“ ' : 'âœ
   const punches = [
     [T1, 1, '8:02:11 AM'], [T1, 1, '4:05:47 PM'],   // 8 h 03: 100%
     [T1, 2, '8:10:12 AM'], [T1, 2, '3:40:12 PM'],   // 7 h 30: 93.75%, under
-    [T1, 3, '8:00:40 AM'], [T1, 3, '4:01:13 PM'],   // 100%
+    [T1, 3, '8:00:52 AM'], [T1, 3, '4:01:37 PM'],   // 100%
     [T1, 4, '8:32:58 AM'], [T1, 4, '3:56:58 PM'],   // 7 h 24: 92.5%, under (98.75% with a 30-minute exception)
     [T1, 5, '8:05:00 AM'], [T1, 5, '12:01:00 PM'],  // 3 h 56: 49.2%, under the cut-off: NA
     [T1, 8, '4:04:33 PM'],                          // a punch alone: NA
-    [T1, 9, '7:57:53 AM'], [T1, 9, '12:30:00 PM'], [T1, 9, '1:01:45 PM'], [T1, 9, '4:02:09 PM'],   // a break punched: first to last, 100%
+    [T1, 9, '7:57:53 AM'], [T1, 9, '12:26:03 PM'], [T1, 9, '1:01:19 PM'], [T1, 9, '4:02:51 PM'],   // a break punched: first to last, 100%
     [T1, 10, '8:19:41 AM'], [T1, 10, '3:31:41 PM'], // 7 h 12: 90%, under (not counted once corrected to AL)
-    [D1, 2, '9:00:00 AM'], [D1, 2, '5:12:00 PM'], [D1, 3, '9:15:00 AM'], [D1, 3, '4:30:00 PM'],   // 100%, then 7 h 15: 90.6%
+    [D1, 2, '9:00:00 AM'], [D1, 2, '5:12:20 PM'], [D1, 3, '9:15:00 AM'], [D1, 3, '4:30:00 PM'],   // 100%, then 7 h 15: 90.6%
     [G1, 2, '8:00:00 AM'], [G1, 2, '4:10:00 PM'],   // in Genesys too: the fingerprint report counts for Tele Sales
     [C1, 2, '8:00:00 AM'], [C1, 2, '1:00:00 PM'],   // CC: Genesys's, whatever the punches
   ];

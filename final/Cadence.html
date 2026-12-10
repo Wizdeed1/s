@@ -32410,12 +32410,14 @@ function autoAttendance(ctx) {
     if (!rv && !ed && !pp) continue;
     const days = new Array(ND).fill(null), auto = new Array(ND).fill(null); let noSch = false;
     if (rv) {
-      // a fingerprint report: a scheduled day with a punch is attended (late from the first punch); a day the timeline does not
-      // reach yet is the report's: no punch on a scheduled day it covers is Absent
-      const ad = raw.get(ek), upto = pp ? Math.max(last, PI.last) : last, fpTeam = !!punchStarts(p);
+      // a fingerprint report, for the team whose late minutes come from it (the SM team): a scheduled day with a punch is attended
+      // (late from the first punch); a day the timeline does not reach yet is the report's: no punch on a scheduled day it covers is
+      // Absent. Everyone else in the Genesys schedule is counted from Genesys, punches or not (the building's whole report has them
+      // all: a CC agent's late minutes are their Genesys sign-on's)
+      const fpTeam = !!punchStarts(p), pq = fpTeam ? pp : null, ad = raw.get(ek), upto = pq ? Math.max(last, PI.last) : last;
       for (const o of rv.days) {
         if (o.day > upto) continue;
-        const pt = pp ? pp.get(o.day) : undefined;
+        const pt = pq ? pq.get(o.day) : undefined;
         if (o.day > last && pt == null) { auto[o.day - 1] = o.leave ? leaveCode(o.leave) : !(o.sched > 0) ? 'OFF' : o.day >= PI.first ? 'Absent' : null; continue; }
         const j = Core.judgeDay(pt != null ? { ...o, punch: pt } : o, ad ? ad[o.day - 1] ?? null : null, TH);
         // the SM team's late minutes come from the fingerprint report, against the scheduled shift: on a day the report covers, a
@@ -32428,7 +32430,7 @@ function autoAttendance(ctx) {
     for (let i = 0; i < ND; i++) days[i] = auto[i];
     if (ed && ed.days) for (const [d, e] of Object.entries(ed.days)) { const i = +d - 1; if (i >= 0 && i < ND) days[i] = editedDay(days[i], e); }
     const t = days.reduce((a, v) => a + (typeof v === 'number' ? v : 0), 0);
-    byPerson.set(p._id, { days, auto, tardyFile: null, dayTardy: t, srcs: pp ? ['Genesys', 'Fingerprint'] : ['Genesys'], filled: days.filter(v => v != null).length, edited: ed ? Object.keys(ed.days || {}).length : 0, ...(noSch ? { noSched: true } : {}) });
+    byPerson.set(p._id, { days, auto, tardyFile: null, dayTardy: t, srcs: rv ? (pp && punchStarts(p) ? ['Genesys', 'Fingerprint'] : ['Genesys']) : pp ? ['Fingerprint'] : ['Genesys'], filled: days.filter(v => v != null).length, edited: ed ? Object.keys(ed.days || {}).length : 0, ...(noSch ? { noSched: true } : {}) });
     people++;
   }
   return { byPerson, files: [], unmatched: [], clashes: [], missing: [], partial: [], cross: [], idFills: [], fixes: [], warns: [], auto: true, last,

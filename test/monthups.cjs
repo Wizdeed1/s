@@ -48,7 +48,11 @@ async function sheetsOf(buf) {
   p.on('pageerror', e => errs.push(e.message));
   await p.clock.setFixedTime(new Date('2026-10-20T10:00:00'));   // September is the month being closed, October the running one
   const U = { id: 'u9', name: 'Amal A.', username: 'amal.a', role: 'admin' };
-  await p.addInitScript(([fx, u]) => { eval(fx); try { localStorage.setItem('mc-today-toast:' + u.id, new Date().toISOString().slice(0, 10)); } catch (e) { /* none */ } window.__NOLOCK__ = true; window.__ROSTER__ = window.__FIX__.roster; window.__mcUser = u; }, [fixture, U]);
+  await p.addInitScript(([fx, u]) => { eval(fx); try { localStorage.setItem('mc-today-toast:' + u.id, new Date().toISOString().slice(0, 10)); } catch (e) { /* none */ } window.__NOLOCK__ = true;
+    // the fingerprint report's person (the 8th agent) is on the SM team: a punch judges the day only for the team whose late minutes come from the fingerprint
+    // report; everyone else in the Genesys schedule is counted from their Genesys sign-on, punches or not
+    const R = window.__FIX__.roster, sm = R.filter(q => q.team !== 'OP').slice(0, 40)[7].name;
+    window.__ROSTER__ = R.map(q => (q.name === sm ? { ...q, team: 'SM' } : q)); window.__mcUser = u; }, [fixture, U]);
   const boot = async () => { await p.goto('file://' + path.resolve(page0)); await p.waitForFunction(() => window.__mc && window.__mc.state.rosterReady); };
   await boot();
   // the shared data, in memory (the harness has none of its own), so the month is saved to the history as the page is used

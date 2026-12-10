@@ -56,7 +56,11 @@ async function book(sheets) {
   p.on('pageerror', e => errs.push(e.message));
   await p.clock.setFixedTime(new Date('2026-12-07T10:00:00'));
   const U = { id: 'u9', name: 'Amal A.', username: 'amal.a', role: 'admin' };
-  await p.addInitScript(([fx, u]) => { eval(fx); try { localStorage.setItem('mc-today-toast:' + u.id, new Date().toISOString().slice(0, 10)); } catch (e) { /* none */ } window.__NOLOCK__ = true; window.__ROSTER__ = window.__FIX__.roster; window.__mcUser = u; }, [fixture, U]);
+  await p.addInitScript(([fx, u]) => { eval(fx); try { localStorage.setItem('mc-today-toast:' + u.id, new Date().toISOString().slice(0, 10)); } catch (e) { /* none */ } window.__NOLOCK__ = true;
+    // P, the fingerprint report's person is on the SM team: a punch judges the day only for the team whose late minutes come from the fingerprint
+    // report; everyone else in the Genesys schedule is counted from their Genesys sign-on, punches or not
+    const R = window.__FIX__.roster, sm = R.filter(q => q.team !== 'OP').slice(0, 40)[7].name;
+    window.__ROSTER__ = R.map(q => (q.name === sm ? { ...q, team: 'SM' } : q)); window.__mcUser = u; }, [fixture, U]);
   await p.goto('file://' + path.resolve(page0)); await p.waitForFunction(() => window.__mc && window.__mc.state.rosterReady);
   const ev = (fn, a) => p.evaluate(fn, a);
   await ev(() => {

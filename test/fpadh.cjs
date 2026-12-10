@@ -16,7 +16,7 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '�
 (async () => {
   const F = globalThis.__FIX__, A = F.roster.filter(p => p.team !== 'OP'), agents = A.slice(0, 40);
   // T1, T2 and D1 are not in the made-up Genesys exports (they cover the first 40 agents); G1 is, and moves to Tele Sales; C1 stays CC
-  const T1 = A[50], T2 = A[51], D1 = A[52], G1 = agents[5], C1 = agents[6];
+  const T1 = A[50], T2 = A[51], D1 = A[52], G1 = agents[5], C1 = agents[6], CT1 = F.roster.find(p => p.team === 'CT');   // CT1: the CT team, no Genesys adherence
   const dir = path.join(out, 'exports-11-fpadh'); execFileSync(process.execPath, [path.join(__dirname, 'exports.cjs'), dir, '11']);
   const files = fs.readdirSync(dir).filter(f => /\.csv$/i.test(f) && !/^Book1/.test(f)).map(f => path.join(dir, f));
   // the fingerprint report as the MCFP logs write it (every cell text, the dates month first)
@@ -41,6 +41,8 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '�
   ['ID', 'Name', 'Team', 'Dep'].forEach((h, j) => AT.set(1, j + 1, h)); for (let d = 1; d <= ND; d++) AT.set(1, 4 + d, new Date(Date.UTC(2026, 10, d)), dSt);
   [String(T2.nid), T2.name, T2.brand, 'TS'].forEach((v, j) => AT.set(2, j + 1, v));
   for (let d = 1; d <= ND; d++) AT.set(2, 4 + d, [5, 6].includes(new Date(Date.UTC(2026, 10, d)).getUTCDay()) ? 'OFF' : 'Attend');
+  [String(CT1.nid), CT1.name, CT1.brand, 'CT'].forEach((v, j) => AT.set(3, j + 1, v));   // and a CT agent, on the same sheet
+  for (let d = 1; d <= ND; d++) AT.set(3, 4 + d, [5, 6].includes(new Date(Date.UTC(2026, 10, d)).getUTCDay()) ? 'OFF' : 'Attend');
   const sheetPath = path.join(out, 'Attendance TS Report Template Nov 2026.xlsx'); fs.writeFileSync(sheetPath, Buffer.from(await Writer2.pack([AT], AS)));
 
   const b = await chromium.launch(), errs = [];
@@ -108,6 +110,9 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '�
   ok(o.dcard === 'Member Care Digital Experience Champion' && o.d && o.d.v === 1 && o.d.r === 5, `${D1.name} (Digital Experience): 2 days counted, 1 under (7 h 15) ranks 5 · ${JSON.stringify(o.d)}`);
   ok(o.gfp && o.gfp.counted === 1 && o.g && o.g.v === 0 && o.gGen != null, `${G1.name} (Tele Sales, in Genesys too): the fingerprint report's days count (0 under), not Genesys's (${o.gGen}) · ${JSON.stringify(o.g)}`);
   ok(o.c === null, `${C1.name} (CC): no fingerprint adherence, whatever the punches`);
+  // the CT team has no Genesys adherence (100% in the incentive file's Adherence tab): no day under the target, as the October workbook
+  const ct = await ev(n => { const St = window.__mc.state, q = St.roster.find(z => z.name === n), K = q && St.kpi.get(q._id), r = K && K.res.rows.find(z => z.k.id === 'adhd'); return K ? { card: K.card.title, v: r ? r.v : 'none', r: r ? r.r : null } : null; }, CT1.name);
+  ok(ct && ct.card === 'Member Care Complaint Team Champion' && ct.v === 0 && ct.r === 5, `${CT1.name} (CT, no Genesys adherence): "Adherence (days under 95%)" is 0 days, ranking 5 · ${JSON.stringify(ct)}`);
   // the month's rows (as they are saved) keep the days; the incentive data workbook's adherence tabs stay Genesys's
   const rows = await ev(([a, d]) => { const H = window.__mc.histAll().find(x => x.key === '2026-11'), St = window.__mc.state, nm = x => St.roster.find(q => q._id === x).name;
     const r = n => { const z = H && H.rec.rows.find(y => y.n === n); return z ? { adhUnder: z.adhUnder, adhDays: z.adhDays, afp: z.afp, ad: z.ad || null, kpi: (z.kpi || []).find(t => /days under/.test(t[0])) } : null; };

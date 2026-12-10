@@ -935,6 +935,17 @@ has an exception at the shift's start that the sheet did not take, most likely e
 change: the adherence is the workbook's rule (the average of the days from 50%); the AHT is the export's seconds; nobody under an 80%
 final is paid, as the workbook's pay lists do.
 
+**The CT team's adherence days.** The CT team takes no Genesys adherence (Settings: 100% in the incentive file's Adherence tab), so
+its "Adherence (days under 95%)" is 0 days, as the October workbook ranks it, instead of missing (`adhUnderOf`, `scoreLive`;
+`test/fpadh.cjs` checks a made-up CT agent).
+
+**October rebuilt** (the real files, kept out of the repository) on the roster export: with the managers' scorecards set on the
+roster (the role cards: OP for a leader in the Management team, OP-DIG, WF-MGR, QA-MGR, DE-MGR, CT-SGM, CT-SPV, CT-CCM, and DE for
+the Digital Experience champion), every WF, Quality and Complaint Team person, the Digital Experience manager and three of the OP
+leaders rank and earn as the workbook does. What still differs needs data or a decision: the CC agents on no attendance sheet (the
+Agent Status Timeline), Tele Sales' adherence days (October's Tele Sales fingerprint report), a leader with no one under them on the
+roster (Team Performance), two leaders with no October attendance, and the ranks and minutes typed by hand in the workbook.
+
 **Proof.** `test/lategrace.test.cjs` (5 checks, new, in `npm test`): a made-up agent's days: 2 minutes late on time, 3 counted, an
 exception at the start taking its minutes off (and covering a smaller lateness), the Exceptions activity, a mid-shift Excuse not
 covering, an Excuse counted up to 180, 180 late with nothing to cover it Absent, and the daily review's count unchanged.
@@ -957,6 +968,10 @@ covering, an Excuse counted up to 180, 180 late with nothing to cover it Absent,
 - **The Agent Status Timeline of October** (10 December 2026): in the senior manager's October run, a CC agent with late logins
   had no late minutes from Genesys. The timeline export shows whether the first sign-on Cadence takes (any status but Offline, from
   2 hours before the shift) is the WFM team's first login. The FRiENDi CC agents have no attendance sheet, so theirs come from it too.
+- **The roster's Scorecard and Supervisor columns** (10 December 2026): the roster export has no scorecard set for anyone, so the
+  managers (Management team) have no card and no incentive, and the Complaint team's SPV and Control manager and the Digital
+  Experience champion take their team's card. Only a third of the people have a Supervisor, so a leader's Team Performance averages
+  few people or none. Both are set on People (each person's page, or the roster file's columns).
 - **Four October exceptions the Virgin sheet did not take** and one SM agent's late minutes typed as 0 in the workbook: to confirm
   which way the senior manager wants them (Cadence takes the exceptions in Genesys, and the sheet's minutes).
 - **Tele Sales and Digital Experience adherence from the fingerprint report** (9 December 2026): an 8-hour day, as their punches

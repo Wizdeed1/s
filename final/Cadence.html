@@ -32237,7 +32237,7 @@ const hasTeamKpi = card => !!(card && card.kpis.some(kk => kk.src === 'team'));
 function scoreLive(r, p, k, team) {
   const card = p ? cardOf(p, k) || cardFor(r.team, k) : cardFor(r.team, k); if (!card) return null;
   const fp = p ? fpAdh(p, +k.slice(0, 4), +k.slice(5)) : null;   // Tele Sales and Digital Experience: the fingerprint report's days, when it is in
-  const cfg = countFor(k), vals = { adh: r.adh ?? null, adhUnder: fp ? fp.under : r.adhUnder ?? null, aht: r.aht ?? null, tardy: r.tardy ?? null, team: team ?? null, file: fileValues(card, k, p, r), ...kpiOver(card, k, p, r) };
+  const cfg = countFor(k), vals = { adh: r.adh ?? null, adhUnder: fp ? fp.under : r.adhUnder ?? (fullAdh(p || { team: r.team }) ? 0 : null), aht: r.aht ?? null, tardy: r.tardy ?? null, team: team ?? null, file: fileValues(card, k, p, r), ...kpiOver(card, k, p, r) };
   // kat = days attended (ka on rows saved before the counting rules), kab = absences as the rules count them (when a long late
   // day counts as one), kr = runs of absent days. Kpi.score takes the absence penalty off, so it is never taken twice.
   let att = r.ks != null ? { sched: r.ks, attended: r.kat ?? r.ka, absent: r.kab ?? r.absent, runs: r.kr } : null, again = false;
@@ -32442,10 +32442,12 @@ function fpAdh(p, Y, M) {
   return { days, span, counted: L.length, under: low.length, low };
 }
 /** the days under the adherence target a person's scorecard takes: the fingerprint report's on those teams, else Genesys's daily
-    adherence (null for neither) */
+    adherence; a team with no Genesys adherence (Settings, the CT team: 100% in the incentive file's Adherence tab) has none, as the
+    October 2026 workbook has it; null for none of these */
+const fullAdh = p => !!p && (state.settings.incFullAdhTeams || []).includes(normSpace(p.team));
 function adhUnderOf(m, Y, M) {
   const fp = m ? fpAdh(m.p, Y, M) : null;
-  return { fp, under: fp ? fp.under : m && m.adh ? m.adh.filter(v => v != null && v < state.settings.target).length : null };
+  return { fp, under: fp ? fp.under : m && m.adh ? m.adh.filter(v => v != null && v < state.settings.target).length : m && fullAdh(m.p) ? 0 : null };
 }
 /** the supervisors' corrections, kept live for each month that is looked at (once per month) */
 const attEditsOf = k => state.attEditsBy[k] || null;

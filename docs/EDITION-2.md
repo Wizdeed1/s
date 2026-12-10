@@ -911,6 +911,36 @@ month's rows; the incentive data workbook unchanged.
 (`computeKpi`, the card's lines, the strip, the tiles, the forms), `js/portal.js` (`addModelFp`), `js/rules.js` (How this was
 counted), `js/kpi.js` (the source's words).
 
+## After the six phases · late sign-ons as the WFM team counts them (10 December 2026)
+
+Asked on 9 and 10 December: a CC agent's Tardiness was 0 in Cadence where the October workbook has the late minutes the WFM team
+typed, so the final % and the amount were too high. Settled with the senior manager: a CC agent's Tardiness is the Genesys late
+sign-ons, added up over the calendar month, every minute counted.
+
+**How the WFM team counts a day** (read off October's Virgin attendance sheet and its Login Check tab, and checked day by day): the
+whole minutes, rounded, from the shift's scheduled start to the first login; up to 2 minutes late is on time (Attend); an exception
+that opens the shift in the Genesys schedule (Tardy - PC Loading, Tardy - PC Shortage, Excuse, Exceptions) takes its minutes off, an
+Excuse up to 180 minutes a day; whatever is left over the 2 minutes counts in full (a login 17 minutes late with a 10-minute
+exception is 7). A mid-shift exception does not cover a late start.
+
+**Cadence counts the same** (`Core.computeDayReview`: `start0`, `excAt`; `Core.judgeDay` with `lateGrace`): the attendance it works
+out from the Schedule and the Agent Status Timeline, for everyone on no supervisor's sheet, takes the late minutes this way. A
+supervisor's sheet with the minutes typed on its days is read as before (the sheet wins), so October's Virgin sheet gives its
+Tardiness as the workbook has it. The daily review (Shifts and exceptions) keeps its own count: every minute late, an exception day
+excused.
+
+**Checked on October** (the real files, kept out of the repository): with the schedule export and each day's first login, the rule
+gives the Virgin sheet's typed minutes on 323 of the 327 days with a login (the old count: 302); on the other 4 the Genesys schedule
+has an exception at the shift's start that the sheet did not take, most likely entered after the sheet was made. Also checked, no
+change: the adherence is the workbook's rule (the average of the days from 50%); the AHT is the export's seconds; nobody under an 80%
+final is paid, as the workbook's pay lists do.
+
+**Proof.** `test/lategrace.test.cjs` (5 checks, new, in `npm test`): a made-up agent's days: 2 minutes late on time, 3 counted, an
+exception at the start taking its minutes off (and covering a smaller lateness), the Exceptions activity, a mid-shift Excuse not
+covering, an Excuse counted up to 180, 180 late with nothing to cover it Absent, and the daily review's count unchanged.
+
+**Code.** `js/core.js` (`DR_EXC_START`, `EXCUSE_MAX`, `computeDayReview`, `judgeDay`), `js/extras.js` (`LATE_GRACE`, `autoAttendance`).
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the
@@ -924,6 +954,11 @@ counted), `js/kpi.js` (the source's words).
   Cadence's workbook writes the ranks the bands give. The workbook's own Tele Sales table gives that Contact Rate a 4 (7 December).
 - **The SM team's shifts** (8 December 2026): 06:00 and 14:00, read off October's fingerprint report, are in the code. If the SM
   shifts change, or another team works without a Genesys schedule, they become a setting.
+- **The Agent Status Timeline of October** (10 December 2026): in the senior manager's October run, a CC agent with late logins
+  had no late minutes from Genesys. The timeline export shows whether the first sign-on Cadence takes (any status but Offline, from
+  2 hours before the shift) is the WFM team's first login. The FRiENDi CC agents have no attendance sheet, so theirs come from it too.
+- **Four October exceptions the Virgin sheet did not take** and one SM agent's late minutes typed as 0 in the workbook: to confirm
+  which way the senior manager wants them (Cadence takes the exceptions in Genesys, and the sheet's minutes).
 - **Tele Sales and Digital Experience adherence from the fingerprint report** (9 December 2026): an 8-hour day, as their punches
   show it (first to last punch). To confirm with their manager: a day with a punch alone is NA (not counted), as Genesys treats a day
   under the cut-off; and in Ramadan, when the day is shorter, the 8 hours become a setting.

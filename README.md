@@ -135,6 +135,11 @@ last against 8 hours (a punch alone, or a day under the 50% cut-off, is NA), an 
 leave is not counted. The KPI card lists the days under 95%, the person page shows the strip, and the month's rows keep the days
 (`test/fpadh.cjs`).
 
+**Late sign-ons as the WFM team counts them (10 December 2026).** A CC agent's Tardiness from Genesys is now counted the way the WFM
+team's attendance sheets count it: the whole minutes (rounded) from the scheduled start to the first sign-on, up to 2 minutes on
+time, an exception that opens the shift (Tardy - PC, Excuse up to 180 minutes, Exceptions) taken off. A supervisor's sheet with the
+minutes typed still wins. Checked on October's Virgin sheet day by day (`test/lategrace.test.cjs`).
+
 ## No real names or addresses in the code (November 2026)
 
 The code no longer carries a colleague's name or work address as a default value. Those values live only in the shared data,

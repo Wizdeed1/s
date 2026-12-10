@@ -867,6 +867,9 @@ function computeDaily(schedDets, tlDets, Y, M) {
    Per agent and shift day: scheduled minutes, shift start/end, leave or excuse codes, break changes, time signed on
    (any status but Offline, from 2 hours before the shift to 2 hours after it) and the first sign-on. */
 const DR_LEAVE = /leave|holiday|day\s*off/i, DR_EXCUSED = /tardy|excuse/i, DR_WORKING = /on queue|available|break|meal|meeting|training|off queue|update break/i;
+// the WFM's exceptions at a shift's start (Tardy - PC Loading, Tardy - PC Shortage, Excuse, Exceptions): their minutes come off the late
+// minutes of the attendance count (judgeDay with T.lateGrace); an Excuse counts up to 180 minutes a day
+const DR_EXC_START = /tardy|excuse|exception/i, EXCUSE_MAX = 180;
 function computeDayReview(schedDets, tlDets, Y, M) {
   const ND = daysIn(Y, M), first = Y * 10000 + M * 100 + 1, last = Y * 10000 + M * 100 + ND, H2 = 2 * 3600000;
   const byAgent = new Map();
@@ -889,14 +892,30 @@ function computeDayReview(schedDets, tlDets, Y, M) {
     const L = tl.get(k) || [], res = [];
     for (const D of days.values()) {
       if (D.dk < first || D.dk > last) continue;
-      const o = { day: D.dk % 100, sched: 0, leave: '', excused: '', start: null, end: null, brk: 0, brkMin: 0, logged: 0, firstOn: null };
+      const o = { day: D.dk % 100, sched: 0, leave: '', excused: '', start: null, end: null, brk: 0, brkMin: 0, logged: 0, firstOn: null }, exc = [];
       for (const x of D.segs) {
         const c = x.code || '';
+        if (!x.full && DR_EXC_START.test(c) && !DR_LEAVE.test(c)) exc.push(x);
         if (DR_LEAVE.test(c)) { o.leave = o.leave || c; continue; }
         if (DR_EXCUSED.test(c)) { o.excused = o.excused || normSpace(c); continue; }
         if (/update break/i.test(c)) { o.brk++; o.brkMin += x.mins || 0; }
         o.sched += x.mins || 0;
         if (!x.full && DR_WORKING.test(c)) { if (o.start == null || x.s < o.start) o.start = x.s; const e = x.e ?? x.s; if (o.end == null || e > o.end) o.end = e; }
+      }
+      // an exception that opens the shift (a Tardy - PC Loading at the start, then On Queue): the shift's scheduled start is the
+      // exception's (start0), and its minutes, with any exceptions straight after it, are excAt
+      if (!o.leave && o.start != null && exc.length) {
+        exc.sort((a, b) => a.s - b.s);
+        if (exc[0].s < o.start) {
+          let t = exc[0].s, m = 0, ex = 0;
+          for (const x of exc) {
+            if (Math.abs(x.s - t) > 60000) break;
+            const mins = x.mins || Math.round(((x.e ?? x.s) - x.s) / 60000);
+            if (/excuse/i.test(x.code)) { const k = Math.min(mins, Math.max(0, EXCUSE_MAX - ex)); ex += k; m += k; } else m += mins;
+            t = x.e ?? x.s;
+          }
+          o.start0 = exc[0].s; o.excAt = m;
+        }
       }
       if (!o.leave && o.start != null) {
         const w0 = o.start - H2, w1 = (o.end ?? o.start) + H2; let sec = 0;
@@ -924,7 +943,13 @@ function judgeDay(o, adh, T) {
   const noAct = o.firstOn == null && logged < 10, flat = adh != null && adh <= 0.10 && logged < 10;
   r.off = adh != null && adh < 0.65 && logged >= o.sched * 0.5;
   if ((noAct || flat) && !r.off) { r.absent = true; return r; }
-  if (o.start != null && o.firstOn != null) {
+  if (o.start != null && o.firstOn != null && T.lateGrace != null) {
+    // the attendance count, as the WFM team counts a late sign-on: the whole minutes (rounded) from the shift's scheduled start to the
+    // first sign-on, less the minutes of the exceptions that open the shift; within the grace (2 minutes) it is not late
+    const s0 = o.start0 ?? o.start, raw = Math.round((o.firstOn - s0) / 60000), rem = raw - (o.start0 != null ? o.excAt || 0 : 0);
+    if (rem >= T.absentAfter && !r.off) { r.absent = true; return r; }
+    if (rem > T.lateGrace) r.late = rem; else if (raw > T.lateGrace && o.start0 != null) { r.excused = raw; r.code = o.excused || 'Exceptions'; }
+  } else if (o.start != null && o.firstOn != null) {
     const late = (o.firstOn - o.start) / 60000;
     if (late >= T.absentAfter && !r.off) { r.absent = true; return r; }
     if (Math.round(late) > T.tardyAfter) { if (o.excused) { r.excused = Math.round(late); r.code = o.excused; } else r.late = Math.round(late); }

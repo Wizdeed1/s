@@ -114,7 +114,7 @@ function findIndex() {
   }
   // supervisors
   if (!X.me && role !== 'pending') {
-    const S = spvList().filter(s => role !== 'spv' || s.pid === u.pid);
+    const S = spvList().filter(s => role !== 'spv' || s.pid === u.pid || isUnder(s.pid, u.pid));   // a manager: the supervisors under them too
     for (const s of S) { X.spvs.push(s); voc(s.name, 1, 's:' + s.pid, 's'); }
   }
   // teams and brands
@@ -496,13 +496,14 @@ function fAnsScope(k, X, P, month) {
   return { icon: 'team', title: month ? ymLabel(k) : fScopeLabel(P, X) || 'Everyone', sub: [month ? fScopeLabel(P, X) || 'everyone' : ymLabel(k), monthLocked(k) ? 'final' : 'draft'].filter(Boolean).join(' · '), tiles, acts };
 }
 function fAnsSpv(s, k, X) {
-  const team = teamOf(s.pid).filter(p => p.status !== 'Inactive'), map = k ? rowsByPid(k) : new Map(), rows = team.map(p => map.get(p._id)).filter(Boolean), A = aggRows(rows), role = X.role;
+  const team = teamAll(s.pid).filter(p => p.status !== 'Inactive'), map = k ? rowsByPid(k) : new Map(), rows = team.map(p => map.get(p._id)).filter(Boolean), A = aggRows(rows), role = X.role;
   const st = team.map(p => oneStatus(p._id, k)), held = st.filter(z => z.st === 'held' || z.st === 'closed').length, signed = st.filter(z => z.o && sigState(z.o) === 'signed').length;
   const done = (state.spvDone || {})[`${k}_${s.pid}`], sc = k ? spvScore(s.pid, k) : null;
   const tiles = [['Agents', String(team.length)], ['Adherence', pct(A.adh, 1), A.adh != null && A.adh < state.settings.target ? 'bad' : ''], ['Final % (KPI)', pct1(A.fin)], ['One-to-ones held', `${held} of ${team.length}`, held < team.length ? 'bad' : ''], ['Signed by the agent', `${signed} of ${held}`], ['Finished', done ? `Yes · ${fmtWhen(done.at)}` : 'Not yet', done ? '' : 'bad']];
   if (sc && sc.finalPct != null) tiles.push(['Supervisor scorecard', pct1(sc.finalPct)]);
   const acts = [];
-  if (wsOfNow().includes('team')) acts.push(fAct(role === 'spv' ? 'Open my team' : `Open ${s.name.split(' ')[0]}'s team`, () => { findClose(); if (role !== 'spv') state.wsSpv = s.pid; state.wsMonth = k; setWs('team'); renderWs(); }, true));
+  const me = role === 'spv' && s.pid === (Auth.user() || {}).pid;   // a manager opens a supervisor's team under them on their own Team page, filtered
+  if (wsOfNow().includes('team')) acts.push(fAct(me ? 'Open my team' : `Open ${s.name.split(' ')[0]}'s team`, () => { findClose(); state.wsSpv = me ? '' : s.pid; state.wsMonth = k; setWs('team'); renderWs(); }, true));
   if (canCycle()) acts.push(fAct('Supervisors page', () => { findClose(); state.wsMonth = k; setWs('cycle'); }));
   return { icon: 'team', title: `${s.name}'s team`, sub: `${ymLabel(k)} · supervisor`, tiles, acts };
 }

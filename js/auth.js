@@ -531,17 +531,17 @@ const Auth = (() => {
       }
     }
   }
-  /** agents who signed up and named this supervisor (or anyone, for an admin), still waiting */
+  /** agents who signed up and named this supervisor, or a supervisor under them (or anyone, for an admin), still waiting */
   async function waitingAgents(spvPid) {
     const all = await peopleAll();
-    return all.filter(a => !a.disabled && a.role === 'pending' && a.kind === 'agent' && (!spvPid || a.wantSpv === spvPid || !a.wantSpv));
+    return all.filter(a => !a.disabled && a.role === 'pending' && a.kind === 'agent' && (!spvPid || a.wantSpv === spvPid || !a.wantSpv || isUnder(a.wantSpv, spvPid)));
   }
-  /** a supervisor approves an agent of their own team (the roster says who is in it) */
+  /** a supervisor approves an agent of their team, a manager one anywhere under them (the roster says who is in it) */
   async function approveAgent(id, pid) {
     if (!user) return false;
     const p = state.roster.find(x => x._id === pid); if (!p) return false;
-    const mine = isAdmin() || (user.role === 'spv' && user.pid && p.spv === user.pid) || ['senior'].includes(user.role);
-    if (!mine) { toast('Only the agent\'s own supervisor can approve them.'); return false; }
+    const mine = isAdmin() || (user.role === 'spv' && user.pid && isUnder(p, user.pid)) || ['senior'].includes(user.role);
+    if (!mine) { toast('Only the agent\'s supervisor, or a manager above them, can approve them.'); return false; }
     const all = await peopleAll();
     if (all.some(x => x.role === 'agent' && x.pid === pid && x.id !== id && !x.disabled)) { toast('Another account already belongs to this agent.'); return false; }
     return setAccess(id, 'agent', pid);

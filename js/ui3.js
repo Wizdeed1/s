@@ -1260,7 +1260,12 @@ function prepareMerge(rows, src) {
 function applyMerge() {
   const plan = mergePlan; if (!plan) return;
   if (plan.join) { applyJoining(plan); return; }
-  if (plan.dist) { const n = applyDistribution(plan.dist.plan); mergePlan = null; closeDrawer(); $('h-confirm').textContent = 'Import roster'; toast(`Supervisors updated for ${plural(n, 'person', 'people')} from ${plan.src}`); return; }
+  if (plan.dist) {   // one Undo puts every supervisor back as it was
+    const L = applyDistribution(plan.dist.plan); mergePlan = null; closeDrawer(); $('h-confirm').textContent = 'Import roster';
+    const msg = `Supervisors updated for ${plural(L.length, 'person', 'people')} from ${plan.src}`;
+    if (L.length) undoable(msg, { ...uhPatches(L), label: `Teams Distribution from ${plan.src}: ${plural(L.length, 'supervisor')} changed` }); else toast(msg);
+    return;
+  }
   const pats = [], ids = [], blank = (k, v) => (v === undefined ? (k === 'aka' ? [] : k === 'base' ? null : '') : v);   // for Undo and Redo
   for (const u of plan.updates) { const prev = updatePerson(u.id, u.patch, { quiet: true }); if (prev) pats.push({ id: u.id, before: Object.fromEntries(Object.entries(prev).map(([k, v]) => [k, blank(k, v)])), after: { ...u.patch } }); }
   let order = state.roster.reduce((a, p) => Math.max(a, p.order ?? 0), 0);
@@ -4756,6 +4761,7 @@ window.__mc = { state, rep: () => REP, todayGo: g => todayGo(g), renderWs, setWs
   scan: () => rosterScan().map(f => ({ id: f.id, g: f.g, title: f.title })), punches: (y, m) => { const P = punchIndex(y, m); return { byPid: Object.fromEntries([...P.byPid].map(([k, v]) => [k, Object.fromEntries(v)])), first: P.first, last: P.last, left: P.left }; },
   fpAdh: (pid, y, m) => { const q = state.roster.find(x => x._id === pid); return q ? fpAdh(q, y, m) : null; } };   // for testing
 Object.assign(window.__mc, { cmpFiles, rcRun, rcPasted });   // reconcile: for testing
+Object.assign(window.__mc, { teamAll, isUnder, myTeam, editAttDay, waitingList, objCan: o => ({ answer: objCanAnswer(o), fix: objCanFix(o), mine: objIsMine(o) }), openDistPaste });   // managers: for testing
 Object.assign(window.__mc, { howHtml });   // How this was counted: for testing
 Object.assign(window.__mc, { watchDaily });   // the daily watch on a store (what connecting one does): for testing
 Object.assign(window.__mc, { recogFiles, recogOpen, recogUse, recogForget, recog: (name, tables) => Recog.recognise(name, tables, recogOpts()) });   // recognise: for testing

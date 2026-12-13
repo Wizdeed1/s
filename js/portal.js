@@ -144,8 +144,9 @@ const spvList = () => supervisors().map(s => ({ pid: s.pid, name: s.name, size: 
 /** the agent's supervisor, shown under their name */
 function spvLine(pid) { const s = spvOf(pid).map(a => a.name).join(', '); return `<small class="spvl${s ? '' : ' none'}" dir="auto"><svg width="11" height="11" aria-hidden="true"><use href="#i-user"/></svg>${s ? esc(s) : 'No supervisor yet'}</small>`; }
 function spvOf(pid) { const p = state.roster.find(x => x._id === pid), s = p ? supOfP(p) : null; return s ? [{ pid: s._id, name: gname(effP(s._id) || s) || s.name }] : []; }
-/** the signed-in supervisor's own team (older accounts kept a list of teams instead) */
-function myTeam() { const u = Auth.user() || {}; return u.pid ? teamOf(u.pid) : rosterRows().filter(p => inScope(p, u.scope)); }
+/** the signed-in supervisor's people: everyone under them on the roster, so a manager over supervisors has the whole department
+    (older accounts kept a list of teams instead) */
+function myTeam() { const u = Auth.user() || {}; return u.pid ? teamAll(u.pid) : rosterRows().filter(p => inScope(p, u.scope)); }
 
 // ---------------------------------------------------------------- the month being built is saved by itself
 let autoTimer = 0, autoSig = '';
@@ -311,7 +312,7 @@ function liveRows(k) {
 function wsPeople() {
   const r = roleNow(), all = rosterRows();
   if (r === 'spv') return myTeam();
-  if (state.ws === 'team' && state.wsSpv) return teamOf(state.wsSpv);
+  if (state.ws === 'team' && state.wsSpv) return teamAll(state.wsSpv);
   return all;
 }
 const rowOf = (pid, k) => rowsByPid(k).get(pid) || null;
@@ -828,7 +829,7 @@ function renderPersonWs(p) {
   $('h-person').textContent = exp;
   $('personSub').textContent = [`National ID ${Core.cleanId(pp.nid) || 'missing'}`, p.brand, p.team ? `${p.team} (${DEP_NAMES[p.team] || p.team})` : '', spvOf(p._id).map(a => 'Supervisor ' + a.name).join(', ')].filter(Boolean).join(' · ');
   const me = Auth.user() || {}, spvView = roleNow() === 'spv';
-  if (spvView && !(me.pid && p.spv === me.pid) && !inScope(p, me.scope)) { $('personBody').innerHTML = '<p class="subtle">Not in your team.</p>'; return; }
+  if (spvView && !(me.pid && isUnder(p, me.pid)) && !inScope(p, me.scope)) { $('personBody').innerHTML = '<p class="subtle">Not in your team.</p>'; return; }
   const r = k ? rowOf(p._id, k) : null, on = p.status !== 'Inactive';
   let h = `<section class="sec profile"><div class="phead"><span class="av lg" aria-hidden="true"${avStyle(exp)}>${esc(initials(exp))}</span><div class="pwho"><b dir="auto">${esc(exp)}</b>${spvLine(p._id)}<span>${normSpace(p.sys) && normName(p.sys) !== normName(p.name) ? `Roster name: <span dir="auto">${esc(p.name)}</span> · ` : ''}${esc(DEP_NAMES[p.team] || p.team || '')}</span></div><span class="stt${on ? ' on' : ''}">${on ? 'Active' : 'Inactive'}</span></div>
     <div class="pfacts"><div><span>National ID</span><b class="num${Core.cleanId(pp.nid) ? ' cpy' : ''}"${Core.cleanId(pp.nid) ? ' title="Copy the National ID"' : ''}>${esc(Core.cleanId(pp.nid) || '–')}</b></div><div><span>Brand</span><b>${esc(p.brand || '–')}</b></div><div><span>Team</span><b>${esc(p.team || '–')}</b></div><div><span>Supervisor</span><b>${esc(spvOf(p._id).map(a => a.name).join(', ') || '–')}</b></div>${p.joined ? (fr => `<div><span>Joined</span><b>${esc(Forms.fmtDate(p.joined))}</b>${fr ? `<small>incentive from ${esc(ymLabel(fr))}</small>` : ''}</div>`)(eligFrom(p, rulesFor(k || monthKey()).elig.minMonths)) : ''}</div></section>`;

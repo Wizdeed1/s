@@ -1030,6 +1030,60 @@ file: only the Final % is new.
 **Code.** `js/portal.js` (`corrRead`, `corrApply`, `tryCorrFile`), `js/recog_core.js` (the kind `corrections`), `js/recog.js` (its
 route), `js/ui3.js` (Import: a drop of corrections only keeps their own message, with its Undo).
 
+## After the six phases · managers over supervisors, and the org as a Teams Distribution (13 December 2026)
+
+Asked on 13 December, with the Member Care org chart and the Genesys work-plan rotations: each manager and supervisor has their own
+interface handling their agents. Cadence already gives each role its own pages, and a supervisor's account (the Supervisor role,
+linked to their name on the roster) has the people the roster's **Supervisor** column puts under them. What was missing was the level
+above: a manager whose people are supervisors saw those supervisors only, not the agents under them. The user chose (asked first):
+
+| Question | Answer |
+|---|---|
+| A manager over supervisors: what does their Team page hold? | Everyone under them, each with their supervisor, and they can act on them like their own team |
+| A senior leader who is not on the roster | The senior manager's role (every team); the roster and the incentive sheet do not change |
+| A brand's agents to split between two supervisors, with no list | An even split by name for now (the first half to one, the second to the other), moved later in the roster |
+| A supervisor named without agents | No agents |
+
+**Everyone under them.** On the roster's Supervisor column a person is under a supervisor when the supervisor leads them, or leads
+someone who leads them, and so on (the same tree Team Performance averages, `teamUnder`). A supervisor's account now has everyone
+under them: the Team page, the agent's panel, search, the objections, the attendance corrections and templates, and the agents
+waiting for approval. A manager's Team page says so under its heading, shows each agent's supervisor under their name, and has a
+**Supervisor** filter: everyone under them, the people they lead themselves, or one supervisor's team (the tiles and every tab follow
+it, with a chip to clear it). The senior manager, the WFM team and the admin picking that manager on the Team page see the same
+department, and the picker counts the active people under each supervisor.
+
+**What stays with the people they lead.** A manager can answer an objection, correct an attendance day or approve an account anywhere
+under them, but their to-dos stay theirs: Finish my team, the one-to-ones due on My work and the month strip count the people they lead
+themselves, and the reminders for an objection go to the agent's own supervisor. The senior manager's boards (one-to-ones by
+supervisor, objections by team) still count each agent once, under their own supervisor. A supervisor of agents only sees what they
+saw before: no filter and no supervisor line.
+
+**The org as one file.** The Teams Distribution (Import, or Teams Distribution on the roster) takes a workbook or a paste with **Name**
+and **Supervisor** columns, shows who moves first and changes the Supervisor column only. Two fixes came with it: the changes now come
+back with **one Undo** (and Redo), and a table pasted from Excel is read (its tabs were turned into spaces before they were looked
+for, so a pasted table found no rows). The org's file (kept out of the repository) has a row for everyone with a supervisor on the
+roster: the managers' people, the complaint supervisor's agents, the Digital Manager's SM agents, Tele Sales, Quality, the three
+Virgin CC rotation groups each under its supervisor, and FRiENDi CC split by name between two supervisors. On the real roster it is
+recognised as the Teams Distribution, every person and every supervisor in it is found, and only the Supervisor column changes.
+
+**October stays paid the same.** Team Performance averages the people under a leader, so new teams can move it. October counted again
+with the new teams and the corrections file: only the two complaint leaders' Team Performance moves, and to the values the workbook
+itself has for them; every paid amount is the same as before (the same check as the corrections file: every agent paid what the
+workbook pays, one agent with another National ID in the workbook for the same amount). A final month never moves: its rows are kept.
+
+**Proof.** `test/managers.cjs` (made-up people): a manager over two supervisors has the 44 people under them (16 they lead, two teams
+of 14), each row with its supervisor, the filter to one team (14) or to their own people (16) and back; Finish my team counts their
+16; they open the panel of, and correct a day for, an agent in a supervisor's team, can answer that agent's objection (which stays the
+supervisor's to-do) and see that agent's account waiting; a supervisor beside them can do none of it; a supervisor of agents sees
+their 14 as before; the senior manager picking the manager sees the 44 (the picker says 43 active); a pasted Teams Distribution
+changes one supervisor, with Undo and Redo.
+
+**Code.** `js/extras.js` (`teamAll`, `isUnder`, `spvsUnder`; `supervisors` counts everyone under; the attendance correction; the
+distribution's changes for Undo; the paste keeps its tabs), `js/portal.js` (`myTeam`, the Team page's people, the agent's panel),
+`js/team.js` (the manager's Team page, the waiting accounts), `js/objections.js` (`objInCare` to act, `objIsMine` for the to-dos),
+`js/auth.js` (approving and the accounts waiting), `js/attui.js` (the attendance templates), `js/find.js` (search), `js/today.js` (the
+to-dos), `js/ui3.js` (the distribution's Undo).
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the

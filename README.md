@@ -113,6 +113,12 @@ file). A KPI's name types that value by hand for the person; Eligible (Yes or No
 SR are the senior manager's change of a final month. Each line only by whoever may make it on its screen; one Undo; lines already in
 change nothing; lines not made are named in Import's log (`test/corrfile.cjs`; docs/EDITION-2.md has the format).
 
+**Managers over supervisors (13 December 2026).** On the roster's Supervisor column a manager can lead supervisors: their account (the
+Supervisor role) then has everyone under them, each agent with their supervisor and a Supervisor filter (their own people, or one
+supervisor's team), and they can answer, correct and approve anywhere under them; Finish my team and their to-dos stay with the people
+they lead themselves. The Teams Distribution (Name, Supervisor) sets the whole org in one drop, with one Undo, and now reads a table
+pasted from Excel (`test/managers.cjs`; docs/EDITION-2.md).
+
 **Cadence in place of the incentive workbook (9 December 2026).** The final incentive workbook is the check, never the month's input:
 dropped as the KPI file it gives only the KPIs typed per person that no system has (Staff Satisfaction, a leader's Quality of
 Work…); AHT, adherence, attendance, tardiness, Team Performance, the month's figures and the rankings are Cadence's own, and Results ›

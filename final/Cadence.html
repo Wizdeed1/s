@@ -25795,17 +25795,17 @@ const Auth = (() => {
       }
     }
   }
-  /** agents who signed up and named this supervisor (or anyone, for an admin), still waiting */
+  /** agents who signed up and named this supervisor, or a supervisor under them (or anyone, for an admin), still waiting */
   async function waitingAgents(spvPid) {
     const all = await peopleAll();
-    return all.filter(a => !a.disabled && a.role === 'pending' && a.kind === 'agent' && (!spvPid || a.wantSpv === spvPid || !a.wantSpv));
+    return all.filter(a => !a.disabled && a.role === 'pending' && a.kind === 'agent' && (!spvPid || a.wantSpv === spvPid || !a.wantSpv || isUnder(a.wantSpv, spvPid)));
   }
-  /** a supervisor approves an agent of their own team (the roster says who is in it) */
+  /** a supervisor approves an agent of their team, a manager one anywhere under them (the roster says who is in it) */
   async function approveAgent(id, pid) {
     if (!user) return false;
     const p = state.roster.find(x => x._id === pid); if (!p) return false;
-    const mine = isAdmin() || (user.role === 'spv' && user.pid && p.spv === user.pid) || ['senior'].includes(user.role);
-    if (!mine) { toast('Only the agent\'s own supervisor can approve them.'); return false; }
+    const mine = isAdmin() || (user.role === 'spv' && user.pid && isUnder(p, user.pid)) || ['senior'].includes(user.role);
+    if (!mine) { toast('Only the agent\'s supervisor, or a manager above them, can approve them.'); return false; }
     const all = await peopleAll();
     if (all.some(x => x.role === 'agent' && x.pid === pid && x.id !== id && !x.disabled)) { toast('Another account already belongs to this agent.'); return false; }
     return setAccess(id, 'agent', pid);
@@ -26943,7 +26943,12 @@ function prepareMerge(rows, src) {
 function applyMerge() {
   const plan = mergePlan; if (!plan) return;
   if (plan.join) { applyJoining(plan); return; }
-  if (plan.dist) { const n = applyDistribution(plan.dist.plan); mergePlan = null; closeDrawer(); $('h-confirm').textContent = 'Import roster'; toast(`Supervisors updated for ${plural(n, 'person', 'people')} from ${plan.src}`); return; }
+  if (plan.dist) {   // one Undo puts every supervisor back as it was
+    const L = applyDistribution(plan.dist.plan); mergePlan = null; closeDrawer(); $('h-confirm').textContent = 'Import roster';
+    const msg = `Supervisors updated for ${plural(L.length, 'person', 'people')} from ${plan.src}`;
+    if (L.length) undoable(msg, { ...uhPatches(L), label: `Teams Distribution from ${plan.src}: ${plural(L.length, 'supervisor')} changed` }); else toast(msg);
+    return;
+  }
   const pats = [], ids = [], blank = (k, v) => (v === undefined ? (k === 'aka' ? [] : k === 'base' ? null : '') : v);   // for Undo and Redo
   for (const u of plan.updates) { const prev = updatePerson(u.id, u.patch, { quiet: true }); if (prev) pats.push({ id: u.id, before: Object.fromEntries(Object.entries(prev).map(([k, v]) => [k, blank(k, v)])), after: { ...u.patch } }); }
   let order = state.roster.reduce((a, p) => Math.max(a, p.order ?? 0), 0);
@@ -31218,8 +31223,9 @@ const spvList = () => supervisors().map(s => ({ pid: s.pid, name: s.name, size: 
 /** the agent's supervisor, shown under their name */
 function spvLine(pid) { const s = spvOf(pid).map(a => a.name).join(', '); return `<small class="spvl${s ? '' : ' none'}" dir="auto"><svg width="11" height="11" aria-hidden="true"><use href="#i-user"/></svg>${s ? esc(s) : 'No supervisor yet'}</small>`; }
 function spvOf(pid) { const p = state.roster.find(x => x._id === pid), s = p ? supOfP(p) : null; return s ? [{ pid: s._id, name: gname(effP(s._id) || s) || s.name }] : []; }
-/** the signed-in supervisor's own team (older accounts kept a list of teams instead) */
-function myTeam() { const u = Auth.user() || {}; return u.pid ? teamOf(u.pid) : rosterRows().filter(p => inScope(p, u.scope)); }
+/** the signed-in supervisor's people: everyone under them on the roster, so a manager over supervisors has the whole department
+    (older accounts kept a list of teams instead) */
+function myTeam() { const u = Auth.user() || {}; return u.pid ? teamAll(u.pid) : rosterRows().filter(p => inScope(p, u.scope)); }
 
 // ---------------------------------------------------------------- the month being built is saved by itself
 let autoTimer = 0, autoSig = '';
@@ -31385,7 +31391,7 @@ function liveRows(k) {
 function wsPeople() {
   const r = roleNow(), all = rosterRows();
   if (r === 'spv') return myTeam();
-  if (state.ws === 'team' && state.wsSpv) return teamOf(state.wsSpv);
+  if (state.ws === 'team' && state.wsSpv) return teamAll(state.wsSpv);
   return all;
 }
 const rowOf = (pid, k) => rowsByPid(k).get(pid) || null;
@@ -31902,7 +31908,7 @@ function renderPersonWs(p) {
   $('h-person').textContent = exp;
   $('personSub').textContent = [`National ID ${Core.cleanId(pp.nid) || 'missing'}`, p.brand, p.team ? `${p.team} (${DEP_NAMES[p.team] || p.team})` : '', spvOf(p._id).map(a => 'Supervisor ' + a.name).join(', ')].filter(Boolean).join(' · ');
   const me = Auth.user() || {}, spvView = roleNow() === 'spv';
-  if (spvView && !(me.pid && p.spv === me.pid) && !inScope(p, me.scope)) { $('personBody').innerHTML = '<p class="subtle">Not in your team.</p>'; return; }
+  if (spvView && !(me.pid && isUnder(p, me.pid)) && !inScope(p, me.scope)) { $('personBody').innerHTML = '<p class="subtle">Not in your team.</p>'; return; }
   const r = k ? rowOf(p._id, k) : null, on = p.status !== 'Inactive';
   let h = `<section class="sec profile"><div class="phead"><span class="av lg" aria-hidden="true"${avStyle(exp)}>${esc(initials(exp))}</span><div class="pwho"><b dir="auto">${esc(exp)}</b>${spvLine(p._id)}<span>${normSpace(p.sys) && normName(p.sys) !== normName(p.name) ? `Roster name: <span dir="auto">${esc(p.name)}</span> · ` : ''}${esc(DEP_NAMES[p.team] || p.team || '')}</span></div><span class="stt${on ? ' on' : ''}">${on ? 'Active' : 'Inactive'}</span></div>
     <div class="pfacts"><div><span>National ID</span><b class="num${Core.cleanId(pp.nid) ? ' cpy' : ''}"${Core.cleanId(pp.nid) ? ' title="Copy the National ID"' : ''}>${esc(Core.cleanId(pp.nid) || '–')}</b></div><div><span>Brand</span><b>${esc(p.brand || '–')}</b></div><div><span>Team</span><b>${esc(p.team || '–')}</b></div><div><span>Supervisor</span><b>${esc(spvOf(p._id).map(a => a.name).join(', ') || '–')}</b></div>${p.joined ? (fr => `<div><span>Joined</span><b>${esc(Forms.fmtDate(p.joined))}</b>${fr ? `<small>incentive from ${esc(ymLabel(fr))}</small>` : ''}</div>`)(eligFrom(p, rulesFor(k || monthKey()).elig.minMonths)) : ''}</div></section>`;
@@ -32123,9 +32129,23 @@ Object.assign(state, { quality: {}, qualityVer: 0, kfig: {}, khand: {}, ksrc: {}
 function supName(pid) { const p = state.roster.find(x => x._id === pid); return p ? gname(effP(p._id) || p) || p.name : ''; }
 function supOfP(p) { return p && p.spv ? state.roster.find(x => x._id === p.spv) || null : null; }
 function teamOf(spvPid) { return rosterRows().filter(p => p.spv === spvPid); }
+/** everyone under a supervisor on the roster's Supervisor column: the people they lead, the people those lead, and so on. A manager
+    over supervisors sees and handles the whole department under them (Team Performance averages it the same way, teamUnder); their
+    own to-dos (Finish my team, the one-to-ones due, the reminders) stay with the people they lead themselves (teamOf) */
+function teamAll(spvPid) { if (!spvPid) return []; const ids = new Set(teamUnder(spvPid)); return rosterRows().filter(p => ids.has(p._id)); }
+/** a roster person (or their id) is under this supervisor: led by them, or by someone they lead, and so on */
+function isUnder(x, spvPid) {
+  const p = typeof x === 'string' ? state.roster.find(q => q._id === x) : x;
+  if (!p || !spvPid || p._id === spvPid) return false;
+  for (let s = p.spv, seen = new Set(); s && !seen.has(s);) { if (s === spvPid) return true; seen.add(s); const q = state.roster.find(z => z._id === s); s = q ? q.spv : ''; }
+  return false;
+}
+/** the supervisors under a manager (people under them who lead someone themselves), with how many people are under each */
+const spvsUnder = pid => (pid ? supervisors().filter(s => isUnder(s.pid, pid)) : []);
+/** the people who lead someone on the roster; size: the active people under them (their supervisors' teams too) */
 function supervisors() {
-  const n = new Map(); for (const p of rosterRows()) if (p.spv && p.status !== 'Inactive') n.set(p.spv, (n.get(p.spv) || 0) + 1);
-  return [...n].map(([pid, size]) => ({ pid, name: supName(pid), size })).filter(x => x.name).sort((a, b) => a.name.localeCompare(b.name));
+  const lead = new Set(); for (const p of rosterRows()) if (p.spv && p.status !== 'Inactive') lead.add(p.spv);
+  return [...lead].map(pid => ({ pid, name: supName(pid), size: teamAll(pid).filter(p => p.status !== 'Inactive').length })).filter(x => x.name).sort((a, b) => a.name.localeCompare(b.name));
 }
 let supSig = '';
 /** the supervisors' names, readable before sign-in (agents pick theirs when they make an account) */
@@ -32640,8 +32660,8 @@ const attPubT = {};
 function editAttDay(pid, k, day, v, note, put) {
   const p = state.roster.find(x => x._id === pid), u = Auth.user();
   if (!p || !state.db) return false;
-  const mine = roleNow() === 'spv' && u && u.pid && p.spv === u.pid;
-  if (!mine) { toast('Only the agent\'s supervisor can change attendance.'); return false; }
+  const mine = roleNow() === 'spv' && u && u.pid && isUnder(p, u.pid);
+  if (!mine) { toast('Only the agent\'s supervisor, or a manager above them, can change attendance.'); return false; }
   if (monthLocked(k)) { toast(`${ymLabel(k)} is final.`); return false; }
   watchAttEdits(k); const E = attEditsOf(k), cur = E ? E.get(pid) : null, days = { ...((cur && cur.days) || {}) };
   if (put !== undefined) { if (put) days[day] = put; else delete days[day]; }   // Undo and Redo: the day exactly as it was
@@ -32762,8 +32782,10 @@ function distributionPairs(input) {
     for (const r of input.slice(hi + 1)) { const n = normSpace(r && r[ni]), t = normSpace(r && r[ti]); if (n && t) out.push([n, t]); }
     return out;
   }
-  const lines = String(input).split(/\r?\n/).map(l => normSpace(l.replace(/[​-‍﻿]/g, ''))).filter(Boolean);
-  if (lines.some(l => l.includes('\t'))) { for (const l of lines) { const [a, b] = l.split('\t').map(normSpace); if (a && b && !/^name$/i.test(a)) out.push([a, b]); } return out; }
+  // a table pasted from Excel keeps its tabs (they are looked for before the spaces are tidied, which would turn them into spaces)
+  const raw = String(input).split(/\r?\n/).map(l => l.replace(/[​-‍﻿]/g, ''));
+  if (raw.some(l => l.includes('\t'))) { for (const l of raw) { const [a, b] = l.split('\t').map(normSpace); if (a && b && !/^(name|agent( name)?|employee)$/i.test(a)) out.push([a, b]); } return out; }
+  const lines = raw.map(normSpace).filter(Boolean);
   const i0 = lines.findIndex((l, i) => /^name$/i.test(l) && /^(team|supervisor|team lead)$/i.test(lines[i + 1] || ''));
   if (i0 < 0) return out;
   for (let i = i0 + 2; i + 1 < lines.length; i += 2) {
@@ -32811,9 +32833,11 @@ function planDistribution(pairs) {
   }
   return { plan, unmatched, leads: [...leads].map(([t, p]) => ({ t, pid: p ? p._id : '', name: p ? gname(p) || p.name : '' })) };
 }
+/** the changes made, as { id, before, after } for one Undo (uhPatches) */
 function applyDistribution(plan) {
-  let n = 0; for (const x of plan) { if (x.was === x.spv) continue; updatePerson(x.pid, { spv: x.spv }, { quiet: true }); n++; }
-  refresh(); markFresh('roster', `supervisors for ${plural(plan.length, 'person', 'people')}`); return n;
+  const L = plan.filter(x => x.was !== x.spv).map(x => ({ id: x.pid, before: { spv: x.was || '' }, after: { spv: x.spv } }));
+  for (const x of L) updatePerson(x.id, x.after, { quiet: true });
+  refresh(); markFresh('roster', `supervisors for ${plural(plan.length, 'person', 'people')}`); return L;
 }
 
 // ---------------------------------------------------------------- what an agent may see: copies in the agent's own (locked) place
@@ -33812,16 +33836,21 @@ function watchSigs() {
 function renderTeam() {
   const k = wsMonthNow(), r = roleNow(), set = state.settings, spv = r === 'spv', u = Auth.user() || {}, showSR = !srHidden();
   const cur = spv ? u.pid : state.wsSpv;
+  // a manager over supervisors (the roster's Supervisor column): everyone under them, each with their supervisor under their name, and a
+  // Supervisor filter (the people they lead themselves, or one supervisor's team); their own to-dos stay with the people they lead
+  const subs = spv && u.pid ? spvsUnder(u.pid) : [], mgr = subs.length > 0;
+  const mf = mgr && (state.wsSpv === u.pid || subs.some(s => s.pid === state.wsSpv)) ? state.wsSpv : '';
   $('teamEyebrow').textContent = spv ? 'Supervisor' : ROLE_NAME[r] || 'Teams';
   $('h-team').textContent = spv ? 'My team' : cur ? `${supName(cur) || 'Team'}'s team` : 'Every team';
-  $('teamSub').textContent = spv ? 'Each agent\'s performance and status for the month, and their one-to-ones.' : r === 'senior' ? 'Every team\'s agents for the month, ranked, and where each one-to-one stands. The supervisors arrange and hold the one-to-ones.'
+  $('teamSub').textContent = spv ? (mgr ? 'Everyone under you: the people you lead and your supervisors\' teams, each with their supervisor under their name. Finish my team counts the people you lead yourself.' : 'Each agent\'s performance and status for the month, and their one-to-ones.') : r === 'senior' ? 'Every team\'s agents for the month, ranked, and where each one-to-one stands. The supervisors arrange and hold the one-to-ones.'
     : r === 'admin' ? 'Every team\'s agents and one-to-ones for the month.' : 'Every team\'s agents for the month, ranked, with their supervisor. View only: the supervisors hold the one-to-ones.';
   const S = spvList();
-  const spvSel = spv ? '' : `<label class="wsfield"><span>Supervisor</span><select class="cell" data-wsspv aria-label="Supervisor"><option value="">Every supervisor</option>${S.map(a => `<option value="${esc(a.pid)}"${a.pid === state.wsSpv ? ' selected' : ''}>${esc(a.name)} (${a.size})</option>`).join('')}</select></label>`;
+  const own = mgr ? teamOf(u.pid).filter(p => p.status !== 'Inactive').length : 0;
+  const spvSel = spv ? (mgr ? `<label class="wsfield"><span>Supervisor</span><select class="cell" data-wsspv aria-label="Supervisor"><option value="">Everyone under you</option><option value="${esc(u.pid)}"${mf === u.pid ? ' selected' : ''}>The people you lead (${own})</option>${subs.map(a => `<option value="${esc(a.pid)}"${a.pid === mf ? ' selected' : ''}>${esc(a.name)}'s team (${a.size})</option>`).join('')}</select></label>` : '') : `<label class="wsfield"><span>Supervisor</span><select class="cell" data-wsspv aria-label="Supervisor"><option value="">Every supervisor</option>${S.map(a => `<option value="${esc(a.pid)}"${a.pid === state.wsSpv ? ' selected' : ''}>${esc(a.name)} (${a.size})</option>`).join('')}</select></label>`;
   const done = k && cur ? state.spvDone[`${k}_${cur}`] : null;
   // "Finish my team" stays grey until every agent's one-to-one is done (the final sent, for agents with an account): the reason is said beside it
   const ready = spv && k && u.pid && !done ? teamReady(u.pid, k) : null, can = ready && ready.n && !ready.left.length;
-  const why = ready && !can ? (ready.n ? `${ready.left.length} of ${ready.n} one-to-ones still to do` : 'No agents in your team yet') : '';
+  const why = ready && !can ? (ready.n ? `${ready.left.length} of ${ready.n} one-to-ones ${mgr ? 'with the people you lead ' : ''}still to do` : 'No agents in your team yet') : '';
   const finBtn = spv && k && !monthLocked(k) ? (done ? '<button class="btn sm" data-spvreopen>Reopen my team</button>'
     : `<span class="finwrap">${why ? `<small class="dwhy" id="finWhy">${esc(why)}</small>` : ''}<button class="btn sm${can ? ' primary' : ''}" data-spvdone${can ? '' : ` disabled aria-disabled="true" aria-describedby="finWhy" title="${esc(ready && ready.n ? `${ready.left.length} of ${ready.n} still to do: ${ready.left.slice(0, 6).map(p => gname(effP(p._id) || p) || p.name).join(', ')}${ready.left.length > 6 ? '…' : ''}` : 'No agents in your team yet')}"`}><svg width="14" height="14" aria-hidden="true"><use href="#i-check"/></svg>Finish my team${can ? '' : ready && ready.n ? ` · ${ready.done}/${ready.n}` : ''}</button></span>`) : '';
   $('teamBar').innerHTML = `${monthSelHtml(k, 'data-wsmonth')}<div class="wsacts">${finBtn}<button class="btn sm" data-x="team"><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Team Excel</button><button class="btn sm" data-x="teamadh"><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Daily adherence</button></div>`;
@@ -33836,7 +33865,7 @@ function renderTeam() {
   const all = P.map(p => { const pp = effP(p._id) || p; return { p, exp: gname(pp) || p.name, r: map.get(p._id) || null, os: oneStatus(p._id, k), spvN: spvOf(p._id).map(a => a.name).join(', ') }; });
   // the filters: brand, team, supervisor (managers) and a search; they narrow the tiles and every tab
   const q = normName(state.teamQ || ''), fb = state.teamBrand || '', fd = state.teamDep || '';
-  const items = all.filter(x => (!fb || x.p.brand === fb) && (!fd || x.p.team === fd) && (!q || normName(`${x.exp} ${x.p.name} ${x.p.sys || ''} ${x.p.nid || ''}`).includes(q)));
+  const items = all.filter(x => (!fb || x.p.brand === fb) && (!fd || x.p.team === fd) && (!mf || (mf === u.pid ? x.p.spv === u.pid : isUnder(x.p, mf))) && (!q || normName(`${x.exp} ${x.p.name} ${x.p.sys || ''} ${x.p.nid || ''}`).includes(q)));
   const R = items.filter(x => x.r).map(x => x.r), A = aggRows(R), deptRows = (monthData(k) || { rows: [] }).rows;
   const held = items.filter(x => x.os.st === 'held' || x.os.st === 'closed').length, arranged = items.filter(x => x.os.st === 'planned').length;
   const signed = items.filter(x => x.os.o && sigState(x.os.o) === 'signed').length, toReview = items.filter(x => x.os.o && replyNew(x.os.o)).length;
@@ -33864,7 +33893,7 @@ function renderTeam() {
       const acts = st === 'none' ? (canForm ? `<span class="arr">${many ? `<input type="checkbox" data-arrsel="${esc(x.p._id)}" aria-label="Tick ${esc(x.exp)}"${S.has(x.p._id) ? ' checked' : ''}>` : ''}<input type="date" class="cell" data-arrdate="${esc(x.p._id)}" value="${esc(todayIso())}" aria-label="Day for ${esc(x.exp)}"><button class="btn sm" data-arrange="${esc(x.p._id)}">Arrange</button></span>` : '')
         : `<span class="arr">${o && o.plannedAt ? `<span class="when">${esc(Forms.fmtDate(o.plannedAt))}</span>` : ''}<button class="btn sm${prim ? ' primary' : ''}" data-openf="${esc(o.id)}">${go}</button>${st !== 'planned' ? `<button class="btn sm ghost" data-pdff="${esc(o.id)}">PDF</button>${canForm ? `<button class="btn sm ghost" data-mailf="${esc(o.id)}" title="An email draft to the agent with this form attached">Email</button>` : ''}` : ''}</span>`;
       const obN = objList({ k, pid: x.p._id, st: ['open', 'escalated', 'accepted'] }).length;
-      return `<div class="bcard${(st === 'none' && need > 6) || fl === 'review' ? ' hot' : ''}"><button class="linkbtn nm" data-open="${esc(x.p._id)}" data-agent="${esc(x.p._id)}" dir="auto">${esc(x.exp)}</button>${spv ? '' : spvLine(x.p._id)}<small>${esc(whyLine(x.r, set))}</small>${x.os.fin ? `<span class="fst final">Final form${x.os.fin.outcome ? ' · ' + esc((Forms.OUTCOMES.find(z => z[0] === x.os.fin.outcome) || [, ''])[1]) : ''}</span>` : ''}${x.os.fin && replyNew(x.os.fin) ? '<span class="sgn todo">Final form: replied</span>' : ''}${st !== 'none' ? sigChip(o) + safeHtml(fuChip, o) : ''}${obN ? `<span class="fst obj">${plural(obN, 'objection')}</span>` : ''}${acts}</div>`;
+      return `<div class="bcard${(st === 'none' && need > 6) || fl === 'review' ? ' hot' : ''}"><button class="linkbtn nm" data-open="${esc(x.p._id)}" data-agent="${esc(x.p._id)}" dir="auto">${esc(x.exp)}</button>${spv && !mgr ? '' : spvLine(x.p._id)}<small>${esc(whyLine(x.r, set))}</small>${x.os.fin ? `<span class="fst final">Final form${x.os.fin.outcome ? ' · ' + esc((Forms.OUTCOMES.find(z => z[0] === x.os.fin.outcome) || [, ''])[1]) : ''}</span>` : ''}${x.os.fin && replyNew(x.os.fin) ? '<span class="sgn todo">Final form: replied</span>' : ''}${st !== 'none' ? sigChip(o) + safeHtml(fuChip, o) : ''}${obN ? `<span class="fst obj">${plural(obN, 'objection')}</span>` : ''}${acts}</div>`;
     }).join('') || '<p class="subtle">Nobody.</p>'}${L.length > 8 ? `<button class="btn sm ghost bmore" data-more="${st}">${state.boardAll[st] ? 'Show fewer' : `Show all ${L.length}`}</button>` : ''}</div>`;
   };
   const board = () => isSenior() ? seniorBoardHtml(items, k) : `<div class="card"><div class="cardhead"><div><h2>One-to-ones · ${esc(ymLabel(k))}</h2><p class="cap${locked ? ' keep' : ''}">${locked ? '<svg class="sti" aria-hidden="true"><use href="#i-lock"/></svg>The month is final: one-to-ones are read-only.' : 'Arrange each agent\'s one-to-one. An agent with an account fills in their part on their own page and sends it to you: review it, write your final comment (accepted or rejected) and send the final back; they then sign it. For an agent without an account, fill in the form when you meet.'}</p></div></div>
@@ -33888,14 +33917,14 @@ function renderTeam() {
   const TABS = [['agents', 'Agents', items.length], ['att', 'Attendance', '', 1], ['obj', 'Objections', nObj || '', 2], ['one', 'One-to-ones', `${held}/${items.length}`, 3], ...(hasCalls ? [['calls', 'Calls', '']] : []), ['kpis', 'Team KPIs', ''], ...(spv ? [['wait', 'Waiting for approval', nWait || '']] : [])];
   const tab = TABS.some(t => t[0] === state.teamTab) ? state.teamTab : 'agents';
   const tabsHtml = `<div class="tabs ttabs" role="tablist" aria-label="Team">${TABS.map(([v, l, n, sn]) => `<button class="tab" role="tab" id="tt-${v}" aria-controls="tp-${v}" aria-selected="${v === tab}" tabindex="${v === tab ? 0 : -1}" data-ttab="${v}">${spv && sn ? `<span class="tabn" aria-hidden="true">${sn}</span><span class="sr">Step ${sn}: </span>` : ''}${esc(l)}${n !== '' ? ` <span class="badge${v === 'wait' || (v === 'obj' && n) ? ' n' : ''}">${esc(String(n))}</span>` : ''}</button>`).join('')}</div>`;
-  const panel = tab === 'agents' ? teamTableHtml(items, set, showSR, spv)
+  const panel = tab === 'agents' ? teamTableHtml(items, set, showSR, spv, !spv || mgr)
     : tab === 'one' ? board()
     : tab === 'att' ? attTplBar(k) + (attGridHtml(items, k, spv && !monthLocked(k)) || emptyCard('No attendance yet', 'The month\'s attendance shows here once the schedule and the sign-ons (or the attendance sheets) are in.'))
     : tab === 'obj' ? (safeHtml(objTeamHtml, k, cur) || emptyCard('No objections', `Nobody in ${spv ? 'your team' : 'these agents'} questioned a number for ${ymLabel(k)}.`))
     : tab === 'calls' ? (teamInterHtml(items, k) || emptyCard('No calls for these agents', 'The interactions export has no calls for the agents shown.'))
     : tab === 'kpis' ? `${teamKpiHtml(R, deptRows, k)}${scoreCard()}${chart()}`
     : (wait || emptyCard('Nobody is waiting', 'Agents who make an account and choose you show here for your approval.'));
-  const fbar = teamFilterHtml(all, spvSel, items.length);
+  const fbar = teamFilterHtml(all, spvSel, items.length, mgr ? (mf ? (mf === u.pid ? 'the people you lead' : supName(mf)) : '') : null);
   body.innerHTML = `${statusBanner(k)}${spv ? spvStripHtml(k, u.pid, all) : ''}${deadlineBanner(k, cur, spv)}${fbar}<div class="tiles wstiles">${tiles}</div>${tabsHtml}<div class="tpanel" role="tabpanel" id="tp-${tab}" aria-labelledby="tt-${tab}">${panel}</div>`;
   reveal(body); fitScrollx(body);
 }
@@ -33916,9 +33945,9 @@ const TEAM_SORTS = [
   ['name', 'Name A–Z', () => 0, 'name'],
 ];
 /** the filter bar: brand, team, supervisor and a search; what is active shows as chips, with Clear all and what the filters affect */
-function teamFilterHtml(all, spvSel, shown) {
+function teamFilterHtml(all, spvSel, shown, spLabel = null) {
   const brands = [...new Set(all.map(x => x.p.brand).filter(Boolean))].sort((a, b) => BRANDS.indexOf(a) - BRANDS.indexOf(b)), deps = [...new Set(all.map(x => x.p.team).filter(Boolean))].sort((a, b) => (DEP_ORDER.indexOf(a) + 1 || 99) - (DEP_ORDER.indexOf(b) + 1 || 99));
-  const fb = state.teamBrand || '', fd = state.teamDep || '', q = state.teamQ || '', sp = roleNow() !== 'spv' && state.wsSpv ? supName(state.wsSpv) : '';
+  const fb = state.teamBrand || '', fd = state.teamDep || '', q = state.teamQ || '', sp = spLabel != null ? spLabel : roleNow() !== 'spv' && state.wsSpv ? supName(state.wsSpv) : '';
   const chips = [fb && ['brand', `Brand: ${fb}`], fd && ['dep', `Team: ${fd}`], sp && ['spv', `Supervisor: ${sp}`], q && ['q', `Search: “${q}”`]].filter(Boolean);
   return `<div class="fbar" role="search" aria-label="Filter the agents">
     <label class="wsfield"><span>Brand</span><select class="cell" data-tbrand><option value="">All brands</option>${brands.map(b => `<option${b === fb ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></label>
@@ -33957,7 +33986,7 @@ function oneBadge(x) {
   return `<span class="fst ${st === 'none' ? 'none' : st}">${esc(t)}</span>${o && replyNew(o) ? '<span class="sgn todo">Replied</span>' : ''}`;
 }
 const TEAM_COPY = { L: [], showSR: false };   // every agent the filters show (every page), for Copy
-function teamTableHtml(items, set, showSR, spv) {
+function teamTableHtml(items, set, showSR, spv, showSpv = !spv) {
   if (!items.length) return emptyCard('No agents match these filters', 'Change or clear the filters above to see the agents.');
   const { key, dir, L } = teamSorted(items), pages = Math.max(1, Math.ceil(L.length / TPAGE)), pg = Math.min(Math.max(0, state.teamPage || 0), pages - 1), from = pg * TPAGE, view = L.slice(from, from + TPAGE);
   const cols = ['name', 'adh', 'fin', showSR ? 'earned' : 'exc', 'aht', 'absent', 'tardy', 'elig', 'one'];
@@ -33968,7 +33997,7 @@ function teamTableHtml(items, set, showSR, spv) {
     const rr = x.r, on = x.p.status !== 'Inactive', below = rr && rr.adh != null && rr.adh < set.target;
     const v = c => { const z = TCOL[c].v(x); return z == null ? '–' : c === 'adh' ? (below ? belowB(z, pct(z, 1)) : esc(pct(z, 1))) : c === 'fin' ? esc(pct1(z)) : c === 'aht' ? esc(mss(z)) : c === 'tardy' ? String(Math.round(z)) : c === 'earned' ? Math.round(z).toLocaleString('en-US') : String(z); };
     return `<tr data-row="${esc(x.p._id)}"${on ? '' : ' class="inactive"'}><td class="trk num">${from + i + 1}</td>
-      <td class="who"><div class="whoin"><span class="av" aria-hidden="true"${avStyle(x.exp)}>${esc(initials(x.exp))}</span><span class="wl"><button class="linkbtn nm" data-open="${esc(x.p._id)}" data-agent="${esc(x.p._id)}" dir="auto">${esc(x.exp)}</button>${spv ? '' : spvLine(x.p._id)}<small>${(id => (id ? `<span class="cpy" title="Copy the National ID">${esc(id)}</span>` : 'No National ID'))(Core.cleanId((effP(x.p._id) || x.p).nid))} · ${esc(unitOf(x.p))}${on ? '' : ' · Inactive'}</small></span></div></td>
+      <td class="who"><div class="whoin"><span class="av" aria-hidden="true"${avStyle(x.exp)}>${esc(initials(x.exp))}</span><span class="wl"><button class="linkbtn nm" data-open="${esc(x.p._id)}" data-agent="${esc(x.p._id)}" dir="auto">${esc(x.exp)}</button>${showSpv ? spvLine(x.p._id) : ''}<small>${(id => (id ? `<span class="cpy" title="Copy the National ID">${esc(id)}</span>` : 'No National ID'))(Core.cleanId((effP(x.p._id) || x.p).nid))} · ${esc(unitOf(x.p))}${on ? '' : ' · Inactive'}</small></span></div></td>
       ${['adh', 'fin', showSR ? 'earned' : 'exc', 'aht', 'absent', 'tardy'].map(c => `<td class="r num${c === 'adh' && below ? ' low' : ''}" data-l="${esc(TCOL[c].l)}">${v(c)}</td>`).join('')}<td data-l="Eligible">${eligBadge(rr)}</td><td data-l="One-to-one">${oneBadge(x)}${spv ? agentStageChips(x, wsMonthNow()) : ''}</td></tr>`;
   }).join('');
   const pager = pages > 1 ? `<nav class="pager" aria-label="Pages of agents"><span class="prange">${from + 1}–${from + view.length} of ${L.length}</span><span class="spacer"></span><button class="btn sm ghost" data-tpage="${pg - 1}"${pg ? '' : ' disabled'} aria-label="Previous page"><svg width="14" height="14" aria-hidden="true"><use href="#i-chevl"/></svg>Previous</button>${Array.from({ length: pages }, (_, i) => i).filter(i => pages <= 7 || i === 0 || i === pages - 1 || Math.abs(i - pg) <= 1).map((i, j, A) => `${j && i - A[j - 1] > 1 ? '<span class="pgap">…</span>' : ''}<button class="btn sm ${i === pg ? 'cur' : 'ghost'}" data-tpage="${i}"${i === pg ? ' aria-current="page"' : ''} aria-label="Page ${i + 1}">${i + 1}</button>`).join('')}<button class="btn sm ghost" data-tpage="${pg + 1}"${pg < pages - 1 ? '' : ' disabled'} aria-label="Next page">Next<svg width="14" height="14" aria-hidden="true"><use href="#i-chevr"/></svg></button></nav>` : `<p class="prange">${plural(L.length, 'agent')}</p>`;
@@ -34012,7 +34041,7 @@ function spvStripHtml(k, spvPid, items) {
   const C = state.cycles[k] || {}, dl = C.deadline || '', today = todayIso(), R = teamReady(spvPid, k);
   const days = dl ? dayDiff(dl, today) : null, objDue = calDue(k, 'objections');
   const ids = new Set(items.map(x => x.p._id)), obj = objList({ k, st: ['open'] }).filter(o => ids.has(o.pid)).length, fix = objList({ k, st: ['accepted'] }).filter(o => ids.has(o.pid) && objCanFix(o)).length;
-  const signed = items.filter(x => x.os.o && sigState(x.os.o) === 'signed').length;
+  const own = new Set(teamOf(spvPid).map(p => p._id)), signed = items.filter(x => own.has(x.p._id) && x.os.o && sigState(x.os.o) === 'signed').length;
   let corr = 0; try { const E = attEditsOf(k); if (E) for (const [pid, body] of E) if (ids.has(pid)) corr += Object.keys((body && body.days) || {}).length; } catch (e) { corr = 0; }
   const cell = (l, b, sub, cls) => `<div class="msx${cls ? ' ' + cls : ''}"><span class="tl">${esc(l)}</span><b>${esc(b)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
   return `<div class="spvstrip" role="group" aria-label="Your month, ${esc(ymLabel(k))}">
@@ -34049,10 +34078,10 @@ function teamInterHtml(items, k) {
 }
 
 // ---------------------------------------------------------------- agents waiting for their supervisor's approval
-function waitingList(spvPid) { return (state.people || []).filter(a => a.role === 'pending' && !a.disabled && a.kind === 'agent' && (!spvPid || a.wantSpv === spvPid || !a.wantSpv)); }
+function waitingList(spvPid) { return (state.people || []).filter(a => a.role === 'pending' && !a.disabled && a.kind === 'agent' && (!spvPid || a.wantSpv === spvPid || !a.wantSpv || isUnder(a.wantSpv, spvPid))); }
 function waitingHtml(spvPid) {
   const L = waitingList(spvPid); if (!L.length) return '';
-  const team = teamOf(spvPid).filter(p => !(state.people || []).some(a => a.role === 'agent' && a.pid === p._id && !a.disabled));
+  const team = teamAll(spvPid).filter(p => !(state.people || []).some(a => a.role === 'agent' && a.pid === p._id && !a.disabled));
   const nm = p => gname(effP(p._id) || p) || p.name;
   const opts = a => { const best = team.map(p => [p, Math.max(Core.nameScore(a.name, p.name), normSpace(p.sys) ? Core.nameScore(a.name, p.sys) : 0)]).sort((x, y) => y[1] - x[1])[0];
     return `<option value="">Who is this?</option>${team.slice().sort((x, y) => nm(x).localeCompare(nm(y))).map(p => `<option value="${esc(p._id)}"${best && best[1] >= 0.8 && best[0] === p ? ' selected' : ''}>${esc(nm(p))}</option>`).join('')}`; };
@@ -34110,7 +34139,7 @@ function openAttPop(btn) {
       const E1 = attEditsOf(k), d1 = E1 && E1.get(pid) && E1.get(pid).days ? E1.get(pid).days[+d] : undefined, now = d1 ? clone(d1) : null, p = state.roster.find(x => x._id === pid), u = Auth.user();
       const run = x => () => { if (!editAttDay(pid, k, +d, null, '', x)) throw uhNo('it could not be saved'); renderWs(); };
       uhRecord({ label: `${p ? gname(effP(pid) || p) || p.name : 'An agent'}, day ${d}: ${v == null ? 'what Genesys says' : typeof v === 'number' ? `late ${v} min` : v}`, keys: [`att/${k}/edits/${pid}`], month: k,
-        can: () => { const q = state.roster.find(x => x._id === pid), w = Auth.user(); return !!(q && w && u && w.pid === u.pid && q.spv === w.pid); }, undo: run(was), redo: run(now) });
+        can: () => { const q = state.roster.find(x => x._id === pid), w = Auth.user(); return !!(q && w && u && w.pid === u.pid && isUnder(q, w.pid)); }, undo: run(was), redo: run(now) });
     }
   };
   el.addEventListener('click', e => {
@@ -39588,9 +39617,9 @@ function tplGroups() {
 /** a supervisor's templates: their own parts; every department's when their account is not linked to any agent yet; none when their
     team is all in the departments that come from Genesys */
 function tplFor(pid) {
-  const G = tplGroups(), own = G.filter(g => g.pid === pid);
+  const G = tplGroups(), own = G.filter(g => g.pid === pid || isUnder(g.pid, pid));   // a manager: their supervisors' parts too
   if (own.length) return { list: own, why: 'own' };
-  return teamOf(pid).some(p => p.status !== 'Inactive') ? { list: [], why: 'genesys' } : { list: G, why: 'unlinked' };
+  return teamAll(pid).some(p => p.status !== 'Inactive') ? { list: [], why: 'genesys' } : { list: G, why: 'unlinked' };
 }
 function tplMonths() {
   const t = new Date(), S = new Set([monthKey(), ...wsMonths()]);
@@ -39920,7 +39949,7 @@ function findIndex() {
   }
   // supervisors
   if (!X.me && role !== 'pending') {
-    const S = spvList().filter(s => role !== 'spv' || s.pid === u.pid);
+    const S = spvList().filter(s => role !== 'spv' || s.pid === u.pid || isUnder(s.pid, u.pid));   // a manager: the supervisors under them too
     for (const s of S) { X.spvs.push(s); voc(s.name, 1, 's:' + s.pid, 's'); }
   }
   // teams and brands
@@ -40302,13 +40331,14 @@ function fAnsScope(k, X, P, month) {
   return { icon: 'team', title: month ? ymLabel(k) : fScopeLabel(P, X) || 'Everyone', sub: [month ? fScopeLabel(P, X) || 'everyone' : ymLabel(k), monthLocked(k) ? 'final' : 'draft'].filter(Boolean).join(' · '), tiles, acts };
 }
 function fAnsSpv(s, k, X) {
-  const team = teamOf(s.pid).filter(p => p.status !== 'Inactive'), map = k ? rowsByPid(k) : new Map(), rows = team.map(p => map.get(p._id)).filter(Boolean), A = aggRows(rows), role = X.role;
+  const team = teamAll(s.pid).filter(p => p.status !== 'Inactive'), map = k ? rowsByPid(k) : new Map(), rows = team.map(p => map.get(p._id)).filter(Boolean), A = aggRows(rows), role = X.role;
   const st = team.map(p => oneStatus(p._id, k)), held = st.filter(z => z.st === 'held' || z.st === 'closed').length, signed = st.filter(z => z.o && sigState(z.o) === 'signed').length;
   const done = (state.spvDone || {})[`${k}_${s.pid}`], sc = k ? spvScore(s.pid, k) : null;
   const tiles = [['Agents', String(team.length)], ['Adherence', pct(A.adh, 1), A.adh != null && A.adh < state.settings.target ? 'bad' : ''], ['Final % (KPI)', pct1(A.fin)], ['One-to-ones held', `${held} of ${team.length}`, held < team.length ? 'bad' : ''], ['Signed by the agent', `${signed} of ${held}`], ['Finished', done ? `Yes · ${fmtWhen(done.at)}` : 'Not yet', done ? '' : 'bad']];
   if (sc && sc.finalPct != null) tiles.push(['Supervisor scorecard', pct1(sc.finalPct)]);
   const acts = [];
-  if (wsOfNow().includes('team')) acts.push(fAct(role === 'spv' ? 'Open my team' : `Open ${s.name.split(' ')[0]}'s team`, () => { findClose(); if (role !== 'spv') state.wsSpv = s.pid; state.wsMonth = k; setWs('team'); renderWs(); }, true));
+  const me = role === 'spv' && s.pid === (Auth.user() || {}).pid;   // a manager opens a supervisor's team under them on their own Team page, filtered
+  if (wsOfNow().includes('team')) acts.push(fAct(me ? 'Open my team' : `Open ${s.name.split(' ')[0]}'s team`, () => { findClose(); state.wsSpv = me ? '' : s.pid; state.wsMonth = k; setWs('team'); renderWs(); }, true));
   if (canCycle()) acts.push(fAct('Supervisors page', () => { findClose(); state.wsMonth = k; setWs('cycle'); }));
   return { icon: 'team', title: `${s.name}'s team`, sub: `${ymLabel(k)} · supervisor`, tiles, acts };
 }
@@ -40811,7 +40841,7 @@ function objNotify(before, pid) {
   const r = roleNow();
   for (const o of state.objs.values()) {
     if (o.pid !== pid || before.get(o.id) === o.status) continue;
-    const mine = (o.status === 'open' && r === 'spv' && objIsMine(o)) || (o.status === 'escalated' && ['senior', 'admin'].includes(r)) || (o.status === 'accepted' && objCanFix(o));
+    const mine = (o.status === 'open' && r === 'spv' && objIsMine(o)) || (o.status === 'escalated' && ['senior', 'admin'].includes(r)) || (o.status === 'accepted' && objCanFix(o) && objIsMine(o));
     if (mine) toast(`${o.name}: ${o.status === 'open' ? 'a new objection' : o.status === 'escalated' ? 'an objection for the senior manager' : 'an objection to fix'} (${objLabel(o)})`, { label: 'Open', fn: () => openObj(o.id) });
   }
 }
@@ -40821,7 +40851,10 @@ function objList(f = {}) {
 }
 const objOpen = k => objList({ k, st: ['open', 'escalated'] });
 const objSpvOf = o => { const p = state.roster.find(x => x._id === o.pid); return (p && p.spv) || o.spv || ''; };
+/** the objection is the signed-in supervisor's to see to: an agent they lead themselves (their to-dos and reminders) */
 const objIsMine = o => roleNow() !== 'spv' || objSpvOf(o) === (Auth.user() || {}).pid;
+/** ... or anywhere under them: a manager over supervisors can answer and correct for the whole department */
+const objInCare = o => objIsMine(o) || isUnder(o.pid, (Auth.user() || {}).pid);
 /** who corrects it once it is accepted */
 function objFixer(o) {
   const it = o.item || {};
@@ -40833,9 +40866,9 @@ function objFixer(o) {
 }
 function objCanFix(o) {
   const r = roleNow(); if (o.status !== 'accepted') return false;
-  return r === 'admin' || (o.fixBy === 'spv' && r === 'spv' && objIsMine(o)) || (o.fixBy === 'wfm' && r === 'wfm') || (o.fixBy === 'quality' && r === 'quality') || (o.fixBy === 'senior' && r === 'senior');
+  return r === 'admin' || (o.fixBy === 'spv' && r === 'spv' && objInCare(o)) || (o.fixBy === 'wfm' && r === 'wfm') || (o.fixBy === 'quality' && r === 'quality') || (o.fixBy === 'senior' && r === 'senior');
 }
-const objCanAnswer = o => o.status === 'open' && ((roleNow() === 'spv' && objIsMine(o)) || ['senior', 'admin'].includes(roleNow()));
+const objCanAnswer = o => o.status === 'open' && ((roleNow() === 'spv' && objInCare(o)) || ['senior', 'admin'].includes(roleNow()));
 const objCanDecide = o => o.status === 'escalated' && ['senior', 'admin'].includes(roleNow());
 /** "Attendance · 3 Sep: Absent" */
 function objLabel(o) {
@@ -40916,7 +40949,7 @@ function objRowHtml(o, opts = {}) {
 }
 /** the supervisor's card (the Team page): her team's objections for the month */
 function objTeamHtml(k, spvPid) {
-  const all = objList({ k }).filter(o => !spvPid || objSpvOf(o) === spvPid); if (!all.length) return '';
+  const all = objList({ k }).filter(o => !spvPid || objSpvOf(o) === spvPid || isUnder(o.pid, spvPid)); if (!all.length) return '';
   const act = all.filter(o => objCanAnswer(o) || objCanFix(o) || objCanDecide(o)), rest = all.filter(o => !act.includes(o));
   const due = calDue(k, 'objections'), days = dayDiff(due, todayIso());
   return `<div class="card objcard" id="objCard"><div class="cardhead"><div><h2>Objections · ${esc(ymLabel(k))}${act.length ? ` · ${act.length} for you` : ''}</h2><p class="cap">What agents questioned on their own page. Accept (attendance is corrected straight away), say why not, or send it to the senior manager. Answers are due ${esc(fmtDue(due))}${days < 0 ? ` (${plural(-days, 'day')} ago)` : ''}.</p></div></div>
@@ -41253,7 +41286,7 @@ function todayItems() {
       const rd = teamReady(u.pid, k);
       if (rd.n && !rd.left.length && !state.spvDone[`${k}_${u.pid}`] && !monthLocked(k)) add('todo', 'Every one-to-one is done: finish your team', 'The senior manager is told straight away.', 'finish@' + k, 'Finish');
     }
-    const ob = objList({ st: ['open'] }).filter(objIsMine), fx = objList({ st: ['accepted'], fix: 'spv' }).filter(objCanFix);
+    const ob = objList({ st: ['open'] }).filter(objIsMine), fx = objList({ st: ['accepted'], fix: 'spv' }).filter(o => objCanFix(o) && objIsMine(o));   // a manager's to-dos: the agents they lead themselves
     const odue = calDue(k, 'objections'), od = dayDiff(odue, todayIso());
     if (ob.length) add(od < 0 ? 'late' : od <= 2 ? 'soon' : 'todo', `${plural(ob.length, 'objection')} to answer`, ob.slice(0, 4).map(o => `${o.name} · ${objLabel(o)}`).join(' | '), ob.length === 1 ? 'obj:' + ob[0].id : 'objcard@' + ob[0].k, 'Answer', '', { due: odue, days: od, hand: true });
     if (fx.length) add('todo', `${plural(fx.length, 'accepted objection')} to correct`, fx.slice(0, 4).map(o => `${o.name} · ${objLabel(o)}`).join(' | '), fx.length === 1 ? 'obj:' + fx[0].id : 'objcard@' + fx[0].k, 'Fix', '', { hand: true });
@@ -45869,6 +45902,7 @@ window.__mc = { state, rep: () => REP, todayGo: g => todayGo(g), renderWs, setWs
   scan: () => rosterScan().map(f => ({ id: f.id, g: f.g, title: f.title })), punches: (y, m) => { const P = punchIndex(y, m); return { byPid: Object.fromEntries([...P.byPid].map(([k, v]) => [k, Object.fromEntries(v)])), first: P.first, last: P.last, left: P.left }; },
   fpAdh: (pid, y, m) => { const q = state.roster.find(x => x._id === pid); return q ? fpAdh(q, y, m) : null; } };   // for testing
 Object.assign(window.__mc, { cmpFiles, rcRun, rcPasted });   // reconcile: for testing
+Object.assign(window.__mc, { teamAll, isUnder, myTeam, editAttDay, waitingList, objCan: o => ({ answer: objCanAnswer(o), fix: objCanFix(o), mine: objIsMine(o) }), openDistPaste });   // managers: for testing
 Object.assign(window.__mc, { howHtml });   // How this was counted: for testing
 Object.assign(window.__mc, { watchDaily });   // the daily watch on a store (what connecting one does): for testing
 Object.assign(window.__mc, { recogFiles, recogOpen, recogUse, recogForget, recog: (name, tables) => Recog.recognise(name, tables, recogOpts()) });   // recognise: for testing

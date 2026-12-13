@@ -6,9 +6,23 @@ Object.assign(state, { quality: {}, qualityVer: 0, kfig: {}, khand: {}, ksrc: {}
 function supName(pid) { const p = state.roster.find(x => x._id === pid); return p ? gname(effP(p._id) || p) || p.name : ''; }
 function supOfP(p) { return p && p.spv ? state.roster.find(x => x._id === p.spv) || null : null; }
 function teamOf(spvPid) { return rosterRows().filter(p => p.spv === spvPid); }
+/** everyone under a supervisor on the roster's Supervisor column: the people they lead, the people those lead, and so on. A manager
+    over supervisors sees and handles the whole department under them (Team Performance averages it the same way, teamUnder); their
+    own to-dos (Finish my team, the one-to-ones due, the reminders) stay with the people they lead themselves (teamOf) */
+function teamAll(spvPid) { if (!spvPid) return []; const ids = new Set(teamUnder(spvPid)); return rosterRows().filter(p => ids.has(p._id)); }
+/** a roster person (or their id) is under this supervisor: led by them, or by someone they lead, and so on */
+function isUnder(x, spvPid) {
+  const p = typeof x === 'string' ? state.roster.find(q => q._id === x) : x;
+  if (!p || !spvPid || p._id === spvPid) return false;
+  for (let s = p.spv, seen = new Set(); s && !seen.has(s);) { if (s === spvPid) return true; seen.add(s); const q = state.roster.find(z => z._id === s); s = q ? q.spv : ''; }
+  return false;
+}
+/** the supervisors under a manager (people under them who lead someone themselves), with how many people are under each */
+const spvsUnder = pid => (pid ? supervisors().filter(s => isUnder(s.pid, pid)) : []);
+/** the people who lead someone on the roster; size: the active people under them (their supervisors' teams too) */
 function supervisors() {
-  const n = new Map(); for (const p of rosterRows()) if (p.spv && p.status !== 'Inactive') n.set(p.spv, (n.get(p.spv) || 0) + 1);
-  return [...n].map(([pid, size]) => ({ pid, name: supName(pid), size })).filter(x => x.name).sort((a, b) => a.name.localeCompare(b.name));
+  const lead = new Set(); for (const p of rosterRows()) if (p.spv && p.status !== 'Inactive') lead.add(p.spv);
+  return [...lead].map(pid => ({ pid, name: supName(pid), size: teamAll(pid).filter(p => p.status !== 'Inactive').length })).filter(x => x.name).sort((a, b) => a.name.localeCompare(b.name));
 }
 let supSig = '';
 /** the supervisors' names, readable before sign-in (agents pick theirs when they make an account) */
@@ -523,8 +537,8 @@ const attPubT = {};
 function editAttDay(pid, k, day, v, note, put) {
   const p = state.roster.find(x => x._id === pid), u = Auth.user();
   if (!p || !state.db) return false;
-  const mine = roleNow() === 'spv' && u && u.pid && p.spv === u.pid;
-  if (!mine) { toast('Only the agent\'s supervisor can change attendance.'); return false; }
+  const mine = roleNow() === 'spv' && u && u.pid && isUnder(p, u.pid);
+  if (!mine) { toast('Only the agent\'s supervisor, or a manager above them, can change attendance.'); return false; }
   if (monthLocked(k)) { toast(`${ymLabel(k)} is final.`); return false; }
   watchAttEdits(k); const E = attEditsOf(k), cur = E ? E.get(pid) : null, days = { ...((cur && cur.days) || {}) };
   if (put !== undefined) { if (put) days[day] = put; else delete days[day]; }   // Undo and Redo: the day exactly as it was
@@ -645,8 +659,10 @@ function distributionPairs(input) {
     for (const r of input.slice(hi + 1)) { const n = normSpace(r && r[ni]), t = normSpace(r && r[ti]); if (n && t) out.push([n, t]); }
     return out;
   }
-  const lines = String(input).split(/\r?\n/).map(l => normSpace(l.replace(/[​-‍﻿]/g, ''))).filter(Boolean);
-  if (lines.some(l => l.includes('\t'))) { for (const l of lines) { const [a, b] = l.split('\t').map(normSpace); if (a && b && !/^name$/i.test(a)) out.push([a, b]); } return out; }
+  // a table pasted from Excel keeps its tabs (they are looked for before the spaces are tidied, which would turn them into spaces)
+  const raw = String(input).split(/\r?\n/).map(l => l.replace(/[​-‍﻿]/g, ''));
+  if (raw.some(l => l.includes('\t'))) { for (const l of raw) { const [a, b] = l.split('\t').map(normSpace); if (a && b && !/^(name|agent( name)?|employee)$/i.test(a)) out.push([a, b]); } return out; }
+  const lines = raw.map(normSpace).filter(Boolean);
   const i0 = lines.findIndex((l, i) => /^name$/i.test(l) && /^(team|supervisor|team lead)$/i.test(lines[i + 1] || ''));
   if (i0 < 0) return out;
   for (let i = i0 + 2; i + 1 < lines.length; i += 2) {
@@ -694,9 +710,11 @@ function planDistribution(pairs) {
   }
   return { plan, unmatched, leads: [...leads].map(([t, p]) => ({ t, pid: p ? p._id : '', name: p ? gname(p) || p.name : '' })) };
 }
+/** the changes made, as { id, before, after } for one Undo (uhPatches) */
 function applyDistribution(plan) {
-  let n = 0; for (const x of plan) { if (x.was === x.spv) continue; updatePerson(x.pid, { spv: x.spv }, { quiet: true }); n++; }
-  refresh(); markFresh('roster', `supervisors for ${plural(plan.length, 'person', 'people')}`); return n;
+  const L = plan.filter(x => x.was !== x.spv).map(x => ({ id: x.pid, before: { spv: x.was || '' }, after: { spv: x.spv } }));
+  for (const x of L) updatePerson(x.id, x.after, { quiet: true });
+  refresh(); markFresh('roster', `supervisors for ${plural(plan.length, 'person', 'people')}`); return L;
 }
 
 // ---------------------------------------------------------------- what an agent may see: copies in the agent's own (locked) place

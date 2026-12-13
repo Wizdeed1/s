@@ -55,7 +55,7 @@ function todayItems() {
       const rd = teamReady(u.pid, k);
       if (rd.n && !rd.left.length && !state.spvDone[`${k}_${u.pid}`] && !monthLocked(k)) add('todo', 'Every one-to-one is done: finish your team', 'The senior manager is told straight away.', 'finish@' + k, 'Finish');
     }
-    const ob = objList({ st: ['open'] }).filter(objIsMine), fx = objList({ st: ['accepted'], fix: 'spv' }).filter(objCanFix);
+    const ob = objList({ st: ['open'] }).filter(objIsMine), fx = objList({ st: ['accepted'], fix: 'spv' }).filter(o => objCanFix(o) && objIsMine(o));   // a manager's to-dos: the agents they lead themselves
     const odue = calDue(k, 'objections'), od = dayDiff(odue, todayIso());
     if (ob.length) add(od < 0 ? 'late' : od <= 2 ? 'soon' : 'todo', `${plural(ob.length, 'objection')} to answer`, ob.slice(0, 4).map(o => `${o.name} · ${objLabel(o)}`).join(' | '), ob.length === 1 ? 'obj:' + ob[0].id : 'objcard@' + ob[0].k, 'Answer', '', { due: odue, days: od, hand: true });
     if (fx.length) add('todo', `${plural(fx.length, 'accepted objection')} to correct`, fx.slice(0, 4).map(o => `${o.name} · ${objLabel(o)}`).join(' | '), fx.length === 1 ? 'obj:' + fx[0].id : 'objcard@' + fx[0].k, 'Fix', '', { hand: true });

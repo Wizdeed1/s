@@ -42,7 +42,7 @@ function objNotify(before, pid) {
   const r = roleNow();
   for (const o of state.objs.values()) {
     if (o.pid !== pid || before.get(o.id) === o.status) continue;
-    const mine = (o.status === 'open' && r === 'spv' && objIsMine(o)) || (o.status === 'escalated' && ['senior', 'admin'].includes(r)) || (o.status === 'accepted' && objCanFix(o));
+    const mine = (o.status === 'open' && r === 'spv' && objIsMine(o)) || (o.status === 'escalated' && ['senior', 'admin'].includes(r)) || (o.status === 'accepted' && objCanFix(o) && objIsMine(o));
     if (mine) toast(`${o.name}: ${o.status === 'open' ? 'a new objection' : o.status === 'escalated' ? 'an objection for the senior manager' : 'an objection to fix'} (${objLabel(o)})`, { label: 'Open', fn: () => openObj(o.id) });
   }
 }
@@ -52,7 +52,10 @@ function objList(f = {}) {
 }
 const objOpen = k => objList({ k, st: ['open', 'escalated'] });
 const objSpvOf = o => { const p = state.roster.find(x => x._id === o.pid); return (p && p.spv) || o.spv || ''; };
+/** the objection is the signed-in supervisor's to see to: an agent they lead themselves (their to-dos and reminders) */
 const objIsMine = o => roleNow() !== 'spv' || objSpvOf(o) === (Auth.user() || {}).pid;
+/** ... or anywhere under them: a manager over supervisors can answer and correct for the whole department */
+const objInCare = o => objIsMine(o) || isUnder(o.pid, (Auth.user() || {}).pid);
 /** who corrects it once it is accepted */
 function objFixer(o) {
   const it = o.item || {};
@@ -64,9 +67,9 @@ function objFixer(o) {
 }
 function objCanFix(o) {
   const r = roleNow(); if (o.status !== 'accepted') return false;
-  return r === 'admin' || (o.fixBy === 'spv' && r === 'spv' && objIsMine(o)) || (o.fixBy === 'wfm' && r === 'wfm') || (o.fixBy === 'quality' && r === 'quality') || (o.fixBy === 'senior' && r === 'senior');
+  return r === 'admin' || (o.fixBy === 'spv' && r === 'spv' && objInCare(o)) || (o.fixBy === 'wfm' && r === 'wfm') || (o.fixBy === 'quality' && r === 'quality') || (o.fixBy === 'senior' && r === 'senior');
 }
-const objCanAnswer = o => o.status === 'open' && ((roleNow() === 'spv' && objIsMine(o)) || ['senior', 'admin'].includes(roleNow()));
+const objCanAnswer = o => o.status === 'open' && ((roleNow() === 'spv' && objInCare(o)) || ['senior', 'admin'].includes(roleNow()));
 const objCanDecide = o => o.status === 'escalated' && ['senior', 'admin'].includes(roleNow());
 /** "Attendance · 3 Sep: Absent" */
 function objLabel(o) {
@@ -147,7 +150,7 @@ function objRowHtml(o, opts = {}) {
 }
 /** the supervisor's card (the Team page): her team's objections for the month */
 function objTeamHtml(k, spvPid) {
-  const all = objList({ k }).filter(o => !spvPid || objSpvOf(o) === spvPid); if (!all.length) return '';
+  const all = objList({ k }).filter(o => !spvPid || objSpvOf(o) === spvPid || isUnder(o.pid, spvPid)); if (!all.length) return '';
   const act = all.filter(o => objCanAnswer(o) || objCanFix(o) || objCanDecide(o)), rest = all.filter(o => !act.includes(o));
   const due = calDue(k, 'objections'), days = dayDiff(due, todayIso());
   return `<div class="card objcard" id="objCard"><div class="cardhead"><div><h2>Objections · ${esc(ymLabel(k))}${act.length ? ` · ${act.length} for you` : ''}</h2><p class="cap">What agents questioned on their own page. Accept (attendance is corrected straight away), say why not, or send it to the senior manager. Answers are due ${esc(fmtDue(due))}${days < 0 ? ` (${plural(-days, 'day')} ago)` : ''}.</p></div></div>

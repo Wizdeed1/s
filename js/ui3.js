@@ -449,6 +449,7 @@ async function addFiles(list, opts = {}) {
     x.dets = x.dets.filter(d => !pd.includes(d) && d.data); x.routed = true; routed.set(x.it.fid, { k: k1, kinds: [], att: true }); punchK.push(k1);
     notes.push({ routed: x.it.name, text: `${x.it.name}: the fingerprint report of ${ymLabel(k1)} → kept with ${ymLabel(k1)}'s saved uploads, not counted into ${ymLabel(monthKey())}. Choose ${ymLabel(k1)} on Results to count it.` });
   }
+  let corrN = 0;   // corrections files made: a drop of nothing else keeps their own message (with its Undo)
   const old = [], ask = [], ASK = ['toolReport', 'roster', 'joining', 'scorecard', 'distribution', 'logo', 'rbHistory', 'dailyCalls', 'dailySm', 'dailyQueue', 'tickets', 'wfmDaily', 'inter'];
   for (const x of parsed) {
     const { it } = x, R = x.rec, k = R && R.month ? ymKey(R.month.y, R.month.m) : '';
@@ -463,6 +464,7 @@ async function addFiles(list, opts = {}) {
       if (K && K.old) { old.push(x); continue; }   // the old Excel of a month: Results › Reconcile with the old Excel
       if (R.kind === 'evalBook') { if (await tryEvalFile(it, notes, k || undefined)) continue; }
       else if (R.kind === 'kpiFile') { if (await tryKpiFile(it, notes)) continue; }
+      else if (R.kind === 'corrections') { if (await tryCorrFile(it, notes, k || undefined)) { corrN++; continue; } }   // the month's data, typed in one go (js/portal.js)
       else if (R.kind === 'scorecard' && it.file && await kdefsFile(it.file)) { notes.push({ routed: it.name, text: `${it.name}: every role's scorecard → Settings › Scorecards (each change shown first, nothing applied yet)` }); continue; }
       else if (ASK.includes(R.kind) || (R.level === 'unsure' && R.kind !== 'unknown' && !x.dets.some(d => (d.kind === 'attendance' && d.data) || (d.kind === 'roster' && d.data && looksLikeIds(d))))) { ask.push(x); continue; }   // a file it does not know stays in Other files, with What is it?
     }
@@ -477,6 +479,7 @@ async function addFiles(list, opts = {}) {
   const gh = route.hist.length ? applyGenesysHistory(route.hist, route.W) : null;
   refresh(); impLogAfter(items, snap0, notes);
   upAfterDrop(items, upBefore, routed);   // each export and attendance sheet is kept (WFM team › Import › Saved uploads)
+  if (corrN && corrN === items.length) return;   // only corrections: their own message stays, with its Undo
   const bad = notes.filter(n => n.bad).length, replaced = notes.filter(n => n.replaced).map(n => n.replaced), sum = notesSummary();
   const kpiN = notes.filter(n => n.kpi).map(n => n.kpi), evN = notes.filter(n => n.evalK).map(n => n.evalK), idsN = notes.filter(n => n.ids).length, histK = [...new Set(notes.filter(n => n.hist).map(n => n.hist))].sort();
   // one line for a drop of every kind: '9 files: 4 Genesys exports, 2 attendance sheets, the Final EVAL for Sep 2026 → Quality, 2 old Excel files → Results'

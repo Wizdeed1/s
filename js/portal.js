@@ -432,6 +432,106 @@ function adjPut(k, rk, v, what) {
   renderWs();
 }
 
+// ---------------------------------------------------------------- the corrections file: a month's data typed in one go (13 December 2026)
+// A workbook with a sheet called "Cadence corrections" (a title naming the month above a header of National ID, Name, What, Value and
+// Why) is dropped on Import. Each line is an entry a screen of Cadence already takes, made as that screen makes it and only by someone
+// who may make it there: What = the name of a KPI on the person's scorecard is a value typed by hand (Review › KPI results: WFM, the
+// senior manager, an admin or an analyst); What = Eligible (Yes or No) is the senior manager's decision on Results (the senior manager
+// or an admin); What = Final % or Earned SR is the senior manager's change of a final month. The rules never change. One Undo takes
+// the whole file back; a line that cannot be made is named in the notes, with why.
+const CORR_SHEET = /^cadence corrections$/i, CORR_RESULT = /^(eligible|final %|earned sr)$/i;
+/** the file's lines -> { month: 'YYYY-MM' or '', rows: [{ id, name, what, value, why, line }] }; null when it is not one */
+function corrRead(sheets) {
+  const S = (sheets || []).find(s => s && CORR_SHEET.test(normSpace(s.name))); if (!S) return null;
+  const R = S.rows || [], is = re => v => re.test(normSpace(v));
+  const hi = R.findIndex(r => Array.isArray(r) && r.some(is(/^national id$/i)) && r.some(is(/^what$/i)) && r.some(is(/^value$/i))); if (hi < 0) return null;
+  const H = R[hi].map(v => normSpace(v).toLowerCase()), at = n => H.indexOf(n), iI = at('national id'), iN = at('name'), iW = at('what'), iV = at('value'), iY = at('why');
+  const m = Recog.monthInText(R.slice(0, hi).flat().map(v => normSpace(v)).join(' ')), rows = [];
+  R.slice(hi + 1).forEach((r, j) => {
+    if (!Array.isArray(r)) return;
+    const what = normSpace(r[iW]), value = r[iV];
+    if (!what || value == null || normSpace(value) === '') return;
+    rows.push({ id: Core.cleanId(r[iI]), name: iN >= 0 ? normSpace(r[iN]) : '', what, value, why: iY >= 0 ? normSpace(r[iY]) : '', line: hi + 2 + j });
+  });
+  return { month: m ? ymKey(m.y, m.m) : '', rows };
+}
+/** the lines made, each as its screen makes it -> { typed, elig, fin, earned, already (lines Cadence has as they say), skipped:
+    ['line 7: Name: why'], what }. The same file again changes nothing: once the month is final, only its Eligible, Final % and
+    Earned SR lines still count (a value typed by hand no longer changes a final month) */
+function corrApply(k, rows, file) {
+  const res = { typed: 0, elig: 0, fin: 0, earned: 0, already: 0, skipped: [], what: '' }, skip = (x, why) => res.skipped.push(`line ${x.line}: ${x.name || x.id || '?'}: ${why}`);
+  const A0x = (state.finals[k] && state.finals[k].adj) || {}, same = (a, b) => a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9);
+  const byId = new Map(), byName = new Map();
+  for (const p of rosterRows()) { const id = Core.cleanId((effP(p._id) || p).nid); if (id && !byId.has(id)) byId.set(id, p); [p.name, p.sys].filter(Boolean).forEach(n => { if (!byName.has(normName(n))) byName.set(normName(n), p); }); }
+  const inMonth = rowsByPid(k), locked = monthLocked(k), H = { ...(state.khand[k] || {}) }, adj = {};
+  for (const x of rows) {
+    const p = (x.id && byId.get(x.id)) || byName.get(normName(x.name)); if (!p) { skip(x, 'not on the roster'); continue; }
+    const raw = normSpace(x.value);
+    if (CORR_RESULT.test(x.what)) {   // the senior manager's, on Results
+      const r = inMonth.get(p._id); if (!r) { skip(x, `not in ${ymLabel(k)}'s results`); continue; }
+      const w = x.what.toLowerCase(), cur = adj[rowKey(r)] = adj[rowKey(r)] || {};
+      if (w === 'eligible') {
+        if (!canCycle()) { skip(x, 'Eligible is decided by the senior manager or an admin'); continue; }
+        if (!/^(yes|no)$/i.test(raw)) { skip(x, 'Eligible takes Yes or No'); continue; }
+        const e = /^yes$/i.test(raw); if (A0x[rowKey(r)] && A0x[rowKey(r)].elig === e) { res.already++; continue; }
+        cur.elig = e; res.elig++; continue;
+      }
+      if (!(isSenior() && locked)) { skip(x, `${x.what} is changed by the senior manager once ${ymLabel(k)} is final`); continue; }
+      const n = parseFloat(raw.replace(/[%,\s]/g, '')), v = w === 'final %' ? (typeof x.value === 'number' && x.value <= 1.5 ? x.value : n / 100) : Math.round(n);
+      if (!Number.isFinite(v)) { skip(x, `${x.what} takes a number`); continue; }
+      const fld = w === 'final %' ? 'fin' : 'earned'; if (A0x[rowKey(r)] && same(A0x[rowKey(r)][fld], v)) { res.already++; continue; }
+      cur[fld] = v; res[fld]++; continue;
+    }
+    // a KPI of the person's scorecard: a value typed by hand (Review › KPI results)
+    if (!canKx()) { skip(x, 'values are typed by WFM, the senior manager, an admin or an analyst'); continue; }
+    const card = cardOf(p, k), kk = card && card.kpis.find(q => [q.name, ...(q.aliases || [])].some(a => normName(a) === normName(x.what)));
+    if (!kk) { skip(x, `${x.what} is not on their scorecard${card ? ` (${card.title})` : ''}`); continue; }
+    const v = Kpi.normValue(kk, x.value); if (v == null) { skip(x, `${x.what} takes ${kk.unit === 'pct' ? 'a % such as 94.35%' : kk.unit === 'sec' ? 'seconds such as 152' : 'a number'}, or NA`); continue; }
+    if (H[p._id] && same(H[p._id][kk.id], v)) { res.already++; continue; }
+    if (locked) { skip(x, `${ymLabel(k)} is final: a value typed by hand no longer changes its results`); continue; }
+    H[p._id] = { ...(H[p._id] || {}), [kk.id]: v }; res.typed++;
+  }
+  const decided = Object.entries(adj).filter(([, c]) => Object.keys(c).length);
+  if (!res.typed && !decided.length) return res;
+  const copy = o => (o ? JSON.parse(JSON.stringify(o)) : null), K0 = copy(state.khand[k]), A0 = state.finals[k] ? copy(state.finals[k].adj || {}) : null;
+  if (res.typed) state.khand[k] = H;
+  if (decided.length) {   // as Results keeps them: the month's final record, made when the month has none yet
+    let F = state.finals[k], fresh = false;
+    if (!F) { const Hh = state.history[k]; F = state.finals[k] = { y: Hh.y, m: Hh.m, status: 'open', adj: {}, log: [], by: (Auth.user() || {}).id || '', byName: whoNow(), at: new Date().toISOString() }; fresh = true; }
+    const by = whoNow(), at = new Date().toISOString(), A = { ...(F.adj || {}) };
+    for (const [rk, c] of decided) A[rk] = { ...(A[rk] || {}), ...c, by, at, note: (A[rk] && A[rk].note) || `From ${file}` };
+    F.adj = A; state.finVer++;
+    if (state.db) { const body = fresh ? copy(F) : null; queueWrite('final/' + k, () => (fresh ? state.db.doc('final/' + k).set(body) : state.db.doc('final/' + k).update({ adj: A }))).catch(() => {}); }
+  }
+  const parts = [res.typed && plural(res.typed, 'value') + ' typed by hand', res.elig && plural(res.elig, 'eligibility decision'), res.fin && `the Final % of ${plural(res.fin, 'person', 'people')}`, res.earned && `the earned SR of ${plural(res.earned, 'person', 'people')}`].filter(Boolean);
+  res.what = `Corrections for ${ymLabel(k)} from ${file}: ${parts.join(', ')}${res.already ? `; ${plural(res.already, 'line')} already in` : ''}${res.skipped.length ? `; ${plural(res.skipped.length, 'line')} not made (see the notes)` : ''}`;
+  if (decided.length) logFinal(k, res.what);
+  const K1 = copy(state.khand[k]), A1 = state.finals[k] ? copy(state.finals[k].adj || {}) : null;
+  const put = (KH, AD, what) => () => {
+    if (res.typed) { if (KH) state.khand[k] = copy(KH); else delete state.khand[k]; kxSaved('khand', k); }
+    if (decided.length) {
+      const F = state.finals[k]; if (!F) throw uhNo('the month\'s results are no longer there');
+      F.adj = copy(AD) || {}; state.finVer++;
+      if (state.db) queueWrite('final/' + k, () => state.db.doc('final/' + k).update({ adj: F.adj })).then(() => logFinal(k, what), () => {});
+    }
+    renderWs();
+  };
+  if (res.typed) kxSaved('khand', k); else renderWs();
+  undoable(`${res.what}.`, { undo: put(K0, A0, `Undone: ${res.what}`), redo: put(K1, A1, res.what), keys: [`khand/${k}`, `final/${k}`], month: k, finalOk: true });
+  return res;
+}
+/** a corrections file dropped on Import (or placed from the Recognise panel): read, made, its lines that were not made in the notes */
+async function tryCorrFile(it, notes, k0) {
+  let sheets; try { sheets = await parseRaw(it.name, await it.file.arrayBuffer()); } catch (e) { return false; }
+  const C = corrRead(sheets); if (!C) return false;
+  const k = C.month || k0 || monthKey(), res = corrApply(k, C.rows, it.name);
+  const none = `${it.name}: nothing new for ${ymLabel(k)}${res.already ? ` (${plural(res.already, 'line')} already in)` : ''}${res.skipped.length ? `; ${plural(res.skipped.length, 'line')} not made: ${res.skipped[0]}${res.skipped.length > 1 ? '…' : ''}` : ''}`;
+  if (!res.typed && !res.elig && !res.fin && !res.earned) toast(`${none}.`);
+  if (notes) notes.push({ routed: it.name, text: res.what || none }); else impLogAdd('read', res.what || none);   // Import logs its note
+  for (const t of res.skipped.slice(0, 40)) impLogAdd('error', `${it.name}, ${t}`);   // each line not made, with why (Import's log)
+  return true;
+}
+
 // ---------------------------------------------------------------- workspaces
 /** each page's head says whose page it is and what this person does there */
 function roleHeads(r) {

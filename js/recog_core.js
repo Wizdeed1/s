@@ -36,6 +36,7 @@ const KINDS = {
   tickets: { label: 'a tickets export (Report builder)', short: 'daily export', group: 'rb', route: 'rb', routes: ['rb'] },
   wfmDaily: { label: 'a day\'s export for the WFM Daily Review (Report builder)', short: 'daily export', group: 'rb', route: 'rb', routes: ['rb'] },
   scorecard: { label: 'the KPI scorecards (kpi.xlsx)', short: 'scorecards', group: 'other', route: 'scorecards', routes: ['scorecards'] },
+  corrections: { label: 'corrections for a month (values typed by hand, who earns the incentive, Final % and earned SR)', short: 'corrections', group: 'other', monthly: true, route: 'corrections', routes: ['corrections'] },
   logo: { label: 'an image (a logo?)', short: 'image', group: 'other', route: 'logo', routes: ['logo'] },
   rbHistory: { label: 'the brands\' history (a history file or a Report Builder page)', short: 'history', group: 'rb', route: 'rbHistory', routes: ['rbHistory'] },
   unknown: { label: 'something the tool does not read', short: 'not recognised', group: 'unknown', route: 'none', routes: [] },
@@ -336,6 +337,9 @@ function workbookCands(V, feats, all) {
   const md = feat(/monthly deduction|^deduction$/);
   if (md && md.sub && md.dateN >= 7) out.push({ kind: 'oldDeductionBook', score: hasS(/^attendance report$/) ? 0.97 : 0.93, reasons: [`A ${normSpace(md.sheet)} tab (Sched., Actual and Diff for each day)${hasS(/^attendance report$/) ? ' and an Attendance Report tab' : ''}`], sheet: '' });
   if (['deduction', 'attendance', 'calc', 'roster'].every(n => allNames.includes(n))) out.push({ kind: 'toolReport', score: 0.99, reasons: ['The Deduction, Attendance, Calc and Roster sheets this tool writes'], sheet: '' });
+  // a corrections file: its own sheet (National ID, Name, What, Value for one month), made to be imported
+  const corr = V.find(t => /^cadence corrections$/.test(sname(t.name)));
+  if (corr) out.push({ kind: 'corrections', score: 0.99, reasons: ['A sheet called Cadence corrections: National ID, Name, What and Value, the month in its title'], sheet: corr.name });
   const evals = feats.filter(F => F.cands.some(c => c.kind === 'evalBook' && c.score >= 0.9));
   if (evals.length >= 2 || (evals.length && hasS(/virgin|friendi|leader|fpay/))) out.push({ kind: 'evalBook', score: 0.97, reasons: [`"Agent Name" with Call QA or Final Score on ${evals.length > 1 ? `the ${evals.map(F => normSpace(F.sheet)).join(', ')} tabs` : `the ${normSpace(evals[0].sheet)} tab`}`], sheet: '' });
   return out;

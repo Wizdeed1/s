@@ -991,6 +991,45 @@ from its 8 AM hour; a whole day's row is as it is; the card's words.
 **Code.** `dt/engine.js` (`IVR_FROM_HOUR`, `IVR_HOURS`, `ivrInHours`, `ivrInteractions`, `dataActionErrors`, `ivrSummary`),
 `js/rbx.js` (the card's hours), `js/ivrbook.js` (the workbook's definition).
 
+## After the six phases · the corrections file: a month's data typed in one go (13 December 2026)
+
+Asked on 13 December: October's results must pay every agent what the final incentive workbook pays, **without changing Cadence's
+rules** (the months in the job before the incentive and the attitude critical error stay as they are): only the data. The data that
+differs are entries Cadence already takes one at a time on its screens: a value typed by hand for one person (Review › KPI results),
+the senior manager's Eligible decision (Results › Every agent) and, on a final month, the senior manager's Final % and Earned SR. The
+corrections file takes many of them at once.
+
+**The file.** Any workbook with a sheet called **Cadence corrections**: a title naming the month ("Cadence corrections · October 2026")
+above a header of **National ID, Name, What, Value, Why**. Each line is one entry:
+
+| What | Value | Made as | Who may |
+|---|---|---|---|
+| a KPI's name on the person's scorecard (Tardiness, Adherence, Team Performance, Adherence (days under 95%)…) | as typed on the screen: 0, 94.35%, 89%, NA | a value typed by hand: it wins over every other source, and "How this was counted" says "(typed by hand)" | WFM, the senior manager, an admin or an analyst |
+| Eligible | Yes or No | the senior manager's decision on the month's results | the senior manager or an admin |
+| Final %, Earned SR | 100%, 952 | the senior manager's change of a final month (the Earned SR in whole SR, as on Results) | the senior manager, once the month is final |
+
+The person is found by National ID, else by name. Import recognises the file by its sheet (Recognise a file places it too, for the
+senior manager, who has no Import). One Undo takes the whole file back. A line Cadence has already ("already in") changes nothing, so
+the same file can be dropped again: once the month is final, only its Eligible, Final % and Earned SR lines are new (a value typed
+by hand no longer changes a final month, and says so). A line that cannot be made is not made, and Import's log names it with why:
+not on the roster, not in the month's results, a KPI that is not on the person's scorecard, a value that is not one, or not the
+person's to make.
+
+**October 2026.** The October file (kept out of the repository) holds the workbook's late minutes and adherence for every CC and SM
+agent, the Team Performance of the leaders, the Tele Sales days under 95%, eleven Eligible decisions (four the workbook pays whom the
+rules hold back; seven it does not pay: on no pay list or not in the workbook) and one Final % and Earned SR. Imported into October
+counted from its uploads (with the leaders' scorecards on the roster), every agent is paid what the workbook pays; one agent has
+another National ID in the workbook than on the roster, for the same amount.
+
+**Proof.** `test/corrfile.cjs`: the file recognised as corrections; the admin's drop types Tardiness 0 for an agent the tool counted 31
+late minutes (92% → 100%, "(typed by hand)"), Eligible Yes pays an agent the months in the job hold back (the rule stays 6 months),
+Eligible No pays one nothing, a Final % waits for the final month; three lines not made, named in Import's log; Undo, Redo, the same
+file again ("4 lines already in"); an analyst's drop types the values only; the senior manager, on a final month, through Recognise a
+file: only the Final % is new.
+
+**Code.** `js/portal.js` (`corrRead`, `corrApply`, `tryCorrFile`), `js/recog_core.js` (the kind `corrections`), `js/recog.js` (its
+route), `js/ui3.js` (Import: a drop of corrections only keeps their own message, with its Undo).
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the

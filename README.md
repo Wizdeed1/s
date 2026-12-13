@@ -107,6 +107,12 @@ nearest the first punch (06:00 or 14:00); on a day the report covers, a Genesys 
 attendance sheet too: the sheet keeps the leaves and days off, the punches give the late minutes.
 `test/recbook.cjs`, `test/monthups.cjs`, `test/punchshift.cjs` and `test/unit.cjs` check it.
 
+**The corrections file (13 December 2026).** A month's data typed in one go, the rules untouched: a workbook with a sheet called
+**Cadence corrections** (the month in its title; National ID, Name, What, Value, Why) dropped on Import (or placed with Recognise a
+file). A KPI's name types that value by hand for the person; Eligible (Yes or No) is the senior manager's decision; Final % and Earned
+SR are the senior manager's change of a final month. Each line only by whoever may make it on its screen; one Undo; lines already in
+change nothing; lines not made are named in Import's log (`test/corrfile.cjs`; docs/EDITION-2.md has the format).
+
 **Cadence in place of the incentive workbook (9 December 2026).** The final incentive workbook is the check, never the month's input:
 dropped as the KPI file it gives only the KPIs typed per person that no system has (Staff Satisfaction, a leader's Quality of
 Work…); AHT, adherence, attendance, tardiness, Team Performance, the month's figures and the rankings are Cadence's own, and Results ›

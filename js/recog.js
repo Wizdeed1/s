@@ -25,6 +25,7 @@ const RC_ROUTE = {
   inter: { l: () => 'WFM team › Interactions', can: () => canInter() },
   rb: { l: () => 'WFM team › Daily run', can: () => canDailyTool() },
   scorecards: { l: () => 'Settings › Scorecards: every role\'s KPIs, weights, bands and base, each change shown before it is applied', can: () => isBuilder() },
+  corrections: { l: k => `the corrections of ${k ? ymLabel(k) : 'the month'} (values typed by hand, who earns the incentive, Final % and earned SR)`, can: () => canKx() || canCycle() },
   logo: { l: () => 'the logo on the forms and Excel files', can: () => isBuilder() },
   rbHistory: { l: () => 'the brands\' history (read and shown first, then added)', can: () => canDailySave() },
 };
@@ -176,6 +177,7 @@ async function recogUse(i, route) {
     if (route === 'inter') { await importInteractions(f); return; }
     if (route === 'rb') { state.wfmTab = 'run'; if (state.ws !== 'wfm') setWs('wfm'); else renderWs(); await rbAddFiles([f]); return; }
     if (route === 'scorecards') { await kdefsFile(f); return; }
+    if (route === 'corrections') { if (!(await tryCorrFile({ name: f.name, file: f }, null, k || undefined))) toast(`${f.name} could not be read as corrections (a sheet called Cadence corrections with National ID, Name, What and Value).`); return; }
     if (route === 'logo') { await setLogoFile(f); return; }
     if (route === 'rbHistory') { await rbImportHistory(f); }
   } catch (e) { toast(`${f.name}: ${(e && e.message) || 'it could not be used there'}.`); }

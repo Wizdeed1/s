@@ -70,6 +70,7 @@ figwarn|$PAGE|$OUT
 kpidefs|$PAGE|$OUT
 figauto|$PAGE|$OUT
 fpadh|$PAGE|$OUT
+corrfile|$PAGE|$OUT
 monthpage|$PAGE|$EX|$OUT
 spvagent|$PAGE|$OUT
 getin|$PAGE|$OUT

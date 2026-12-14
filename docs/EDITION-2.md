@@ -1095,8 +1095,15 @@ Asked on 14 December, with a picture of the Virgin email's Inbound Non-Voice sec
 its MTD row and its "to date" band are built from the brand's channels, so Instagram is one more of them:
 
 - **Where the number comes from.** The day's social/email export (Queue Name, Offer, Answer, ASA): the Answer of the queues named
-  Instagram, or IG as a word on its own ("Virgin_IG", "VM IG Queue"), as Facebook, Twitter and WhatsApp are found by their names.
-  The ASA is worked out as before (the Instagram queue was already one of the export's rows).
+  Instagram ("Virgin Instagram" and "Virgin Instagram Direct" in Virgin's export), or IG as a word on its own ("Virgin_IG"), as
+  Facebook, Twitter and WhatsApp are found by their names. The export comes as "Virgin SM" or "Queue Performance Summary": the same
+  columns, read the same way (it is recognised by its columns and its queues, not its name), each on the day of its interval.
+- **The ASA leaves Instagram out.** Instagram's queues answer messages hours or days later (their ASA runs to days in December's
+  exports, with more answered than offered), and Genesys's total row has them in it: averaged in, the day's ASA became a day. Their
+  ASA is never counted; with them in the export, the total row's ASA is worked out again from the other queues as Genesys works it out
+  (their time to answer over their answered), which is the total the export had before Instagram was in it. December's exports give
+  the ASA the email already had for those days, to the second. Every ASA rule (all rows, Facebook only, total, weighted) leaves them
+  out; an export with no Instagram queue is counted exactly as before.
 - **Where it shows.** An **IG** column after WA in the monthly and daily tables, in the MTD row, and an Instagram line in the "to
   date" band (its total counts it). The line under the title spells the short names out: "FB Facebook · TW Twitter · WA WhatsApp ·
   IG Instagram, with average speed of answer." The Virgin email's own template had that line without IG: it now takes the report's
@@ -1104,12 +1111,13 @@ its MTD row and its "to date" band are built from the brand's channels, so Insta
 - **Before Instagram.** The months and days counted before it have no Instagram number: they show NA, as a month with no data does.
   A day of December counted again from its export (dropped again on the Daily run) gets its Instagram number.
 
-**Proof.** `test/rbig.cjs` (made-up exports): the day's IG is the Instagram queue's Answer (11), a queue named IG alone is
-Instagram's too, Signature and Digital queues are not; the columns Date, FB, TW, WA, IG, Email, ASA; November and 11 December NA,
+**Proof.** `test/rbig.cjs` (made-up exports): the day's IG is the Answer of the Instagram queues (Instagram 11 and Instagram Direct
+4: 15), a queue named IG alone is Instagram's too, Signature and Digital queues are not; the ASA leaves them out (82 s, as the same
+export without them gives; on the build before, 25 hours); the columns Date, FB, TW, WA, IG, Email, ASA; November and 11 December NA,
 12 December 11, MTD 11; the band's total counts it; the line under the title; the Virgin email's template with the IG column in both
 tables (they still fit the email's width) and the new line; FRiENDi's email unchanged.
 
-**Code.** `dt/engine.js` (the Instagram queues), `dt/build.js` (Virgin's channels, the short names spelt out on the line),
+**Code.** `dt/engine.js` (the Instagram queues, and the ASA without them), `dt/build.js` (Virgin's channels, the short names spelt out on the line),
 `dt/fill.js` (the template's line when it does not name every channel).
 
 ## Open points and inputs

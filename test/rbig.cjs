@@ -1,6 +1,8 @@
 // Instagram on the Virgin email (14 December 2026): Virgin's Inbound Non-Voice has an IG column beside FB, TW and WA.
-// 1. The day's social/email export: an Instagram queue's Answer is the day's IG (a queue named Instagram, or IG on its own); no
-//    other queue is taken for it (Virgin's own name, "Digital", "Signature" are not IG).
+// 1. The day's social/email export: the Answer of the Instagram queues is the day's IG ("Virgin Instagram" and "Virgin Instagram
+//    Direct", or a queue named IG on its own); no other queue is taken for it (Virgin's own name, "Digital", "Signature" are not IG).
+//    Their ASA (messages answered hours or days later) never counts in the ASA, and the export's total row, which has them in it, is
+//    worked out again from the other queues: the ASA is what it was before Instagram was in the export.
 // 2. The report: the monthly and daily tables have IG after WA, the months and days counted before it show NA, the MTD row and the
 //    "to date" band count it, and the line under the title spells it out: "FB Facebook · TW Twitter · WA WhatsApp · IG Instagram".
 // 3. The Virgin email's template (its own line named FB, TW and WA only) takes the report's line and the IG column; FRiENDi's email
@@ -23,9 +25,12 @@ const DAY = '2026-12-12';
     const T = JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text()).templates;
     const B = window.Build, E = window.Engine, P = B.makePeriod(day, day);
     // the day's social/email export (made up): the total row first, then a queue per channel; Signature and Digital are not IG
-    const sm = [['', 101, 96, '00:01:20'], ['Virgin Facebook', 16, 15, '00:01:10'], ['Virgin Twitter', 30, 27, '00:02:05'], ['Virgin WhatsApp', 30, 28, '00:00:50'],
-      ['Virgin Instagram', 12, 11, '00:01:40'], ['Virgin Email', 9, 8, '00:03:00'], ['Virgin Signature Desk', 3, 3, '00:00:30'], ['Virgin Digital', 3, 3, '00:00:30']]
+    // the Instagram queues answer more than they are offered, hours later; Genesys's total row (first) has them in its ASA
+    const sm = [['', 94, 99, '40:00:00'], ['Virgin Facebook', 16, 15, '00:01:10'], ['Virgin Twitter', 30, 27, '00:02:05'], ['Virgin WhatsApp', 30, 28, '00:00:50'],
+      ['Virgin Instagram', '', 11, '90:00:00'], ['Virgin Instagram Direct', 1, 4, '100:00:00'], ['Virgin Email', 9, 8, '00:03:00'], ['Virgin Signature Desk', 3, 3, '00:00:30'], ['Virgin Digital', 3, 3, '00:00:30']]
       .map(([q, o, a, s]) => ({ 'Queue Name': q, 'Offer': String(o), 'Answer': String(a), 'ASA': s }));
+    // the same day without the Instagram queues, as the export was before them: Genesys's total is then the other queues' (88 s)
+    const before = E.nonVoiceFromSm([{ 'Queue Name': '', 'Offer': '84', 'Answer': '84', 'ASA': '00:01:28' }, ...sm.slice(1).filter(r => !/instagram/i.test(r['Queue Name']))], B.REPORTS.virgin.channels, 'all');
     const nv = E.nonVoiceFromSm(sm, B.REPORTS.virgin.channels, 'all');
     const ig2 = ['Virgin_IG', 'VM IG Queue', 'Virgin Insta'].map(q => E.nonVoiceFromSm([{ 'Queue Name': q, 'Answer': '5', 'ASA': '00:00:10' }], ['instagram'], 'all').channels.instagram);
     const bag = { calls: {}, sm: { virgin: { [day]: sm }, friendi: { [day]: sm.map(r => ({ ...r, 'Queue Name': r['Queue Name'].replace('Virgin', 'FRiENDi') })) } }, queue: {}, dated: { calls: {}, sm: {}, queue: {} },
@@ -42,21 +47,25 @@ const DAY = '2026-12-12';
     const D = dom(html), FD = dom(fhtml), T2 = nvTables(D), FT = nvTables(FD);
     const rowOf = (t, lab) => { const tr = [...t.querySelectorAll('tr')].find(r => (r.children[0] || {}).textContent && r.children[0].textContent.trim() === lab); return tr ? [...tr.children].map(c => c.textContent.trim()) : null; };
     const band = [...D.querySelectorAll('td')].filter(c => !c.querySelector('td')).map(c => c.textContent.trim());
-    return { day: V.data.days[day].nonvoice, nv: nv.channels, ig2, cols: vs.cols.map(c => c.label), sub: vs.subtitle, legend: vs.legend, rows, band: vs.band,
+    return { day: V.data.days[day].nonvoice, nv: nv.channels, asa: nv.asa, opts: nv.asaOptions, before: before.asa, ig2, cols: vs.cols.map(c => c.label), sub: vs.subtitle, legend: vs.legend, rows, band: vs.band,
       tplSub: sub(D), tplHeads: T2.map(t => [...t.querySelector('tr').children].map(c => c.textContent.trim())), tplNov: T2[0] ? rowOf(T2[0], 'Nov-26') : null, tplDay: T2[1] ? rowOf(T2[1], '12-Dec') : null,
       tplOld: T2[1] ? rowOf(T2[1], '11-Dec') : null, tplMtd: T2[1] ? rowOf(T2[1], 'MTD') : null, tplBand: band.includes('Instagram'),
       fSub: sec(F.model).subtitle, fTplSub: sub(FD), fHeads: FT.map(t => [...t.querySelector('tr').children].map(c => c.textContent.trim())), html };
   }, DAY);
-  ok(R.nv.instagram === 11 && R.day.instagram === 11 && R.nv.facebook === 15 && R.nv.email === 8, `the day's IG is the Instagram queue's Answer (${R.nv.instagram}); the others as before (FB ${R.nv.facebook}, Email ${R.nv.email})`);
+  ok(R.nv.instagram === 15 && R.day.instagram === 15 && R.nv.facebook === 15 && R.nv.email === 8, `the day's IG is the Instagram queues' Answer, Instagram and Instagram Direct (${R.nv.instagram}); the others as before (FB ${R.nv.facebook}, Email ${R.nv.email})`);
+  // the ASA: Instagram left out; the total worked out from the other queues, (70×15 + 125×27 + 50×28 + 180×8 + 30×3 + 30×3) / 84 = 88 s;
+  // Virgin's rule, the average of the total and each queue: (88 + 70 + 125 + 50 + 180 + 30 + 30) / 7
+  ok(Math.abs(R.asa - 573 / 7) < 1e-9 && Math.abs(R.before - R.asa) < 1e-9 && R.opts.total === 88 && Math.abs(R.opts.weighted - 7445 / 84) < 1e-9 && R.opts.facebook === 70,
+    `the ASA leaves Instagram out: ${R.asa.toFixed(2)} s, as the export without Instagram gives (${R.before.toFixed(2)} s); the total ${R.opts.total} s, weighted ${R.opts.weighted.toFixed(2)} s`);
   ok(R.ig2.join(',') === '5,5,0', `a queue named IG on its own is Instagram's too (Virgin_IG ${R.ig2[0]}, VM IG Queue ${R.ig2[1]}); "Insta" alone is not (${R.ig2[2]}); Signature and Digital never are`);
   ok(R.cols.join(',') === 'Date,FB,TW,WA,IG,Email,ASA', `the columns: ${R.cols.join(' · ')}`);
   const nov = R.rows.find(r => r[0] === 'Nov-26'), d11 = R.rows.find(r => r[0] === '11-Dec'), d12 = R.rows.find(r => r[0] === '12-Dec'), mtd = R.rows.find(r => r[0] === 'MTD');
-  ok(nov && nov[4] === 'NA' && nov[1] === '1,111' && d11 && d11[4] === 'NA' && d12 && d12[4] === '11' && mtd && mtd[4] === '11' && mtd[1] === '36', `before Instagram NA (Nov-26 ${nov && nov[4]}, 11-Dec ${d11 && d11[4]}), 12-Dec ${d12 && d12[4]}, MTD ${mtd && mtd[4]} (FB ${mtd && mtd[1]})`);
+  ok(nov && nov[4] === 'NA' && nov[1] === '1,111' && d11 && d11[4] === 'NA' && d12 && d12[4] === '15' && mtd && mtd[4] === '15' && mtd[1] === '36', `before Instagram NA (Nov-26 ${nov && nov[4]}, 11-Dec ${d11 && d11[4]}), 12-Dec ${d12 && d12[4]}, MTD ${mtd && mtd[4]} (FB ${mtd && mtd[1]})`);
   const bl = R.band.map(x => `${x.label} ${x.value}`);
-  ok(bl.includes('Instagram 11') && bl[0] === 'Total contacts 709', `the to-date band: ${bl.join(' · ')}`);
+  ok(bl.includes('Instagram 15') && bl[0] === 'Total contacts 713', `the to-date band: ${bl.join(' · ')}`);
   ok(R.sub === 'FB Facebook · TW Twitter · WA WhatsApp · IG Instagram, with average speed of answer.', `the line under the title: "${R.sub}"`);
   ok(R.tplSub === R.sub && R.tplHeads.length === 2 && R.tplHeads.every(h => h.join(',') === 'Date,FB,TW,WA,IG,Email,ASA'), `the Virgin email: "${R.tplSub}" · ${R.tplHeads.map(h => h.join(' ')).join(' | ')}`);
-  ok(R.tplNov && R.tplNov[4] === 'NA' && R.tplOld && R.tplOld[4] === 'NA' && R.tplDay && R.tplDay[4] === '11' && R.tplMtd && R.tplMtd[4] === '11' && R.tplBand, `the email's rows: Nov-26 ${R.tplNov && R.tplNov.join(' ')} · 12-Dec ${R.tplDay && R.tplDay.join(' ')} · MTD ${R.tplMtd && R.tplMtd.join(' ')}; Instagram in the band`);
+  ok(R.tplNov && R.tplNov[4] === 'NA' && R.tplOld && R.tplOld[4] === 'NA' && R.tplDay && R.tplDay[4] === '15' && R.tplMtd && R.tplMtd[4] === '15' && R.tplBand, `the email's rows: Nov-26 ${R.tplNov && R.tplNov.join(' ')} · 12-Dec ${R.tplDay && R.tplDay.join(' ')} · MTD ${R.tplMtd && R.tplMtd.join(' ')}; Instagram in the band`);
   ok(R.fSub === 'Facebook and email volumes, with average speed of answer.' && R.fTplSub === R.fSub && R.fHeads.every(h => h.join(',') === 'Date,Facebook,Email,ASA'), `FRiENDi as it was: "${R.fTplSub}" · ${R.fHeads.map(h => h.join(' ')).join(' | ')}`);
   // how the Virgin email looks with the IG column (the two tables side by side keep to the email's width)
   const v = await (await b.newContext({ viewport: { width: 1100, height: 1400 } })).newPage();

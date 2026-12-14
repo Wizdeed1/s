@@ -5852,26 +5852,28 @@ body.presenting .shtry-out { position: static; }
 
     // Their sheets average whole-second ASA values (Excel shows h:mm:ss, the decimals are dropped)
     const trunc = v => (v === null ? null : Math.floor(v));
+    const weightedOf = L => { let w = 0, n = 0; L.forEach(r => { const a = dur(r['ASA']), c = num(r['Answer']); if (a !== null && c) { w += a * c; n += c; } }); return n ? w / n : null; };
+    // Instagram's queues answer messages, some of them days old (an ASA of 80 hours and more, more answered than offered): they count in
+    // IG, never in the ASA. Genesys's total row has them in it, so with them in the export the total is worked out again from the other
+    // queues as Genesys works it out (their time to answer over their answered): the total the export had before Instagram was in it
+    const asaRows = queueRows.filter(r => !CHANNEL_PATTERNS.instagram.test(r['Queue Name'] || ''));
     const tot = totalRow(rows);
-    const totAsa = tot ? dur(tot['ASA']) : null;
+    const totAsa = asaRows.length < queueRows.length ? weightedOf(asaRows) : tot ? dur(tot['ASA']) : null;
     const all = [];
     if (totAsa !== null) all.push(trunc(totAsa));
-    queueRows.forEach(r => { const v = dur(r['ASA']); if (v !== null) all.push(trunc(v)); });
-    const fbOnly = queueRows.filter(r => /facebook/i.test(r['Queue Name'] || ''))
+    asaRows.forEach(r => { const v = dur(r['ASA']); if (v !== null) all.push(trunc(v)); });
+    const fbOnly = asaRows.filter(r => /facebook/i.test(r['Queue Name'] || ''))
       .map(r => dur(r['ASA'])).filter(v => v !== null).map(trunc);
     const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 
     if (asaRule === 'facebook') out.asa = mean(fbOnly);
     else if (asaRule === 'total') out.asa = totAsa === null ? null : trunc(totAsa);
-    else if (asaRule === 'weighted') {
-      let w = 0, n = 0;
-      queueRows.forEach(r => { const a = dur(r['ASA']), c = num(r['Answer']); if (a !== null && c) { w += a * c; n += c; } });
-      out.asa = n ? w / n : null;
-    } else out.asa = mean(all); // 'all' — average of every row incl. the roll-up
+    else if (asaRule === 'weighted') out.asa = weightedOf(asaRows);
+    else out.asa = mean(all); // 'all' — average of every row incl. the roll-up
     out.asaOptions = {
       all: mean(all), facebook: mean(fbOnly),
       total: totAsa === null ? null : trunc(totAsa),
-      weighted: (function () { let w = 0, n = 0; queueRows.forEach(r => { const a = dur(r['ASA']), c = num(r['Answer']); if (a !== null && c) { w += a * c; n += c; } }); return n ? w / n : null; })()
+      weighted: weightedOf(asaRows)
     };
     if (tot) { out.presented = num(tot['Offer']); out.handled = num(tot['Answer']); }
     return out;

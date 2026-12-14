@@ -115,8 +115,23 @@ const near = (a, b) => a != null && Math.abs(a - b) < 1e-9;
   const media = names.filter(n => /^ppt\/media\//.test(n));
   ok(media.length === 5 && /<p:pic>[\s\S]*?descr="Beyond One"/.test(s2) && /descr="Virgin Mobile"/.test(s2) && /descr="Beyond One"/.test(s7) && /descr="Beyond One"/.test(s1), `Beyond One's logo on every slide and each brand's on its own, as pictures, each kept once in the file (${media.length})`);
   const c1 = await t('ppt/charts/chart1.xml'), c2 = await t('ppt/charts/chart2.xml');
-  ok((c1.match(/<c:v>\d+-Oct<\/c:v>/g) || []).length === 21 * 3 && c1.includes('<c:v>Calls Presented</c:v>') && c1.includes('<c:v>Service Level</c:v>') && !/<c:max val=/.test(c1) && c1.includes('<c:crosses val="max"/>') && c1.includes('<a:srgbClr val="E10A0A"/>') && c1.includes('<a:srgbClr val="D4D4D8"/>'), "Virgin's daily trend: 21 days, the columns (grey and Virgin's red) and the service level on its own axis, its range as Office sets it");
-  ok(c2.includes('<c:v>Jan-26</c:v>') && c2.includes('<c:v>MTD</c:v>') && c2.includes('<c:v>0.63</c:v>'), 'the monthly trend chart');
+  ok((c1.match(/<c:v>\d+-Oct<\/c:v>/g) || []).length === 21 * 3 && c1.includes('<c:v>Calls Presented</c:v>') && c1.includes('<c:v>Service Level</c:v>') && c1.includes('<c:max val="1.2"/>') && c1.includes('<c:crosses val="max"/>') && c1.includes('<a:srgbClr val="C00000"/>') && c1.includes('<a:srgbClr val="D9D9D9"/>') && c1.includes('<a:srgbClr val="002060"/>'), "Virgin's daily trend: 21 days, the columns (grey and the template's red) and the service level as a navy line on its own axis, 0 to 120% as the template shows it");
+  ok(c2.includes('<c:v>Jan-26</c:v>') && c2.includes('<c:v>MTD</c:v>') && c2.includes('<c:v>0.63</c:v>') && c2.includes('<c:max val="1"/>'), 'the monthly trend chart (0 to 100%)');
+  // ---- the team's template (Beyond One Member Care Review, 14 December 2026): its fonts, colours and places
+  const c6 = await t('ppt/charts/chart6.xml'), c7 = await t('ppt/charts/chart7.xml'), s3 = await t('ppt/slides/slide3.xml');
+  const at = (x, name) => { const m0 = x.match(new RegExp(`name="${name}"[\\s\\S]*?<a:off x="(-?\\d+)" y="(-?\\d+)"/><a:ext cx="(\\d+)" cy="(\\d+)"/>`)); return m0 ? m0.slice(1).map(v => Math.round(+v / 9144) / 100) : null; };
+  ok(/<a:rPr[^>]*sz="3000" b="1"[^>]*><a:solidFill><a:srgbClr val="1E2761"\/><\/a:solidFill><a:latin typeface="Cambria"\/>[\s\S]*?<a:t>Performance Insights<\/a:t>/.test(s2) && /sz="1350" b="0" i="1"[^>]*><a:solidFill><a:srgbClr val="6B7280"\/>/.test(s2) && String(at(s2, 'Title')) === '0.45,1.02,8.1,0.55',
+    'the title in navy Cambria, 30 pt, where the template has it; the brand and channel in grey italics under it');
+  ok(/prst="roundRect"[\s\S]*?<a:srgbClr val="D0021B"\/>[\s\S]*?outerShdw/.test(s2) && String(at(s2, 'Callout')) === '10.85,0.95,2.03,1.12' && /<a:srgbClr val="119DA4"\/>/.test(s3) && /<a:srgbClr val="C8860D"\/>/.test(s4) && /<a:srgbClr val="3A5A8C"\/>/.test(s5),
+    "the service level in a rounded box with a shadow, in each brand's colour as the template has them (Virgin, FRiENDi, FRiENDi Pay, Postpaid)");
+  ok(/<a:srgbClr val="F4F6FB"\/>/.test(s2) && /sz="1900" b="1"[^>]*><a:solidFill><a:srgbClr val="D0021B"\/><\/a:solidFill><a:latin typeface="Cambria"\/>/.test(s2) && T(s2).includes('Weekly Commercial Presentation  · 22 Oct 2026') && T(s2).includes('Beyond One  |  Member Care') && T(s2).includes('2'),
+    "the figures on pale tiles in the brand's colour, the presentation and its date at the top right, the foot and the slide's number");
+  ok(/<a:tcPr[^>]*>(<a:ln[LRTB] [^>]*><a:solidFill><a:srgbClr val="E2E6EF"\/><\/a:solidFill><\/a:ln[LRTB]>){4}<a:solidFill><a:srgbClr val="1E2761"\/>/.test(s2) && /<a:solidFill><a:srgbClr val="F4F6FB"\/><\/a:solidFill><\/a:tcPr>/.test(s2) && /<a:solidFill><a:srgbClr val="002060"\/><\/a:solidFill><\/a:tcPr>/.test(s6),
+    'tables with a navy heading and banded rows; the outages under a dark navy heading');
+  ok(/<p:bg>[\s\S]*?1E2761/.test(s1) && /<p:bg>[\s\S]*?1E2761/.test(s7) && (s1.match(/<a:alpha val="55000"\/>/g) || []).length === 6 && (s7.match(/<a:alpha val="55000"\/>/g) || []).length === 12 && T(s1).includes('BEYOND ONE') && !/Confidential/i.test(T(s2).join(' ') + T(s1).join(' ')),
+    'the cover and the last slide navy with the pixel squares; no CONFIDENTIAL (that is the house look)');
+  ok(c6.includes('<a:srgbClr val="196B24"/>') && (c6.match(/<c:showVal val="1"\/>/g) || []).length === 2 && c7.includes('<a:srgbClr val="0070C0"/>') && !/descr="Virgin Mobile"/.test(s5),
+    "FRiENDi Pay's monthly trend as the template has it (a green line, its calls handled labelled); Postpaid's columns blue and no brand logo");
   const wb = await Core.readZip(await z.bytes(books[0])), sh = await wb.text('xl/worksheets/sheet1.xml'), ss = (await wb.text('xl/sharedStrings.xml')) || '';
   ok(/Calls Presented|Service Level/.test(sh + ss) && /1-Oct/.test(sh + ss), "the chart's data in its workbook (Edit Data)");
   // ---- many outages: a second slide; nothing dropped: "–"

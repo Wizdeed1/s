@@ -1156,6 +1156,35 @@ the bell's count, the line leaving once typed, the way to Review › KPI results
 `js/extras.js` (`teamPerfIds`, `teamPerf` with the month, `kpiOver` lists the KPIs by email), `js/kpi.js` (`score`: a KPI by email
 takes only the typed value), `js/today.js` (`kpiGapsNow`, My work's lines, the way to KPI results), `js/ui3.js` (the drawer's section).
 
+## After the six phases · the weekly deck in the team's template (14 December 2026)
+
+The analyst sent the team's own deck, *Beyond One Member Care Review*, as the template for the Weekly Commercial Presentation.
+WFM team › Weekly commercial now makes the deck in it; what each slide says is as before (the same numbers, tiles, tables and
+outages), only how it looks changed.
+
+| Slide | As the template has it |
+|---|---|
+| Cover | Navy (1E2761); the Beyond One mark with BEYOND ONE beside it; *Member Care Performance Review* in white Cambria 40 pt; the brands and *Weekly Commercial Presentation* in ice blue; a short rule; the date; the presenter and their job title at the foot; six pixel squares at the bottom right, 55% opaque |
+| Virgin Mobile, FRiENDi Mobile, FRiENDi Pay | *Performance Insights* in navy Cambria 30 pt, the brand and channel in grey italics; Beyond One's logo at the top left, the brand's at the top right with the presentation and its date under it; the month's service level in a rounded box of the brand's colour with a soft shadow; three figures on pale tiles (F4F6FB) in Cambria in the brand's colour; the daily and monthly trends as framed charts (grey columns of calls presented, the brand's of calls handled, the service level as a navy line with its values, on an axis from 0: 0–120% for the days, 0–100% for the months); the top call reasons and complaint drivers in tables with a navy heading and banded rows; "Beyond One \| Member Care" and the number at the foot |
+| Colours | Virgin D0021B (columns C00000), FRiENDi 119DA4 (columns 009999), FRiENDi Pay C8860D (columns 0F9ED5; its monthly trend has a green line and the calls handled labelled), Postpaid 3A5A8C (columns 0070C0) |
+| Postpaid | *Postpaid Insights*, no brand logo, the daily trend across the slide, the top 5 call reasons and tickets (Ticket Type) side by side |
+| Outages | The date alone at the top right; *Outages Insights* 28 pt; the count in a navy box; the list under a dark navy (002060) heading, a row 0.2 in high (17 a slide, then a second slide) |
+| Thank You | Navy, the mark, *Thank You* in Cambria 44 pt, the squares at the top left (running off the slide) and the bottom right, the presenter, job title and company at the foot |
+
+**What is not the template's.** The brand logos at the top right are Cadence's official ones built in (assets/brand), in the
+template's place and height; the template's own pictures of the logos are not copied into the tool (nothing from an uploaded file
+goes into the code). Beyond One's logo at the top left is the moving one (the same picture when printed). As in the template, the
+monthly trend runs over the left half of the foot on the brands' slides.
+
+**The Performance Review deck** (prdeck.js) reuses the brands' slides of the house look and keeps that look (its slides and
+charts are byte for byte as before).
+
+**Proof.** `test/weekly.test.cjs` (made-up numbers): the title's font, size, colour and place; the service level's rounded box with
+its shadow in each brand's colour; the tiles, the top right, the foot; the tables' navy heading and banded rows; the outages'
+heading; the navy cover and last slide with their squares, no CONFIDENTIAL; the charts' colours and axes; FRiENDi Pay's monthly
+trend; Postpaid without a brand logo (these checks fail on the house look). The deck passes the PowerPoint schema checks; drawn
+with LibreOffice it matches the template slide by slide but for the logos.
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the

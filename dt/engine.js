@@ -312,6 +312,7 @@
     facebook: /facebook/i,
     twitter: /twitter/i,
     whatsapp: /whatsapp/i,
+    instagram: /instagram|(^|[^a-z])ig([^a-z]|$)/i,   // Virgin's Instagram queue (December 2026): "Instagram", or IG on its own
     email: /email/i
   };
 

@@ -1089,6 +1089,29 @@ distribution's changes for Undo; the paste keeps its tabs), `js/portal.js` (`myT
 `js/auth.js` (approving and the accounts waiting), `js/attui.js` (the attendance templates), `js/find.js` (search), `js/today.js` (the
 to-dos), `js/ui3.js` (the distribution's Undo).
 
+## After the six phases · Instagram on the Virgin email (14 December 2026)
+
+Asked on 14 December, with a picture of the Virgin email's Inbound Non-Voice section: add Instagram, for Virgin. The section's tables,
+its MTD row and its "to date" band are built from the brand's channels, so Instagram is one more of them:
+
+- **Where the number comes from.** The day's social/email export (Queue Name, Offer, Answer, ASA): the Answer of the queues named
+  Instagram, or IG as a word on its own ("Virgin_IG", "VM IG Queue"), as Facebook, Twitter and WhatsApp are found by their names.
+  The ASA is worked out as before (the Instagram queue was already one of the export's rows).
+- **Where it shows.** An **IG** column after WA in the monthly and daily tables, in the MTD row, and an Instagram line in the "to
+  date" band (its total counts it). The line under the title spells the short names out: "FB Facebook · TW Twitter · WA WhatsApp ·
+  IG Instagram, with average speed of answer." The Virgin email's own template had that line without IG: it now takes the report's
+  line when it does not name every channel; FRiENDi's email and its line are as they were.
+- **Before Instagram.** The months and days counted before it have no Instagram number: they show NA, as a month with no data does.
+  A day of December counted again from its export (dropped again on the Daily run) gets its Instagram number.
+
+**Proof.** `test/rbig.cjs` (made-up exports): the day's IG is the Instagram queue's Answer (11), a queue named IG alone is
+Instagram's too, Signature and Digital queues are not; the columns Date, FB, TW, WA, IG, Email, ASA; November and 11 December NA,
+12 December 11, MTD 11; the band's total counts it; the line under the title; the Virgin email's template with the IG column in both
+tables (they still fit the email's width) and the new line; FRiENDi's email unchanged.
+
+**Code.** `dt/engine.js` (the Instagram queues), `dt/build.js` (Virgin's channels, the short names spelt out on the line),
+`dt/fill.js` (the template's line when it does not name every channel).
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the

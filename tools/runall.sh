@@ -72,6 +72,7 @@ figauto|$PAGE|$OUT
 fpadh|$PAGE|$OUT
 corrfile|$PAGE|$OUT
 managers|$PAGE|$OUT
+rbig|$PAGE|$OUT
 monthpage|$PAGE|$EX|$OUT
 spvagent|$PAGE|$OUT
 getin|$PAGE|$OUT

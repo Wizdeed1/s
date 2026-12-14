@@ -322,6 +322,8 @@
       const current = txt(sub);
       if (/tickets created/i.test(current)) setText(sub, sec.subtitle);
       else if (cfg.emailPH && /Inbound Non-Voice/i.test(sec.title)) setText(sub, sec.subtitle);
+      // a channel the template's own line does not name yet (Instagram, added to Virgin in December 2026): the report's line
+      else if (sec.legend && sec.legend.some(l => current.indexOf(l) < 0)) setText(sub, sec.subtitle);
       else if (m.monthName) {
         let s = current.replace(MONTH_RE, m.monthName);
         // Sunday report: the three highlighted rows are Thursday to Saturday

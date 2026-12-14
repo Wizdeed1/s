@@ -119,6 +119,10 @@ supervisor's team), and they can answer, correct and approve anywhere under them
 they lead themselves. Picking a supervisor anywhere (the Team page, Results, the Agents table, search) means everyone under them. The Teams Distribution (Name, Supervisor) sets the whole org in one drop, with one Undo, and now reads a table
 pasted from Excel (`test/managers.cjs`; docs/EDITION-2.md).
 
+**Instagram on the Virgin email (14 December 2026).** Virgin's Inbound Non-Voice has an IG column after WA: the day's Answer of the
+queues named Instagram (or IG) in the social/email export, in the monthly and daily tables, the MTD row and the "to date" band;
+months and days counted before it show NA (`test/rbig.cjs`; docs/EDITION-2.md).
+
 **Cadence in place of the incentive workbook (9 December 2026).** The final incentive workbook is the check, never the month's input:
 dropped as the KPI file it gives only the KPIs typed per person that no system has (Staff Satisfaction, a leader's Quality of
 Work…); AHT, adherence, attendance, tardiness, Team Performance, the month's figures and the rankings are Cadence's own, and Results ›

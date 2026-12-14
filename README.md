@@ -119,6 +119,11 @@ supervisor's team), and they can answer, correct and approve anywhere under them
 they lead themselves. Picking a supervisor anywhere (the Team page, Results, the Agents table, search) means everyone under them. The Teams Distribution (Name, Supervisor) sets the whole org in one drop, with one Undo, and now reads a table
 pasted from Excel (`test/managers.cjs`; docs/EDITION-2.md).
 
+**People's own sources (14 December 2026).** Agreed with the senior manager: in Settings › Scorecards, a leader's Team Performance
+can be whole departments (a call center) instead of the people under them, and a person's KPIs can come by email (only the value
+typed by hand counts; until then none). The WFM analyst's My work and the bell list the values by email not typed yet and every
+other KPI value missing, until they are typed (`test/psrc.cjs`; docs/EDITION-2.md).
+
 **Instagram on the Virgin email (14 December 2026).** Virgin's Inbound Non-Voice has an IG column after WA: the day's Answer of the
 queues named Instagram (or IG) in the social/email export, in the monthly and daily tables, the MTD row and the "to date" band;
 months and days counted before it show NA. Instagram's ASA (hours: messages answered later) is left out of the ASA, and the total

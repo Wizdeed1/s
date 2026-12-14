@@ -233,13 +233,14 @@ function figValue(kk, card, k, p, r) {
     tardiness from the systems, Team Performance from the team, the ranks from the bands); the workbook is the check (Results ›
     Reconcile), and as a KPI file it gives only the KPIs typed per person that no system has (Staff Satisfaction…) */
 function kpiOver(card, k, p, r) {
-  const H = p && state.khand[k] ? state.khand[k][p._id] : null, over = {}, from = {};
+  const H = p && state.khand[k] ? state.khand[k][p._id] : null, over = {}, from = {}, EM = p ? new Set(emailKpis(p._id, k)) : null, email = [];
   for (const kk of card.kpis) {
     const h = H ? H[kk.id] : null;
     if (h === Kpi.NA || (typeof h === 'number' && Number.isFinite(h))) { over[kk.id] = h; from[kk.id] = 'hand'; continue; }
+    if (EM && EM.has(kk.id)) { email.push(kk.id); continue; }   // it comes by email for them (the rules): typed by hand, or no value yet
     if (kk.fig) { const f = figValue(kk, card, k, p, r); if (f != null) { over[kk.id] = f; from[kk.id] = 'fig'; } }
   }
-  return { over, from };
+  return { over, from, ...(email.length ? { email } : {}) };
 }
 /** everyone under a person on the roster's Supervisor column: the people they supervise, the people those supervise, and so on (a
     senior manager's team is the whole department under them, as the incentive workbook averages it) */
@@ -249,9 +250,15 @@ function teamUnder(pid) {
   while (todo.length) { const id = todo.shift(); if (seen.has(id)) continue; seen.add(id); out.push(id); todo.push(...(kids.get(id) || [])); }
   return out;
 }
-/** Team Performance: the average final % of everyone under someone (teamUnder) who has one */
-function teamPerf(pid, finOf) {
-  const L = teamUnder(pid).map(id => finOf(id)).filter(v => typeof v === 'number' && Number.isFinite(v));
+/** the people whose final % make someone's Team Performance in month k: everyone in the departments the rules name for them (a leader
+    of a whole call center, 14 December 2026), else everyone under them on the roster's Supervisor column (teamUnder) */
+function teamPerfIds(pid, k) {
+  const U = k ? tperfUnits(pid, k) : null;
+  return U ? rosterRows().filter(p => p._id !== pid && U.includes(unitOf(p))).map(p => p._id) : teamUnder(pid);
+}
+/** Team Performance: the average final % of those people (teamPerfIds) who have one */
+function teamPerf(pid, finOf, k) {
+  const L = teamPerfIds(pid, k).map(id => finOf(id)).filter(v => typeof v === 'number' && Number.isFinite(v));
   return L.length ? L.reduce((a, v) => a + v, 0) / L.length : null;
 }
 const hasTeamKpi = card => !!(card && card.kpis.some(kk => kk.src === 'team'));

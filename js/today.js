@@ -26,7 +26,7 @@ const mwBy = x => (x && x.by ? ` by ${x.by}` : '');
     step done that is now this person's), counted in the bell like a deadline */
 function todayItems() {
   const r = roleNow(), u = Auth.user() || {}, out = [], k = closeMonthNow(), haveK = !!(state.history[k] || state.finals[k]);
-  const add = (cls, t, s, go, btn, mark, o = {}) => out.push({ cls, t, s: s || '', go: go || '', btn: btn || '', mark: mark || '', due: o.due || '', days: o.days, hand: !!o.hand });
+  const add = (cls, t, s, go, btn, mark, o = {}) => out.push({ cls, t, s: s || '', go: go || '', btn: btn || '', mark: mark || '', due: o.due || '', days: o.days, hand: !!o.hand, ...(o.bell ? { bell: true } : {}) });
   if (r === 'agent') { todayAgent(add); return mwSort(out); }
   // the month close: my steps that are late or due in the next two days; my steps done today
   if (wsMonths().length && r !== 'spv') for (const s of calSteps(k)) {
@@ -118,6 +118,15 @@ function todayItems() {
     if (I.old) add('todo', 'The incentive file is older than the last correction', `${ymLabel(kk)}: built ${fmtWhen(I.kept.at)}${I.last ? `, last correction ${fmtWhen(I.last)}` : ''}. Build it again before it is sent.`, 'expinc', 'Open');   // caught wherever the analyst is
     else if (I.kept && Q && Q.at && !(Q.unmatched || []).length && String(Q.at) > String(I.kept.at || '')) add('todo', 'The incentive file is older than the quality scores', `${ymLabel(kk)}: built ${fmtWhen(I.kept.at)}; the EVAL was linked or changed ${fmtWhen(Q.at)}${mwBy(Q)}. Build it again so the quality KPIs count.`, 'expinc', 'Build again', '', { hand: true });
   }
+  // KPI values missing (agreed on 14 December 2026: the WFM analyst is told, to chase them or type them): the values that come by email
+  // for someone (the rules' list) first, then every other KPI with no value, each with who; both count in the bell until typed (bell:
+  // a to-do the bell counts like a hand-off, though no one handed it over)
+  if (hasRole('admin', 'user')) {
+    let G = null; try { G = kpiGapsNow(); } catch (e) { G = null; }
+    if (G && G.k && G.mail.length) add('todo', `Values that come by email, not typed yet · ${ymLabel(G.k)}`, G.mail.slice(0, 6).map(([n, L]) => `${n}: ${L.join(', ')}`).join(' | ') + (G.mail.length > 6 ? ` | and ${plural(G.mail.length - 6, 'more person', 'more people')}` : ''), 'kpi@' + G.k, 'Type them', '', { bell: true });
+    if (G && G.k && G.miss.size) { const who = new Set([...G.miss.values()].flat());
+      add('todo', `KPI values missing for ${plural(who.size, 'person', 'people')} · ${ymLabel(G.k)}`, [...G.miss].map(([kp, L]) => `${kp}: ${L.slice(0, 4).join(', ')}${L.length > 4 ? ` and ${L.length - 4} more` : ''}`).join(' | '), 'kpi@' + G.k, 'KPI results', '', { bell: true }); }
+  }
   if (hasRole('admin', 'user') && state.ctx && (state.issues || []).length) add('info', `${plural(state.issues.length, 'name')} to check in this month's exports`, 'Link each unknown name to a person, or add them.', 'step:issues', 'Review');
   if (isBuilder() && state.ctx) {   // the month's decisions, before the build: the checks, and the sure fixes the roster scan found
     let dec = 0, sure = 0; try { ({ dec, sure } = rsvCounts()); } catch (e) { dec = 0; sure = 0; }   // Edition 2.0: one queue, Import › Resolve
@@ -190,6 +199,30 @@ setInterval(() => { if (!document.hidden) tickWelcome(); }, 1000);
 function renderToday() { try { renderTodayNow(); } catch (e) { try { console.error('[MC] Today:', e); } catch (x) { /* none */ } } }
 /** what is mine to do, and when (late, soon, to do, for information): the bell's list, never a card on the page */
 function todoNow() { try { return todayItems(); } catch (e) { return []; } }
+/** the KPI values missing in the month being worked on: the month being built (Review › KPI results), else the month being closed,
+    from its rows scored again with today's inputs -> { k, mail: [[name, [KPI names]]] (they come by email), miss: Map(KPI name ->
+    [names]) }. A KPI not applicable this month (NA) is not missing */
+function kpiGapsNow() {
+  const out = { k: '', mail: [], miss: new Map() }, put = (kp, nm) => { if (!out.miss.has(kp)) out.miss.set(kp, []); out.miss.get(kp).push(nm); };
+  if (state.ctx && state.kpi && state.kpi.size) {
+    out.k = monthKey();
+    for (const K of state.kpi.values()) {
+      const mail = [];
+      for (const x of K.res.rows) { if (x.r != null || x.na) continue; if (x.em) mail.push(x.k.name); else put(x.k.name, K.m.exp); }
+      if (mail.length) out.mail.push([K.m.exp, mail]);
+    }
+    return out;
+  }
+  const k = closeMonthNow(); if (!k || !state.history[k] || monthLocked(k)) return out;
+  out.k = k;
+  for (const [pid, r] of rowsByPid(k)) {
+    if (!r || !Array.isArray(r.kpi)) continue;
+    const p = state.roster.find(x => x._id === pid), nm = p ? gname(effP(pid) || p) || p.name : r.n, mail = [];
+    for (const t of r.kpi) { const name = t[0], rk = t[4], band = String(t[5] || ''); if (rk != null || /^N\/A/.test(band)) continue; if (/by email/.test(band)) mail.push(name); else put(name, nm); }
+    if (mail.length) out.mail.push([nm, mail]);
+  }
+  return out;
+}
 const todoOn = () => { const u = Auth.user(), r = roleNow(); return !!u && r !== 'pending' && (r === 'agent' ? !!(state.me && state.me.months) : state.rosterReady); };
 /** the accounts waiting for the admin to give them a role (agents wait for their supervisor instead) */
 const waitingRole = () => (state.people || []).filter(a => a.role === 'pending' && !a.disabled && a.kind !== 'agent');
@@ -199,7 +232,7 @@ function bellSync() {
   const bell = $('bell'), u = Auth.user(); if (!bell) return [];
   bell.hidden = !u || roleNow() === 'pending';
   if (!todoOn()) return [];
-  const L = todoNow(), due = L.filter(x => x.cls === 'late' || x.cls === 'soon' || (x.hand && x.cls !== 'done')).length;   // a hand-off counts like a deadline (Edition 2.0)
+  const L = todoNow(), due = L.filter(x => x.cls === 'late' || x.cls === 'soon' || ((x.hand || x.bell) && x.cls !== 'done')).length;   // a hand-off counts like a deadline (Edition 2.0), and so do the KPI values missing
   let checks = 0; if (isBuilder()) try { checks = checkNotes().filter(n => n.sev === 'decide' || n.sev === 'warn').length; } catch (e) { checks = 0; }
   const n = due + checks, b = $('bellN'); if (b) { b.textContent = n; b.hidden = !n; }   // the accounts waiting for a role are a hand-off line (R19)
   const ar = roleNow() === 'agent' && langNow() === 'ar';
@@ -293,6 +326,7 @@ function todayGo(go) {
   if (kind === 'cal') { state.calDaysOpen = true; here('cycle'); if (state.ws === 'cycle') renderWs(); scrollTo_('#cycleBody .caldays'); return; }   // the month close's due days
   if (kind === 'qnames') { here('quality'); scrollTo_('#qualityBody .qnames'); return; }
   if (kind === 'accounts') { Auth.openAccounts(); return; }
+  if (kind === 'kpi') { setWs('build'); setStep('review'); setTab('kpi', false); return; }   // Review › KPI results: values typed by hand, the month's figures
   if (kind === 'give') { giveAsk([x]); return; }   // one request, its role chosen (Edition 2.0)
   if (kind === 'giveall') { giveAsk(waitingRole().filter(a => giveRoleOf(a)).map(a => a.id)); return; }
   if (kind === 'sign') { openSign(x); return; }

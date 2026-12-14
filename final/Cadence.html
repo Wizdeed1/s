@@ -14818,18 +14818,19 @@ const rankedVal = x => (x.na ? NA : x.vr !== undefined ? x.vr : x.v);
  * worked out here only, so a penalty is never taken twice. how = every step, for "How this was counted".
  */
 function score(card, vals, att, base, cfg) {
-  const c = normCount(cfg), over = vals.over || {}, from = vals.from || {}, typed = vals.ranks || {};
+  const c = normCount(cfg), over = vals.over || {}, from = vals.from || {}, typed = vals.ranks || {}, mail = new Set(vals.email || []);
   const rows = card.kpis.map(k => {
-    const s = over[k.id] != null ? from[k.id] || 'hand' : null, w = +k.weight || 0;
+    const s = over[k.id] != null ? from[k.id] || 'hand' : null, w = +k.weight || 0, em = !s && mail.has(k.id);
     // a KPI that ranks the month's figure takes that figure (or a value typed for the person) and nothing else: never the person's
-    // own AHT from Genesys, nor a column of a KPI file. With none typed it has no value (the incentive workbook's brand table)
-    const v = s ? over[k.id] : k.fig ? null : k.src === 'file' ? (vals.file ? vals.file[k.id] ?? null : null) : (vals[k.src] ?? null);
+    // own AHT from Genesys, nor a column of a KPI file. With none typed it has no value (the incentive workbook's brand table). A KPI
+    // whose value comes by email for this person (the rules' list) takes only the value typed from it: until then it has none (em)
+    const v = s ? over[k.id] : em || k.fig ? null : k.src === 'file' ? (vals.file ? vals.file[k.id] ?? null : null) : (vals[k.src] ?? null);
     if (v === NA) return { k, v: null, na: true, r: c.na === 'rank5' ? 5 : null, w, ...(s ? { s } : {}) };   // not applicable: ranks 5, or is left out
     const vr = v == null || !Number.isFinite(v) ? v : c.valDp >= 0 && k.unit === 'pct' ? roundXl(v * 100, c.valDp) / 100 : c.secDp >= 0 && k.unit === 'sec' ? roundXl(v, c.secDp) : v;
     // a rank the month's final incentive workbook typed (ranks: { kpiId: 1-5 }): it counts as typed, even where the bands give
     // another (or no value is there to rank); the bands' own is kept beside it (br)
     const br = rank(k, vr, c.edge), t = typed[k.id], tr = Number.isInteger(t) && t >= 1 && t <= 5 && t !== br ? t : null;
-    return { k, v, ...(vr === v ? {} : { vr }), r: tr ?? br, w, ...(s ? { s } : {}), ...(tr != null ? { tr, br } : {}) };
+    return { k, v, ...(vr === v ? {} : { vr }), r: tr ?? br, w, ...(s ? { s } : {}), ...(tr != null ? { tr, br } : {}), ...(em ? { em: 1 } : {}) };
   });
   // a KPI left out as not applicable weighs nothing: the others make the final rank, whatever is done with missing ones
   const used = rows.filter(x => !(x.na && x.r == null)), have = used.filter(x => x.r != null), wAll = rows.reduce((a, x) => a + x.w, 0);
@@ -14857,7 +14858,7 @@ function score(card, vals, att, base, cfg) {
     s: sched, a: attended, ab: absent, ru: runs, ex: pen.extra, pen: pen.extra ? { k: c.absentExtra, per: c.absentPer, flat: c.absentFlat, min: c.countedMin } : null, c: actual,
     df: c.daysPct, dp: daysPct, b: B, mo: c.money, t: tgt, e: earned,
     kpis: rows.map(x => ({ id: x.k.id, name: x.k.name, v: x.v, ...(x.vr !== undefined ? { vr: x.vr } : {}), ...(x.na ? { na: 1 } : {}), ...(x.s ? { s: x.s } : {}),
-      band: x.na ? (x.r ? 'N/A counts as 5' : 'N/A, left out') : x.tr != null ? `${x.tr} as the incentive workbook typed it (the bands give ${x.br ?? 'no rank'})` : bandOf(x.k, x.r, c.edge), r: x.r, w: x.w, ...(x.tr != null ? { tr: x.tr } : {}) })) };
+      band: x.na ? (x.r ? 'N/A counts as 5' : 'N/A, left out') : x.tr != null ? `${x.tr} as the incentive workbook typed it (the bands give ${x.br ?? 'no rank'})` : x.em ? 'comes by email: not typed yet' : bandOf(x.k, x.r, c.edge), r: x.r, w: x.w, ...(x.tr != null ? { tr: x.tr } : {}), ...(x.em ? { em: 1 } : {}) })) };
   return { rows, finalRank, finalPct, sched, actual, daysPct, target: tgt, earned, missing, complete: !missing.length, weightsOk: Math.abs(wAll - 1) < 0.001,
     attended, absent, runs, extra: pen.extra, how };
 }
@@ -27734,7 +27735,7 @@ function computeKpi() {
   for (const m of state.model) { if (!m.shown) continue; const card = cardOf(m.p, k0); if (card) one(m, card); }
   // Team Performance: the supervisors' cards rank their team's average final %, so they are scored again once their team is
   const lead = [...out.values()].filter(K => hasTeamKpi(K.card));
-  for (let i = 0; i < 3 && lead.length; i++) for (const K of lead) one(K.m, K.card, teamPerf(K.m.p._id, pid => { const X = out.get(pid); return X ? X.res.finalPct : null; }));
+  for (let i = 0; i < 3 && lead.length; i++) for (const K of lead) one(K.m, K.card, teamPerf(K.m.p._id, pid => { const X = out.get(pid); return X ? X.res.finalPct : null; }, monthKey()));
   return out;
 }
 const kpiSum = r => ({ finalRank: r.finalRank == null ? '–' : r.finalRank.toFixed(2), finalPct: pct1(r.finalPct), sched: r.sched, actual: r.actual, daysPct: pct1(r.daysPct), target: srHidden() ? '–' : srWhole(r.target), earned: srHidden() ? '–' : srWhole(r.earned), missing: r.missing.join(', ') });
@@ -28076,6 +28077,7 @@ function renderScore() {
     <div class="field"><span class="lbl">Incentive base (SR)</span><div class="basegrid">${BRANDS.map(b => `<label><span>${esc(b)}</span><input type="number" min="0" step="1" data-base="${esc(b)}" value="${B[b]}" aria-label="Incentive base for ${esc(b)}"></label>`).join('')}</div><small>Incentive target = base × actual days %. Earned = target × final %. A person's own base in the roster wins, then the scorecard's base below.</small></div>
     ${eligEditHtml()}
     ${countEditHtml()}
+    ${pplSrcHtml()}
     <div class="field"><label for="scTitle">Scorecard name</label><input id="scTitle" value="${esc(card.title)}"></div>
     <div class="field"><span class="lbl">Base for this scorecard (SR)</span><div class="basegrid">${BRANDS.map(b => `<label><span>${esc(b)}</span><input type="number" min="0" step="1" data-cpay="${esc(b)}" value="${esc(payOf(b))}" placeholder="${esc(B[b])}" aria-label="${esc(t)} base for ${esc(b)}"></label>`).join('')}</div><small>Empty = the brand's base above. The SPVs' card pays 1600 SR for Virgin and 1000 SR for FRiENDi, as in the September 2026 incentive file.</small></div>
     <div class="field"><span class="lbl">Month figures</span><div class="seg sm wrap" role="group" aria-label="Which month figure this card ranks"><button type="button" data-cscope="all" aria-pressed="${card.scope !== 'brand'}">All brands</button><button type="button" data-cscope="brand" aria-pressed="${card.scope === 'brand'}">The person's brand</button></div><small>For the KPIs entered as a month figure (Service Level, Floor QoS, AHT…), typed once a month on Review › KPI results. All brands = the all-brands figure, or the brands' average.</small></div>
@@ -30179,6 +30181,7 @@ $('scoreBody').addEventListener('click', e => {
   if (e.target.closest('#ruleNew')) { startRules($('ruleFrom').value); return; }
   const rd = e.target.closest('#ruleDel'); if (rd) { dropRules(ruleEditKey()); return; }   // at once: Undo puts the set back
   if (countClick(e)) return;   // How it is counted (rules.js)
+  if (pplSrcClick(e)) return;   // people's own sources: Team Performance from whole departments, values by email (rules.js)
   if (!canRules()) return;
   const C = ruleCards(), card = C.teams[state.scoreTeam], T = state.scoreTeam;
   const sc = e.target.closest('[data-cscope]'); if (sc) { const v = sc.dataset.cscope; if ((card.scope || 'all') === v) return; if (v === 'brand') card.scope = 'brand'; else delete card.scope; scoreChanged(`${T}: month figures ${v === 'brand' ? 'of the person\'s brand' : 'of all brands'}`); return; }
@@ -30209,6 +30212,7 @@ $('scoreBody').addEventListener('change', e => {
   if (el.dataset.kdc != null) { kdTick(el); return; }   // the KPIs file (rules.js)
   if (el.id === 'ruleSel') { state.ruleEdit = el.value; renderScore(); return; }
   if (el.id === 'ruleFrom') return;
+  if (pplSrcChange(el)) return;   // people's own sources (rules.js)
   if (!canRules()) { renderScore(); return; }
   if (el.dataset.cnt) { countChange(el); return; }   // How it is counted (rules.js)
   const C = ruleCards(), card = C.teams[state.scoreTeam], T = state.scoreTeam;
@@ -30666,7 +30670,7 @@ async function startRules(from) {
   if (state.rules[from]) { state.ruleEdit = from; renderScore(); return; }
   if (monthLocked(from)) { toast(`${ymLabel(from)} is final: start the new rules from a later month.`); return; }
   const base = rulesFor(from), at = new Date().toISOString(), by = whoNow();
-  const v = { from, cards: JSON.parse(JSON.stringify({ base: base.cards.base ?? 1000, bases: base.cards.bases || {}, teams: base.cards.teams, ...(base.cards.people ? { people: base.cards.people } : {}) })), elig: { ...base.elig },
+  const v = { from, cards: JSON.parse(JSON.stringify({ base: base.cards.base ?? 1000, bases: base.cards.bases || {}, teams: base.cards.teams, ...(base.cards.people ? { people: base.cards.people } : {}), ...(base.cards.tperf ? { tperf: base.cards.tperf } : {}), ...(base.cards.email ? { email: base.cards.email } : {}) })), elig: { ...base.elig },
     ...((base.v ? base.v.count : state.cards.count) ? { count: JSON.parse(JSON.stringify(base.v ? base.v.count : state.cards.count)) } : {}), at, by,
     log: [{ at, by, what: `New rules from ${ymLabel(from)}, copied from ${base.from ? `the rules from ${ymLabel(base.from)}` : 'the first rules'}` }] };
   state.rules[from] = v; state.ruleEdit = from; state.rulesVer++; state.incModelCache = null;
@@ -30866,7 +30870,8 @@ $('scoreBody').addEventListener('toggle', e => { if (e.target.matches && e.targe
 /** the first rules' fields as config/scorecards keeps them (the loader keeps every field a set has, so nothing is lost on reload) */
 function cardsFromDoc(d) {
   return { base: typeof d.base === 'number' ? d.base : 1000, bases: d.bases && typeof d.bases === 'object' ? d.bases : undefined, teams: d.teams, ...(d.elig && typeof d.elig === 'object' ? { elig: d.elig } : {}),
-    ...(d.count && typeof d.count === 'object' ? { count: Kpi.fromSaved(d.count) } : {}), ...(d.people && typeof d.people === 'object' ? { people: d.people } : {}), ...(Array.isArray(d.log) ? { log: d.log } : {}) };
+    ...(d.count && typeof d.count === 'object' ? { count: Kpi.fromSaved(d.count) } : {}), ...(d.people && typeof d.people === 'object' ? { people: d.people } : {}), ...(d.tperf && typeof d.tperf === 'object' ? { tperf: d.tperf } : {}),
+    ...(d.email && typeof d.email === 'object' ? { email: d.email } : {}), ...(Array.isArray(d.log) ? { log: d.log } : {}) };
 }
 /** gives a person their own incentive base for the months of the set in force for month k (base null takes it away); logged */
 function setMonthBase(pid, base, src, k) { return setSetBase(rulesFor(k === undefined ? rulesK() : k).from, pid, base, src); }
@@ -30895,6 +30900,84 @@ function peopleBasesClick(e) {
   const d = e.target.closest('[data-pbdel]'), ek = ruleEditKey();
   if (d) { const pid = d.dataset.pbdel, old = (ruleCards().people || {})[pid]; if (old && setSetBase(ek, pid, null, '')) undoable('Own base taken away', { undo: () => setSetBase(ek, pid, old.base, old.src || ''), redo: () => setSetBase(ek, pid, null, ''), keys: [uhRulesKey(ek)], can: () => canRules() }); return true; }
   if (e.target.closest('#pbAdd')) { const pid = $('pbWho').value, b = Number($('pbBase').value); if (!pid || !(b > 0)) { toast('Choose a person and type the base in SR.'); return true; } setSetBase(ek, pid, b, 'set by hand'); return true; }
+  return false;
+}
+
+// ---------------------------------------------------------------- people's own sources (14 December 2026): agreed with the senior manager
+// Two lists in a set of rules, for its months, as an own base is: cards.tperf = { pid: { units: ['Virgin · CC', …], at, by } }, a
+// leader whose Team Performance is the average final % of whole departments (a call center) instead of the people under them on the
+// roster; cards.email = { pid: { kpis: [kpiId, …], at, by } }, KPIs whose value for that person comes by email: only the value typed
+// by hand (Review › KPI results, or the corrections file) counts, and until it is typed the KPI has none (the WFM analyst's My work
+// lists it). Changed by the senior manager or an admin, with Undo.
+/** the departments (brand · team) a leader's Team Performance averages in month k, or null: the people under them */
+function tperfUnits(pid, k) { const x = ((rulesFor(k).cards || {}).tperf || {})[pid]; return x && Array.isArray(x.units) && x.units.length ? x.units : null; }
+/** the KPI ids that come by email for a person in month k */
+function emailKpis(pid, k) { const x = ((rulesFor(k).cards || {}).email || {})[pid]; return x && Array.isArray(x.kpis) ? x.kpis : []; }
+const PSRC = { tperf: { f: 'units', what: 'Team Performance from' }, email: { f: 'kpis', what: 'By email' } };
+/** one person's entry in one of the lists of the set that starts in month ek: list (an array) puts it, null takes it away; logged */
+function setSetSrc(ek, part, pid, list) {
+  if (!canRules()) { toast('Only the senior manager or an admin changes the incentive rules.'); return false; }
+  const prev = state.ruleEdit; state.ruleEdit = ek;
+  const C = ruleCards(), m = { ...(C[part] || {}) }, p = state.roster.find(x => x._id === pid), nm = p ? gname(effP(pid) || p) || p.name : pid, D = PSRC[part];
+  if (list && list.length) m[pid] = { [D.f]: list.slice(), at: new Date().toISOString(), by: whoNow() }; else delete m[pid];
+  if (Object.keys(m).length) C[part] = m; else delete C[part];
+  const ok = saveRules(list && list.length ? `${D.what} for ${nm}: ${pplSrcWords(part, pid, list)}` : `${D.what} for ${nm} taken away`);
+  state.ruleEdit = prev; state.incModelCache = null; if (state.ctx) state.kpi = computeKpi(); refresh(); if (state.ws !== 'build') renderWs(); if (!$('dScore').hidden) renderScore();
+  return ok;
+}
+/** an entry in words: the departments, or the KPIs' names on the person's card */
+function pplSrcWords(part, pid, list) {
+  if (part === 'tperf') return list.join(' and ');
+  const p = state.roster.find(x => x._id === pid), card = p ? cardOf(p, ruleEditKey() || rulesK()) : null;
+  return list.map(id => ((card && card.kpis.find(k => k.id === id)) || { name: id }).name).join(', ');
+}
+/** the section of the scorecards drawer: both lists, each with a way to add one */
+function pplSrcHtml() {
+  const C = ruleCards(), can = canRules(), k = ruleEditKey() || rulesK(), S = state.psrc = state.psrc || { tp: '', em: '', units: [], kpis: [] };
+  const nm = pid => { const p = state.roster.find(x => x._id === pid); return p ? gname(effP(pid) || p) || p.name : 'Not in the roster'; };
+  const R = rosterRows().filter(p => p.status !== 'Inactive').sort((a, b) => (gname(a) || a.name).localeCompare(gname(b) || b.name));
+  const lead = R.filter(p => { const c = cardOf(p, k); return c && c.kpis.some(x => x.src === 'team'); });
+  const units = [...new Set(rosterRows().map(unitOf))].sort(sortUnits), emP = S.em ? state.roster.find(x => x._id === S.em) : null, emCard = emP ? cardOf(emP, k) : null;
+  const list = (part, L) => (L.length ? `<ul class="ilist psrclist">${L.map(([pid, x]) => `<li><span class="nm" dir="auto">${esc(nm(pid))}</span><span class="sg">${esc(pplSrcWords(part, pid, x[PSRC[part].f] || []))}${x.by ? ' · ' + esc(x.by) : ''}</span>${can ? `<button class="rowbtn danger" data-psrcdel="${part}|${esc(pid)}" aria-label="Take away ${esc(PSRC[part].what)} for ${esc(nm(pid))}">Remove</button>` : ''}</li>`).join('')}</ul>` : '');
+  const TP = Object.entries(C.tperf || {}), EM = Object.entries(C.email || {});
+  return `<div class="field psrc" id="pplSrc"><span class="lbl">People's own sources for these months</span>
+    <div class="psrcpart"><b>Team Performance from whole departments</b>${list('tperf', TP)}
+      ${can ? `<div class="rowin psrcadd"><select class="cell" data-psrcwho="tp" aria-label="Leader"><option value="">Choose a leader…</option>${lead.map(p => `<option value="${esc(p._id)}"${p._id === S.tp ? ' selected' : ''}>${esc(gname(p) || p.name)}</option>`).join('')}</select>
+        <span class="psrcchk">${units.map(u => `<label class="chip"><input type="checkbox" data-psrcunit="${esc(u)}"${S.units.includes(u) ? ' checked' : ''}> ${esc(u)}</label>`).join('')}</span>
+        <button class="btn sm" data-psrcadd="tperf">Add</button></div>` : ''}
+      <small>${TP.length ? '' : 'Nobody yet: everyone\'s Team Performance is the people under them on the roster. '}A leader here takes the average final % of everyone in the departments ticked (FRiENDi's call center: Friendi · CC and Friendi Pay · CC).</small></div>
+    <div class="psrcpart"><b>Values that come by email</b>${list('email', EM)}
+      ${can ? `<div class="rowin psrcadd"><select class="cell" data-psrcwho="em" aria-label="Person"><option value="">Choose a person…</option>${R.filter(p => cardOf(p, k)).map(p => `<option value="${esc(p._id)}"${p._id === S.em ? ' selected' : ''}>${esc(gname(p) || p.name)}</option>`).join('')}</select>
+        <span class="psrcchk">${emCard ? emCard.kpis.filter(x => x.src !== 'team').map(x => `<label class="chip"><input type="checkbox" data-psrckpi="${esc(x.id)}"${S.kpis.includes(x.id) ? ' checked' : ''}> ${esc(x.name)}</label>`).join('') : '<span class="subtle">their scorecard\'s KPIs show here</span>'}</span>
+        <button class="btn sm" data-psrcadd="email">Add</button></div>` : ''}
+      <small>${EM.length ? '' : 'Nobody yet. '}Only the value typed from the email counts (Review › KPI results, or the corrections file), never a system's; until it is typed the KPI has no value, and the WFM analyst's My work says so.</small></div></div>`;
+}
+/** the section's clicks (true when it was one of them) */
+function pplSrcClick(e) {
+  const d = e.target.closest('[data-psrcdel]'), a = e.target.closest('[data-psrcadd]'); if (!d && !a) return false;
+  const ek = ruleEditKey();
+  if (d) {
+    const [part, pid] = d.dataset.psrcdel.split('|'), old = ((ruleCards()[part] || {})[pid] || {})[PSRC[part].f];
+    if (old && setSetSrc(ek, part, pid, null)) undoable(`${PSRC[part].what} taken away`, { undo: () => setSetSrc(ek, part, pid, old), redo: () => setSetSrc(ek, part, pid, null), keys: [uhRulesKey(ek)], can: () => canRules() });
+    return true;
+  }
+  const part = a.dataset.psrcadd, S = state.psrc, pid = part === 'tperf' ? S.tp : S.em, list = part === 'tperf' ? S.units.slice() : S.kpis.slice();
+  if (!pid || !list.length) { toast(part === 'tperf' ? 'Choose a leader and tick their departments.' : 'Choose a person and tick the KPIs that come by email.'); return true; }
+  const old = ((ruleCards()[part] || {})[pid] || {})[PSRC[part].f] || null;
+  if (setSetSrc(ek, part, pid, list)) {
+    if (part === 'tperf') { S.tp = ''; S.units = []; } else { S.em = ''; S.kpis = []; }
+    undoable(`${PSRC[part].what} for ${(state.roster.find(x => x._id === pid) || {}).name || 'them'}: ${pplSrcWords(part, pid, list)}`, { undo: () => setSetSrc(ek, part, pid, old), redo: () => setSetSrc(ek, part, pid, list), keys: [uhRulesKey(ek)], can: () => canRules() });
+    renderScore();
+  }
+  return true;
+}
+/** the section's choices: who, and the departments or KPIs ticked (kept while the drawer is drawn again) */
+function pplSrcChange(el) {
+  const S = state.psrc = state.psrc || { tp: '', em: '', units: [], kpis: [] };
+  if (el.dataset.psrcwho === 'tp') { S.tp = el.value; const cur = (ruleCards().tperf || {})[el.value]; S.units = cur ? cur.units.slice() : []; renderScore(); return true; }
+  if (el.dataset.psrcwho === 'em') { S.em = el.value; const cur = (ruleCards().email || {})[el.value]; S.kpis = cur ? cur.kpis.slice() : []; renderScore(); return true; }
+  if (el.dataset.psrcunit != null) { const u = el.dataset.psrcunit; S.units = el.checked ? [...new Set([...S.units, u])] : S.units.filter(x => x !== u); return true; }
+  if (el.dataset.psrckpi != null) { const id = el.dataset.psrckpi; S.kpis = el.checked ? [...new Set([...S.kpis, id])] : S.kpis.filter(x => x !== id); return true; }
   return false;
 }
 
@@ -30941,7 +31024,7 @@ function howHtml(r, k, o = {}) {
     const rows = T.map(([name, w, , val, rk, band], i) => {
       // a KPI rounded before it was ranked reads 'what it was → what it counted as' (x.vr and r.kv are kept by KPI id)
       const kk = kOf(name, i), vr = x && x.vr && kk ? x.vr[kk.id] : undefined, raw = vr != null && r.kv ? r.kv[kk.id] : undefined;
-      const pts = rk != null ? f2(rk * w / 100) : mm === 'rank1' && val !== 'N/A' ? f2(w / 100) : '–', from = (kk && x && x.vs && HOW_FROM[x.vs[kk.id]]) || (kk && kk.src === 'team' ? HOW_FROM.team : '') || (kk && kk.src === 'adhUnder' && r.afp ? HOW_FROM.fp : '');
+      const pts = rk != null ? f2(rk * w / 100) : mm === 'rank1' && val !== 'N/A' ? f2(w / 100) : '–', from = (kk && x && x.vs && HOW_FROM[x.vs[kk.id]]) || (kk && kk.src === 'team' ? (p && tperfUnits(p._id, k) ? `(the average final % of ${tperfUnits(p._id, k).join(' and ')})` : HOW_FROM.team) : '') || (kk && kk.src === 'adhUnder' && r.afp ? HOW_FROM.fp : '');
       return `<tr><td>${esc(name)}${from ? ` <small class="subtle">${esc(from)}</small>` : ''}</td><td class="r num">${vr != null ? `${esc(raw != null ? Kpi.fmtVal(kk, raw) : val)} <small>→ ${esc(Kpi.fmtVal(kk, vr))}</small>` : esc(val)}</td><td>${rk == null ? `<span class="subtle">${val === 'N/A' ? 'N/A, left out' : 'no value'}</span>` : esc(band || '–')}</td><td class="r">${rankChip(rk)}</td><td class="r num">${esc(w)}%</td><td class="r num">${pts}</td></tr>`; }).join('');
     step('Each KPI', `<div class="tablewrap howtab"><table><thead><tr><th>KPI</th><th class="r">Result</th><th>Band reached</th><th class="r">Ranking</th><th class="r">Weight</th><th class="r">Points</th></tr></thead><tbody>${rows}</tbody></table></div>
       <p>Points = ranking × weight.${howRoundText(x, T, kOf)}${x && x.na ? ` N/A ${x.na === 'scale' ? 'is left out' : 'counts as ranking 5'}.` : ''}${x && x.ed === 'out' ? ' A value on a band edge gets the ranking below.' : ''}</p>
@@ -31384,7 +31467,7 @@ function rowsByPid(k) {
     // Team Performance: the supervisors' cards rank their team's average final %, so they are scored again once their team is
     // (three rounds: a senior manager over SPVs over agents)
     const lead = [...raw.keys()].filter(pid => { const r = out.get(pid); return r && r.kc && hasTeamKpi(cardOf(P(pid), k)); });
-    for (let i = 0; i < 3 && lead.length; i++) for (const pid of lead) out.set(pid, liveRow(raw.get(pid), P(pid), k, D.rec, teamPerf(pid, x => { const r = out.get(x); return r && r.kc ? r.fin : null; })));
+    for (let i = 0; i < 3 && lead.length; i++) for (const pid of lead) out.set(pid, liveRow(raw.get(pid), P(pid), k, D.rec, teamPerf(pid, x => { const r = out.get(x); return r && r.kc ? r.fin : null; }, k)));
   }
   matchMemo.set(k, { sig, map: out }); return out;
 }
@@ -32363,13 +32446,14 @@ function figValue(kk, card, k, p, r) {
     tardiness from the systems, Team Performance from the team, the ranks from the bands); the workbook is the check (Results ›
     Reconcile), and as a KPI file it gives only the KPIs typed per person that no system has (Staff Satisfaction…) */
 function kpiOver(card, k, p, r) {
-  const H = p && state.khand[k] ? state.khand[k][p._id] : null, over = {}, from = {};
+  const H = p && state.khand[k] ? state.khand[k][p._id] : null, over = {}, from = {}, EM = p ? new Set(emailKpis(p._id, k)) : null, email = [];
   for (const kk of card.kpis) {
     const h = H ? H[kk.id] : null;
     if (h === Kpi.NA || (typeof h === 'number' && Number.isFinite(h))) { over[kk.id] = h; from[kk.id] = 'hand'; continue; }
+    if (EM && EM.has(kk.id)) { email.push(kk.id); continue; }   // it comes by email for them (the rules): typed by hand, or no value yet
     if (kk.fig) { const f = figValue(kk, card, k, p, r); if (f != null) { over[kk.id] = f; from[kk.id] = 'fig'; } }
   }
-  return { over, from };
+  return { over, from, ...(email.length ? { email } : {}) };
 }
 /** everyone under a person on the roster's Supervisor column: the people they supervise, the people those supervise, and so on (a
     senior manager's team is the whole department under them, as the incentive workbook averages it) */
@@ -32379,9 +32463,15 @@ function teamUnder(pid) {
   while (todo.length) { const id = todo.shift(); if (seen.has(id)) continue; seen.add(id); out.push(id); todo.push(...(kids.get(id) || [])); }
   return out;
 }
-/** Team Performance: the average final % of everyone under someone (teamUnder) who has one */
-function teamPerf(pid, finOf) {
-  const L = teamUnder(pid).map(id => finOf(id)).filter(v => typeof v === 'number' && Number.isFinite(v));
+/** the people whose final % make someone's Team Performance in month k: everyone in the departments the rules name for them (a leader
+    of a whole call center, 14 December 2026), else everyone under them on the roster's Supervisor column (teamUnder) */
+function teamPerfIds(pid, k) {
+  const U = k ? tperfUnits(pid, k) : null;
+  return U ? rosterRows().filter(p => p._id !== pid && U.includes(unitOf(p))).map(p => p._id) : teamUnder(pid);
+}
+/** Team Performance: the average final % of those people (teamPerfIds) who have one */
+function teamPerf(pid, finOf, k) {
+  const L = teamPerfIds(pid, k).map(id => finOf(id)).filter(v => typeof v === 'number' && Number.isFinite(v));
   return L.length ? L.reduce((a, v) => a + v, 0) / L.length : null;
 }
 const hasTeamKpi = card => !!(card && card.kpis.some(kk => kk.src === 'team'));
@@ -41264,7 +41354,7 @@ const mwBy = x => (x && x.by ? ` by ${x.by}` : '');
     step done that is now this person's), counted in the bell like a deadline */
 function todayItems() {
   const r = roleNow(), u = Auth.user() || {}, out = [], k = closeMonthNow(), haveK = !!(state.history[k] || state.finals[k]);
-  const add = (cls, t, s, go, btn, mark, o = {}) => out.push({ cls, t, s: s || '', go: go || '', btn: btn || '', mark: mark || '', due: o.due || '', days: o.days, hand: !!o.hand });
+  const add = (cls, t, s, go, btn, mark, o = {}) => out.push({ cls, t, s: s || '', go: go || '', btn: btn || '', mark: mark || '', due: o.due || '', days: o.days, hand: !!o.hand, ...(o.bell ? { bell: true } : {}) });
   if (r === 'agent') { todayAgent(add); return mwSort(out); }
   // the month close: my steps that are late or due in the next two days; my steps done today
   if (wsMonths().length && r !== 'spv') for (const s of calSteps(k)) {
@@ -41356,6 +41446,15 @@ function todayItems() {
     if (I.old) add('todo', 'The incentive file is older than the last correction', `${ymLabel(kk)}: built ${fmtWhen(I.kept.at)}${I.last ? `, last correction ${fmtWhen(I.last)}` : ''}. Build it again before it is sent.`, 'expinc', 'Open');   // caught wherever the analyst is
     else if (I.kept && Q && Q.at && !(Q.unmatched || []).length && String(Q.at) > String(I.kept.at || '')) add('todo', 'The incentive file is older than the quality scores', `${ymLabel(kk)}: built ${fmtWhen(I.kept.at)}; the EVAL was linked or changed ${fmtWhen(Q.at)}${mwBy(Q)}. Build it again so the quality KPIs count.`, 'expinc', 'Build again', '', { hand: true });
   }
+  // KPI values missing (agreed on 14 December 2026: the WFM analyst is told, to chase them or type them): the values that come by email
+  // for someone (the rules' list) first, then every other KPI with no value, each with who; both count in the bell until typed (bell:
+  // a to-do the bell counts like a hand-off, though no one handed it over)
+  if (hasRole('admin', 'user')) {
+    let G = null; try { G = kpiGapsNow(); } catch (e) { G = null; }
+    if (G && G.k && G.mail.length) add('todo', `Values that come by email, not typed yet · ${ymLabel(G.k)}`, G.mail.slice(0, 6).map(([n, L]) => `${n}: ${L.join(', ')}`).join(' | ') + (G.mail.length > 6 ? ` | and ${plural(G.mail.length - 6, 'more person', 'more people')}` : ''), 'kpi@' + G.k, 'Type them', '', { bell: true });
+    if (G && G.k && G.miss.size) { const who = new Set([...G.miss.values()].flat());
+      add('todo', `KPI values missing for ${plural(who.size, 'person', 'people')} · ${ymLabel(G.k)}`, [...G.miss].map(([kp, L]) => `${kp}: ${L.slice(0, 4).join(', ')}${L.length > 4 ? ` and ${L.length - 4} more` : ''}`).join(' | '), 'kpi@' + G.k, 'KPI results', '', { bell: true }); }
+  }
   if (hasRole('admin', 'user') && state.ctx && (state.issues || []).length) add('info', `${plural(state.issues.length, 'name')} to check in this month's exports`, 'Link each unknown name to a person, or add them.', 'step:issues', 'Review');
   if (isBuilder() && state.ctx) {   // the month's decisions, before the build: the checks, and the sure fixes the roster scan found
     let dec = 0, sure = 0; try { ({ dec, sure } = rsvCounts()); } catch (e) { dec = 0; sure = 0; }   // Edition 2.0: one queue, Import › Resolve
@@ -41428,6 +41527,30 @@ setInterval(() => { if (!document.hidden) tickWelcome(); }, 1000);
 function renderToday() { try { renderTodayNow(); } catch (e) { try { console.error('[MC] Today:', e); } catch (x) { /* none */ } } }
 /** what is mine to do, and when (late, soon, to do, for information): the bell's list, never a card on the page */
 function todoNow() { try { return todayItems(); } catch (e) { return []; } }
+/** the KPI values missing in the month being worked on: the month being built (Review › KPI results), else the month being closed,
+    from its rows scored again with today's inputs -> { k, mail: [[name, [KPI names]]] (they come by email), miss: Map(KPI name ->
+    [names]) }. A KPI not applicable this month (NA) is not missing */
+function kpiGapsNow() {
+  const out = { k: '', mail: [], miss: new Map() }, put = (kp, nm) => { if (!out.miss.has(kp)) out.miss.set(kp, []); out.miss.get(kp).push(nm); };
+  if (state.ctx && state.kpi && state.kpi.size) {
+    out.k = monthKey();
+    for (const K of state.kpi.values()) {
+      const mail = [];
+      for (const x of K.res.rows) { if (x.r != null || x.na) continue; if (x.em) mail.push(x.k.name); else put(x.k.name, K.m.exp); }
+      if (mail.length) out.mail.push([K.m.exp, mail]);
+    }
+    return out;
+  }
+  const k = closeMonthNow(); if (!k || !state.history[k] || monthLocked(k)) return out;
+  out.k = k;
+  for (const [pid, r] of rowsByPid(k)) {
+    if (!r || !Array.isArray(r.kpi)) continue;
+    const p = state.roster.find(x => x._id === pid), nm = p ? gname(effP(pid) || p) || p.name : r.n, mail = [];
+    for (const t of r.kpi) { const name = t[0], rk = t[4], band = String(t[5] || ''); if (rk != null || /^N\/A/.test(band)) continue; if (/by email/.test(band)) mail.push(name); else put(name, nm); }
+    if (mail.length) out.mail.push([nm, mail]);
+  }
+  return out;
+}
 const todoOn = () => { const u = Auth.user(), r = roleNow(); return !!u && r !== 'pending' && (r === 'agent' ? !!(state.me && state.me.months) : state.rosterReady); };
 /** the accounts waiting for the admin to give them a role (agents wait for their supervisor instead) */
 const waitingRole = () => (state.people || []).filter(a => a.role === 'pending' && !a.disabled && a.kind !== 'agent');
@@ -41437,7 +41560,7 @@ function bellSync() {
   const bell = $('bell'), u = Auth.user(); if (!bell) return [];
   bell.hidden = !u || roleNow() === 'pending';
   if (!todoOn()) return [];
-  const L = todoNow(), due = L.filter(x => x.cls === 'late' || x.cls === 'soon' || (x.hand && x.cls !== 'done')).length;   // a hand-off counts like a deadline (Edition 2.0)
+  const L = todoNow(), due = L.filter(x => x.cls === 'late' || x.cls === 'soon' || ((x.hand || x.bell) && x.cls !== 'done')).length;   // a hand-off counts like a deadline (Edition 2.0), and so do the KPI values missing
   let checks = 0; if (isBuilder()) try { checks = checkNotes().filter(n => n.sev === 'decide' || n.sev === 'warn').length; } catch (e) { checks = 0; }
   const n = due + checks, b = $('bellN'); if (b) { b.textContent = n; b.hidden = !n; }   // the accounts waiting for a role are a hand-off line (R19)
   const ar = roleNow() === 'agent' && langNow() === 'ar';
@@ -41531,6 +41654,7 @@ function todayGo(go) {
   if (kind === 'cal') { state.calDaysOpen = true; here('cycle'); if (state.ws === 'cycle') renderWs(); scrollTo_('#cycleBody .caldays'); return; }   // the month close's due days
   if (kind === 'qnames') { here('quality'); scrollTo_('#qualityBody .qnames'); return; }
   if (kind === 'accounts') { Auth.openAccounts(); return; }
+  if (kind === 'kpi') { setWs('build'); setStep('review'); setTab('kpi', false); return; }   // Review › KPI results: values typed by hand, the month's figures
   if (kind === 'give') { giveAsk([x]); return; }   // one request, its role chosen (Edition 2.0)
   if (kind === 'giveall') { giveAsk(waitingRole().filter(a => giveRoleOf(a)).map(a => a.id)); return; }
   if (kind === 'sign') { openSign(x); return; }

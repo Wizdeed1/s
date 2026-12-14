@@ -79,7 +79,7 @@ async function startRules(from) {
   if (state.rules[from]) { state.ruleEdit = from; renderScore(); return; }
   if (monthLocked(from)) { toast(`${ymLabel(from)} is final: start the new rules from a later month.`); return; }
   const base = rulesFor(from), at = new Date().toISOString(), by = whoNow();
-  const v = { from, cards: JSON.parse(JSON.stringify({ base: base.cards.base ?? 1000, bases: base.cards.bases || {}, teams: base.cards.teams, ...(base.cards.people ? { people: base.cards.people } : {}) })), elig: { ...base.elig },
+  const v = { from, cards: JSON.parse(JSON.stringify({ base: base.cards.base ?? 1000, bases: base.cards.bases || {}, teams: base.cards.teams, ...(base.cards.people ? { people: base.cards.people } : {}), ...(base.cards.tperf ? { tperf: base.cards.tperf } : {}), ...(base.cards.email ? { email: base.cards.email } : {}) })), elig: { ...base.elig },
     ...((base.v ? base.v.count : state.cards.count) ? { count: JSON.parse(JSON.stringify(base.v ? base.v.count : state.cards.count)) } : {}), at, by,
     log: [{ at, by, what: `New rules from ${ymLabel(from)}, copied from ${base.from ? `the rules from ${ymLabel(base.from)}` : 'the first rules'}` }] };
   state.rules[from] = v; state.ruleEdit = from; state.rulesVer++; state.incModelCache = null;
@@ -279,7 +279,8 @@ $('scoreBody').addEventListener('toggle', e => { if (e.target.matches && e.targe
 /** the first rules' fields as config/scorecards keeps them (the loader keeps every field a set has, so nothing is lost on reload) */
 function cardsFromDoc(d) {
   return { base: typeof d.base === 'number' ? d.base : 1000, bases: d.bases && typeof d.bases === 'object' ? d.bases : undefined, teams: d.teams, ...(d.elig && typeof d.elig === 'object' ? { elig: d.elig } : {}),
-    ...(d.count && typeof d.count === 'object' ? { count: Kpi.fromSaved(d.count) } : {}), ...(d.people && typeof d.people === 'object' ? { people: d.people } : {}), ...(Array.isArray(d.log) ? { log: d.log } : {}) };
+    ...(d.count && typeof d.count === 'object' ? { count: Kpi.fromSaved(d.count) } : {}), ...(d.people && typeof d.people === 'object' ? { people: d.people } : {}), ...(d.tperf && typeof d.tperf === 'object' ? { tperf: d.tperf } : {}),
+    ...(d.email && typeof d.email === 'object' ? { email: d.email } : {}), ...(Array.isArray(d.log) ? { log: d.log } : {}) };
 }
 /** gives a person their own incentive base for the months of the set in force for month k (base null takes it away); logged */
 function setMonthBase(pid, base, src, k) { return setSetBase(rulesFor(k === undefined ? rulesK() : k).from, pid, base, src); }
@@ -308,6 +309,84 @@ function peopleBasesClick(e) {
   const d = e.target.closest('[data-pbdel]'), ek = ruleEditKey();
   if (d) { const pid = d.dataset.pbdel, old = (ruleCards().people || {})[pid]; if (old && setSetBase(ek, pid, null, '')) undoable('Own base taken away', { undo: () => setSetBase(ek, pid, old.base, old.src || ''), redo: () => setSetBase(ek, pid, null, ''), keys: [uhRulesKey(ek)], can: () => canRules() }); return true; }
   if (e.target.closest('#pbAdd')) { const pid = $('pbWho').value, b = Number($('pbBase').value); if (!pid || !(b > 0)) { toast('Choose a person and type the base in SR.'); return true; } setSetBase(ek, pid, b, 'set by hand'); return true; }
+  return false;
+}
+
+// ---------------------------------------------------------------- people's own sources (14 December 2026): agreed with the senior manager
+// Two lists in a set of rules, for its months, as an own base is: cards.tperf = { pid: { units: ['Virgin · CC', …], at, by } }, a
+// leader whose Team Performance is the average final % of whole departments (a call center) instead of the people under them on the
+// roster; cards.email = { pid: { kpis: [kpiId, …], at, by } }, KPIs whose value for that person comes by email: only the value typed
+// by hand (Review › KPI results, or the corrections file) counts, and until it is typed the KPI has none (the WFM analyst's My work
+// lists it). Changed by the senior manager or an admin, with Undo.
+/** the departments (brand · team) a leader's Team Performance averages in month k, or null: the people under them */
+function tperfUnits(pid, k) { const x = ((rulesFor(k).cards || {}).tperf || {})[pid]; return x && Array.isArray(x.units) && x.units.length ? x.units : null; }
+/** the KPI ids that come by email for a person in month k */
+function emailKpis(pid, k) { const x = ((rulesFor(k).cards || {}).email || {})[pid]; return x && Array.isArray(x.kpis) ? x.kpis : []; }
+const PSRC = { tperf: { f: 'units', what: 'Team Performance from' }, email: { f: 'kpis', what: 'By email' } };
+/** one person's entry in one of the lists of the set that starts in month ek: list (an array) puts it, null takes it away; logged */
+function setSetSrc(ek, part, pid, list) {
+  if (!canRules()) { toast('Only the senior manager or an admin changes the incentive rules.'); return false; }
+  const prev = state.ruleEdit; state.ruleEdit = ek;
+  const C = ruleCards(), m = { ...(C[part] || {}) }, p = state.roster.find(x => x._id === pid), nm = p ? gname(effP(pid) || p) || p.name : pid, D = PSRC[part];
+  if (list && list.length) m[pid] = { [D.f]: list.slice(), at: new Date().toISOString(), by: whoNow() }; else delete m[pid];
+  if (Object.keys(m).length) C[part] = m; else delete C[part];
+  const ok = saveRules(list && list.length ? `${D.what} for ${nm}: ${pplSrcWords(part, pid, list)}` : `${D.what} for ${nm} taken away`);
+  state.ruleEdit = prev; state.incModelCache = null; if (state.ctx) state.kpi = computeKpi(); refresh(); if (state.ws !== 'build') renderWs(); if (!$('dScore').hidden) renderScore();
+  return ok;
+}
+/** an entry in words: the departments, or the KPIs' names on the person's card */
+function pplSrcWords(part, pid, list) {
+  if (part === 'tperf') return list.join(' and ');
+  const p = state.roster.find(x => x._id === pid), card = p ? cardOf(p, ruleEditKey() || rulesK()) : null;
+  return list.map(id => ((card && card.kpis.find(k => k.id === id)) || { name: id }).name).join(', ');
+}
+/** the section of the scorecards drawer: both lists, each with a way to add one */
+function pplSrcHtml() {
+  const C = ruleCards(), can = canRules(), k = ruleEditKey() || rulesK(), S = state.psrc = state.psrc || { tp: '', em: '', units: [], kpis: [] };
+  const nm = pid => { const p = state.roster.find(x => x._id === pid); return p ? gname(effP(pid) || p) || p.name : 'Not in the roster'; };
+  const R = rosterRows().filter(p => p.status !== 'Inactive').sort((a, b) => (gname(a) || a.name).localeCompare(gname(b) || b.name));
+  const lead = R.filter(p => { const c = cardOf(p, k); return c && c.kpis.some(x => x.src === 'team'); });
+  const units = [...new Set(rosterRows().map(unitOf))].sort(sortUnits), emP = S.em ? state.roster.find(x => x._id === S.em) : null, emCard = emP ? cardOf(emP, k) : null;
+  const list = (part, L) => (L.length ? `<ul class="ilist psrclist">${L.map(([pid, x]) => `<li><span class="nm" dir="auto">${esc(nm(pid))}</span><span class="sg">${esc(pplSrcWords(part, pid, x[PSRC[part].f] || []))}${x.by ? ' · ' + esc(x.by) : ''}</span>${can ? `<button class="rowbtn danger" data-psrcdel="${part}|${esc(pid)}" aria-label="Take away ${esc(PSRC[part].what)} for ${esc(nm(pid))}">Remove</button>` : ''}</li>`).join('')}</ul>` : '');
+  const TP = Object.entries(C.tperf || {}), EM = Object.entries(C.email || {});
+  return `<div class="field psrc" id="pplSrc"><span class="lbl">People's own sources for these months</span>
+    <div class="psrcpart"><b>Team Performance from whole departments</b>${list('tperf', TP)}
+      ${can ? `<div class="rowin psrcadd"><select class="cell" data-psrcwho="tp" aria-label="Leader"><option value="">Choose a leader…</option>${lead.map(p => `<option value="${esc(p._id)}"${p._id === S.tp ? ' selected' : ''}>${esc(gname(p) || p.name)}</option>`).join('')}</select>
+        <span class="psrcchk">${units.map(u => `<label class="chip"><input type="checkbox" data-psrcunit="${esc(u)}"${S.units.includes(u) ? ' checked' : ''}> ${esc(u)}</label>`).join('')}</span>
+        <button class="btn sm" data-psrcadd="tperf">Add</button></div>` : ''}
+      <small>${TP.length ? '' : 'Nobody yet: everyone\'s Team Performance is the people under them on the roster. '}A leader here takes the average final % of everyone in the departments ticked (FRiENDi's call center: Friendi · CC and Friendi Pay · CC).</small></div>
+    <div class="psrcpart"><b>Values that come by email</b>${list('email', EM)}
+      ${can ? `<div class="rowin psrcadd"><select class="cell" data-psrcwho="em" aria-label="Person"><option value="">Choose a person…</option>${R.filter(p => cardOf(p, k)).map(p => `<option value="${esc(p._id)}"${p._id === S.em ? ' selected' : ''}>${esc(gname(p) || p.name)}</option>`).join('')}</select>
+        <span class="psrcchk">${emCard ? emCard.kpis.filter(x => x.src !== 'team').map(x => `<label class="chip"><input type="checkbox" data-psrckpi="${esc(x.id)}"${S.kpis.includes(x.id) ? ' checked' : ''}> ${esc(x.name)}</label>`).join('') : '<span class="subtle">their scorecard\'s KPIs show here</span>'}</span>
+        <button class="btn sm" data-psrcadd="email">Add</button></div>` : ''}
+      <small>${EM.length ? '' : 'Nobody yet. '}Only the value typed from the email counts (Review › KPI results, or the corrections file), never a system's; until it is typed the KPI has no value, and the WFM analyst's My work says so.</small></div></div>`;
+}
+/** the section's clicks (true when it was one of them) */
+function pplSrcClick(e) {
+  const d = e.target.closest('[data-psrcdel]'), a = e.target.closest('[data-psrcadd]'); if (!d && !a) return false;
+  const ek = ruleEditKey();
+  if (d) {
+    const [part, pid] = d.dataset.psrcdel.split('|'), old = ((ruleCards()[part] || {})[pid] || {})[PSRC[part].f];
+    if (old && setSetSrc(ek, part, pid, null)) undoable(`${PSRC[part].what} taken away`, { undo: () => setSetSrc(ek, part, pid, old), redo: () => setSetSrc(ek, part, pid, null), keys: [uhRulesKey(ek)], can: () => canRules() });
+    return true;
+  }
+  const part = a.dataset.psrcadd, S = state.psrc, pid = part === 'tperf' ? S.tp : S.em, list = part === 'tperf' ? S.units.slice() : S.kpis.slice();
+  if (!pid || !list.length) { toast(part === 'tperf' ? 'Choose a leader and tick their departments.' : 'Choose a person and tick the KPIs that come by email.'); return true; }
+  const old = ((ruleCards()[part] || {})[pid] || {})[PSRC[part].f] || null;
+  if (setSetSrc(ek, part, pid, list)) {
+    if (part === 'tperf') { S.tp = ''; S.units = []; } else { S.em = ''; S.kpis = []; }
+    undoable(`${PSRC[part].what} for ${(state.roster.find(x => x._id === pid) || {}).name || 'them'}: ${pplSrcWords(part, pid, list)}`, { undo: () => setSetSrc(ek, part, pid, old), redo: () => setSetSrc(ek, part, pid, list), keys: [uhRulesKey(ek)], can: () => canRules() });
+    renderScore();
+  }
+  return true;
+}
+/** the section's choices: who, and the departments or KPIs ticked (kept while the drawer is drawn again) */
+function pplSrcChange(el) {
+  const S = state.psrc = state.psrc || { tp: '', em: '', units: [], kpis: [] };
+  if (el.dataset.psrcwho === 'tp') { S.tp = el.value; const cur = (ruleCards().tperf || {})[el.value]; S.units = cur ? cur.units.slice() : []; renderScore(); return true; }
+  if (el.dataset.psrcwho === 'em') { S.em = el.value; const cur = (ruleCards().email || {})[el.value]; S.kpis = cur ? cur.kpis.slice() : []; renderScore(); return true; }
+  if (el.dataset.psrcunit != null) { const u = el.dataset.psrcunit; S.units = el.checked ? [...new Set([...S.units, u])] : S.units.filter(x => x !== u); return true; }
+  if (el.dataset.psrckpi != null) { const id = el.dataset.psrckpi; S.kpis = el.checked ? [...new Set([...S.kpis, id])] : S.kpis.filter(x => x !== id); return true; }
   return false;
 }
 
@@ -354,7 +433,7 @@ function howHtml(r, k, o = {}) {
     const rows = T.map(([name, w, , val, rk, band], i) => {
       // a KPI rounded before it was ranked reads 'what it was → what it counted as' (x.vr and r.kv are kept by KPI id)
       const kk = kOf(name, i), vr = x && x.vr && kk ? x.vr[kk.id] : undefined, raw = vr != null && r.kv ? r.kv[kk.id] : undefined;
-      const pts = rk != null ? f2(rk * w / 100) : mm === 'rank1' && val !== 'N/A' ? f2(w / 100) : '–', from = (kk && x && x.vs && HOW_FROM[x.vs[kk.id]]) || (kk && kk.src === 'team' ? HOW_FROM.team : '') || (kk && kk.src === 'adhUnder' && r.afp ? HOW_FROM.fp : '');
+      const pts = rk != null ? f2(rk * w / 100) : mm === 'rank1' && val !== 'N/A' ? f2(w / 100) : '–', from = (kk && x && x.vs && HOW_FROM[x.vs[kk.id]]) || (kk && kk.src === 'team' ? (p && tperfUnits(p._id, k) ? `(the average final % of ${tperfUnits(p._id, k).join(' and ')})` : HOW_FROM.team) : '') || (kk && kk.src === 'adhUnder' && r.afp ? HOW_FROM.fp : '');
       return `<tr><td>${esc(name)}${from ? ` <small class="subtle">${esc(from)}</small>` : ''}</td><td class="r num">${vr != null ? `${esc(raw != null ? Kpi.fmtVal(kk, raw) : val)} <small>→ ${esc(Kpi.fmtVal(kk, vr))}</small>` : esc(val)}</td><td>${rk == null ? `<span class="subtle">${val === 'N/A' ? 'N/A, left out' : 'no value'}</span>` : esc(band || '–')}</td><td class="r">${rankChip(rk)}</td><td class="r num">${esc(w)}%</td><td class="r num">${pts}</td></tr>`; }).join('');
     step('Each KPI', `<div class="tablewrap howtab"><table><thead><tr><th>KPI</th><th class="r">Result</th><th>Band reached</th><th class="r">Ranking</th><th class="r">Weight</th><th class="r">Points</th></tr></thead><tbody>${rows}</tbody></table></div>
       <p>Points = ranking × weight.${howRoundText(x, T, kOf)}${x && x.na ? ` N/A ${x.na === 'scale' ? 'is left out' : 'counts as ranking 5'}.` : ''}${x && x.ed === 'out' ? ' A value on a band edge gets the ranking below.' : ''}</p>

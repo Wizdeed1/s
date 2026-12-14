@@ -298,7 +298,7 @@ function rowsByPid(k) {
     // Team Performance: the supervisors' cards rank their team's average final %, so they are scored again once their team is
     // (three rounds: a senior manager over SPVs over agents)
     const lead = [...raw.keys()].filter(pid => { const r = out.get(pid); return r && r.kc && hasTeamKpi(cardOf(P(pid), k)); });
-    for (let i = 0; i < 3 && lead.length; i++) for (const pid of lead) out.set(pid, liveRow(raw.get(pid), P(pid), k, D.rec, teamPerf(pid, x => { const r = out.get(x); return r && r.kc ? r.fin : null; })));
+    for (let i = 0; i < 3 && lead.length; i++) for (const pid of lead) out.set(pid, liveRow(raw.get(pid), P(pid), k, D.rec, teamPerf(pid, x => { const r = out.get(x); return r && r.kc ? r.fin : null; }, k)));
   }
   matchMemo.set(k, { sig, map: out }); return out;
 }

@@ -263,18 +263,19 @@ const rankedVal = x => (x.na ? NA : x.vr !== undefined ? x.vr : x.v);
  * worked out here only, so a penalty is never taken twice. how = every step, for "How this was counted".
  */
 function score(card, vals, att, base, cfg) {
-  const c = normCount(cfg), over = vals.over || {}, from = vals.from || {}, typed = vals.ranks || {};
+  const c = normCount(cfg), over = vals.over || {}, from = vals.from || {}, typed = vals.ranks || {}, mail = new Set(vals.email || []);
   const rows = card.kpis.map(k => {
-    const s = over[k.id] != null ? from[k.id] || 'hand' : null, w = +k.weight || 0;
+    const s = over[k.id] != null ? from[k.id] || 'hand' : null, w = +k.weight || 0, em = !s && mail.has(k.id);
     // a KPI that ranks the month's figure takes that figure (or a value typed for the person) and nothing else: never the person's
-    // own AHT from Genesys, nor a column of a KPI file. With none typed it has no value (the incentive workbook's brand table)
-    const v = s ? over[k.id] : k.fig ? null : k.src === 'file' ? (vals.file ? vals.file[k.id] ?? null : null) : (vals[k.src] ?? null);
+    // own AHT from Genesys, nor a column of a KPI file. With none typed it has no value (the incentive workbook's brand table). A KPI
+    // whose value comes by email for this person (the rules' list) takes only the value typed from it: until then it has none (em)
+    const v = s ? over[k.id] : em || k.fig ? null : k.src === 'file' ? (vals.file ? vals.file[k.id] ?? null : null) : (vals[k.src] ?? null);
     if (v === NA) return { k, v: null, na: true, r: c.na === 'rank5' ? 5 : null, w, ...(s ? { s } : {}) };   // not applicable: ranks 5, or is left out
     const vr = v == null || !Number.isFinite(v) ? v : c.valDp >= 0 && k.unit === 'pct' ? roundXl(v * 100, c.valDp) / 100 : c.secDp >= 0 && k.unit === 'sec' ? roundXl(v, c.secDp) : v;
     // a rank the month's final incentive workbook typed (ranks: { kpiId: 1-5 }): it counts as typed, even where the bands give
     // another (or no value is there to rank); the bands' own is kept beside it (br)
     const br = rank(k, vr, c.edge), t = typed[k.id], tr = Number.isInteger(t) && t >= 1 && t <= 5 && t !== br ? t : null;
-    return { k, v, ...(vr === v ? {} : { vr }), r: tr ?? br, w, ...(s ? { s } : {}), ...(tr != null ? { tr, br } : {}) };
+    return { k, v, ...(vr === v ? {} : { vr }), r: tr ?? br, w, ...(s ? { s } : {}), ...(tr != null ? { tr, br } : {}), ...(em ? { em: 1 } : {}) };
   });
   // a KPI left out as not applicable weighs nothing: the others make the final rank, whatever is done with missing ones
   const used = rows.filter(x => !(x.na && x.r == null)), have = used.filter(x => x.r != null), wAll = rows.reduce((a, x) => a + x.w, 0);
@@ -302,7 +303,7 @@ function score(card, vals, att, base, cfg) {
     s: sched, a: attended, ab: absent, ru: runs, ex: pen.extra, pen: pen.extra ? { k: c.absentExtra, per: c.absentPer, flat: c.absentFlat, min: c.countedMin } : null, c: actual,
     df: c.daysPct, dp: daysPct, b: B, mo: c.money, t: tgt, e: earned,
     kpis: rows.map(x => ({ id: x.k.id, name: x.k.name, v: x.v, ...(x.vr !== undefined ? { vr: x.vr } : {}), ...(x.na ? { na: 1 } : {}), ...(x.s ? { s: x.s } : {}),
-      band: x.na ? (x.r ? 'N/A counts as 5' : 'N/A, left out') : x.tr != null ? `${x.tr} as the incentive workbook typed it (the bands give ${x.br ?? 'no rank'})` : bandOf(x.k, x.r, c.edge), r: x.r, w: x.w, ...(x.tr != null ? { tr: x.tr } : {}) })) };
+      band: x.na ? (x.r ? 'N/A counts as 5' : 'N/A, left out') : x.tr != null ? `${x.tr} as the incentive workbook typed it (the bands give ${x.br ?? 'no rank'})` : x.em ? 'comes by email: not typed yet' : bandOf(x.k, x.r, c.edge), r: x.r, w: x.w, ...(x.tr != null ? { tr: x.tr } : {}), ...(x.em ? { em: 1 } : {}) })) };
   return { rows, finalRank, finalPct, sched, actual, daysPct, target: tgt, earned, missing, complete: !missing.length, weightsOk: Math.abs(wAll - 1) < 0.001,
     attended, absent, runs, extra: pen.extra, how };
 }

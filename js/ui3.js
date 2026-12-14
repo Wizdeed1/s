@@ -2044,7 +2044,7 @@ function computeKpi() {
   for (const m of state.model) { if (!m.shown) continue; const card = cardOf(m.p, k0); if (card) one(m, card); }
   // Team Performance: the supervisors' cards rank their team's average final %, so they are scored again once their team is
   const lead = [...out.values()].filter(K => hasTeamKpi(K.card));
-  for (let i = 0; i < 3 && lead.length; i++) for (const K of lead) one(K.m, K.card, teamPerf(K.m.p._id, pid => { const X = out.get(pid); return X ? X.res.finalPct : null; }));
+  for (let i = 0; i < 3 && lead.length; i++) for (const K of lead) one(K.m, K.card, teamPerf(K.m.p._id, pid => { const X = out.get(pid); return X ? X.res.finalPct : null; }, monthKey()));
   return out;
 }
 const kpiSum = r => ({ finalRank: r.finalRank == null ? '–' : r.finalRank.toFixed(2), finalPct: pct1(r.finalPct), sched: r.sched, actual: r.actual, daysPct: pct1(r.daysPct), target: srHidden() ? '–' : srWhole(r.target), earned: srHidden() ? '–' : srWhole(r.earned), missing: r.missing.join(', ') });
@@ -2386,6 +2386,7 @@ function renderScore() {
     <div class="field"><span class="lbl">Incentive base (SR)</span><div class="basegrid">${BRANDS.map(b => `<label><span>${esc(b)}</span><input type="number" min="0" step="1" data-base="${esc(b)}" value="${B[b]}" aria-label="Incentive base for ${esc(b)}"></label>`).join('')}</div><small>Incentive target = base × actual days %. Earned = target × final %. A person's own base in the roster wins, then the scorecard's base below.</small></div>
     ${eligEditHtml()}
     ${countEditHtml()}
+    ${pplSrcHtml()}
     <div class="field"><label for="scTitle">Scorecard name</label><input id="scTitle" value="${esc(card.title)}"></div>
     <div class="field"><span class="lbl">Base for this scorecard (SR)</span><div class="basegrid">${BRANDS.map(b => `<label><span>${esc(b)}</span><input type="number" min="0" step="1" data-cpay="${esc(b)}" value="${esc(payOf(b))}" placeholder="${esc(B[b])}" aria-label="${esc(t)} base for ${esc(b)}"></label>`).join('')}</div><small>Empty = the brand's base above. The SPVs' card pays 1600 SR for Virgin and 1000 SR for FRiENDi, as in the September 2026 incentive file.</small></div>
     <div class="field"><span class="lbl">Month figures</span><div class="seg sm wrap" role="group" aria-label="Which month figure this card ranks"><button type="button" data-cscope="all" aria-pressed="${card.scope !== 'brand'}">All brands</button><button type="button" data-cscope="brand" aria-pressed="${card.scope === 'brand'}">The person's brand</button></div><small>For the KPIs entered as a month figure (Service Level, Floor QoS, AHT…), typed once a month on Review › KPI results. All brands = the all-brands figure, or the brands' average.</small></div>
@@ -4489,6 +4490,7 @@ $('scoreBody').addEventListener('click', e => {
   if (e.target.closest('#ruleNew')) { startRules($('ruleFrom').value); return; }
   const rd = e.target.closest('#ruleDel'); if (rd) { dropRules(ruleEditKey()); return; }   // at once: Undo puts the set back
   if (countClick(e)) return;   // How it is counted (rules.js)
+  if (pplSrcClick(e)) return;   // people's own sources: Team Performance from whole departments, values by email (rules.js)
   if (!canRules()) return;
   const C = ruleCards(), card = C.teams[state.scoreTeam], T = state.scoreTeam;
   const sc = e.target.closest('[data-cscope]'); if (sc) { const v = sc.dataset.cscope; if ((card.scope || 'all') === v) return; if (v === 'brand') card.scope = 'brand'; else delete card.scope; scoreChanged(`${T}: month figures ${v === 'brand' ? 'of the person\'s brand' : 'of all brands'}`); return; }
@@ -4519,6 +4521,7 @@ $('scoreBody').addEventListener('change', e => {
   if (el.dataset.kdc != null) { kdTick(el); return; }   // the KPIs file (rules.js)
   if (el.id === 'ruleSel') { state.ruleEdit = el.value; renderScore(); return; }
   if (el.id === 'ruleFrom') return;
+  if (pplSrcChange(el)) return;   // people's own sources (rules.js)
   if (!canRules()) { renderScore(); return; }
   if (el.dataset.cnt) { countChange(el); return; }   // How it is counted (rules.js)
   const C = ruleCards(), card = C.teams[state.scoreTeam], T = state.scoreTeam;

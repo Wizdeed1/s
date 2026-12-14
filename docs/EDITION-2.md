@@ -1120,6 +1120,42 @@ tables (they still fit the email's width) and the new line; FRiENDi's email unch
 **Code.** `dt/engine.js` (the Instagram queues, and the ASA without them), `dt/build.js` (Virgin's channels, the short names spelt out on the line),
 `dt/fill.js` (the template's line when it does not name every channel).
 
+## After the six phases · the meeting of 14 December 2026: Team Performance, values by email, missing KPIs
+
+The WFM analyst met the senior manager on 14 December (with the QA manager's October final results) and agreed four points:
+
+| Agreed | In Cadence |
+|---|---|
+| Two leaders' Team Performance is a whole call center (one Virgin's, two others FRiENDi's) | Settings › Scorecards › People's own sources: **Team Performance from whole departments** |
+| Two people's KPIs arrive by email (one person's Quality of Work and Adherence; another's Complaints Resolution Time and Staff Satisfaction) | the same section: **Values that come by email** |
+| The WFM analyst is told whenever someone's KPI value is missing | My work (and the bell): two lines, below |
+| Two agents' joining dates | data: their joining date on the roster (People), which the months-in-the-job rule reads |
+
+**Team Performance from whole departments.** A leader in this list takes the average final % of everyone in the departments ticked
+(brand · team: Virgin · CC; FRiENDi's call center is Friendi · CC and Friendi Pay · CC) instead of the people under them on the
+roster's Supervisor column. Everyone else is as before. "How this was counted" names the departments.
+
+**Values that come by email.** For a person in this list, the KPIs ticked take only the value typed by hand from the email (Review ›
+KPI results, or the corrections file); no system's value counts for them (the fingerprint report's adherence days, the month's
+figure, the quality EVAL). Until it is typed the KPI has no value ("comes by email: not typed yet"), and the final ranking uses the
+others, as for any missing KPI.
+
+Both lists belong to a set of rules, as an own base does: they apply to the months of that set, and only the senior manager or an
+admin changes them (with Undo). To leave October as it was approved, start new rules from November and add the entries there.
+
+**Missing KPI values, for the WFM analyst.** My work (on the first page and in the bell, which counts them) has, for the month being
+built (else the month being closed): "Values that come by email, not typed yet" (each person and their KPIs) and "KPI values missing
+for N people" (each KPI with who); a line goes when its values are typed. Both open Review › KPI results.
+
+**Proof.** `test/psrc.cjs` (made-up people): new rules from September, a leader's Team Performance from Virgin · CC (September is the
+average final % of every Virgin CC agent; July, under the rules before, keeps the people under them; "How this was counted" says so;
+Undo and Redo); an agent's DRC-CSAT by email (no value though the month's CSAT is in, then typed: 88% ranks 5); My work's two lines,
+the bell's count, the line leaving once typed, the way to Review › KPI results; the lists kept in rules/2026-09.
+
+**Code.** `js/rules.js` (`tperfUnits`, `emailKpis`, `setSetSrc`, `pplSrcHtml`, the drawer's clicks; the lists copied into a new set),
+`js/extras.js` (`teamPerfIds`, `teamPerf` with the month, `kpiOver` lists the KPIs by email), `js/kpi.js` (`score`: a KPI by email
+takes only the typed value), `js/today.js` (`kpiGapsNow`, My work's lines, the way to KPI results), `js/ui3.js` (the drawer's section).
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the

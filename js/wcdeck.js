@@ -8,7 +8,7 @@
    colours, framed charts); a number the files do not give shows "–". The slides in the house look (bodeck.js) stay in parts, for
    the Performance Review deck (prdeck.js). */
 'use strict';
-const WcDeck = ((P, K) => {
+const WcDeck = ((P, K, TG) => {
 const BRANDS = [
   { k: 'virgin', name: 'Virgin Mobile', short: 'Virgin', color: 'E10A0A', bar: 'E10A0A' },
   { k: 'friendi', name: 'FRiENDi Mobile', short: 'FRiENDi', color: '1E9AA3', bar: '1E9AA3' },
@@ -356,11 +356,14 @@ const TB = {
 /** the pixel squares of the cover and the last slide: their colours and sizes (55% opaque) */
 const TPIX = ['0976BC', '047B94', 'F5ACCC', '8C3A50', 'AD8A2E', '3E7A4E'];
 const pixelsT = (s, L) => L.forEach(([x, y, w, i]) => s.rect(x, y, w, w, { fill: TPIX[i], alpha: 0.55, name: 'Pixel' }));
+/** the template's own logos (tpllogos.js: the brands' logos on white and the Beyond One mark, built in at the analyst's request on
+    14 December 2026), else the official ones */
+const logoT = k => (TG && TG[k]) || (k === 'mark' ? K.logo('mark') : null);
 /** the top of a slide: Beyond One's logo at the top left; at the top right the brand's logo and under it the presentation and its
     date (the outages slide: the date alone, higher) */
 function topT(s, o, m, B, dateOnly) {
   K.img(s, K.logo('stackedBlackAnim') || K.logo('stackedBlack'), 0.45, 0.36, 0.30, 0.46, { descr: 'Beyond One', name: 'Logo' });
-  const L = B && logos(o)[B.k];
+  const L = B && (logoT(B.k) || logos(o)[B.k]);
   if (L && L.png && L.w > 0 && L.h > 0) { const w = Math.min(1.0, 0.40 * L.w / L.h), h = w * L.h / L.w; s.image(12.85 - w, 0.30 + (0.40 - h) / 2, w, h, L.png, { descr: B.name, name: 'Brand' }); }
   if (dateOnly) tt(s, 8.30, 0.36, 4.55, 0.24, deckDate(m.date), { size: 9.5, color: TL.grey, align: 'right', name: 'Date' });
   else tt(s, 8.30, 0.74, 4.55, 0.22, `${o.kicker || 'Weekly Commercial Presentation'}  · ${deckDate(m.date)}`, { size: 9.5, color: TL.grey, align: 'right', name: 'Presentation' });
@@ -455,7 +458,7 @@ function outageSlidesT(D, m, n0, o) {
 function coverT(D, m, o) {
   const s = D.slide({ bg: TL.navy });
   pixelsT(s, [[11.30, 5.60, 0.80, 0], [12.08, 5.55, 0.55, 1], [11.92, 6.28, 0.62, 2], [10.75, 6.10, 0.42, 3], [12.58, 6.02, 0.40, 4], [11.45, 4.92, 0.36, 5]]);
-  K.img(s, K.logo('mark'), 0.55, 0.50, 0.48, 0.48, { descr: 'Beyond One', name: 'Logo' });
+  K.img(s, logoT('mark'), 0.55, 0.50, 0.48, 0.48, { descr: 'Beyond One', name: 'Logo' });
   tt(s, 1.13, 0.63, 3.00, 0.40, 'BEYOND ONE', { size: 17, bold: true, font: TL.head, color: 'FFFFFF', spc: 2, name: 'Company' });
   tt(s, 0.55, 2.65, 11.50, 0.90, 'Member Care Performance Review', { size: 40, bold: true, font: TL.head, color: 'FFFFFF', name: 'Title' });
   tt(s, 0.55, 3.55, 10.50, 0.45, o.coverSub || 'Virgin Mobile  ·  FRiENDi Mobile  ·  FRiENDi Pay  —  Weekly Commercial Presentation', { size: 16, color: TL.ice, name: 'Subtitle' });
@@ -469,14 +472,14 @@ function thanksT(D, o) {
   // the squares at the top left run off the slide, as in the template
   pixelsT(s, [[-0.60, -0.60, 0.80, 0], [0.18, -0.65, 0.55, 1], [0.02, 0.08, 0.62, 2], [-1.15, -0.10, 0.42, 3], [0.68, -0.18, 0.40, 4], [-0.45, -1.28, 0.36, 5],
     [11.50, 5.90, 0.68, 0], [12.16, 5.86, 0.47, 1], [12.03, 6.48, 0.53, 2], [11.03, 6.33, 0.36, 3], [12.59, 6.26, 0.34, 4], [11.63, 5.32, 0.31, 5]]);
-  K.img(s, K.logo('mark'), 6.39, 2.15, 0.56, 0.56, { descr: 'Beyond One', name: 'Logo' });
+  K.img(s, logoT('mark'), 6.39, 2.15, 0.56, 0.56, { descr: 'Beyond One', name: 'Logo' });
   tt(s, 0, 3.05, 13.333, 1.00, 'Thank You', { size: 44, bold: true, font: TL.head, color: 'FFFFFF', align: 'center', name: 'Title' });
   tt(s, 0, 3.95, 13.333, 0.40, o.thanksSub || 'Member Care Performance Review  —  Weekly Commercial Presentation', { size: 14, color: TL.ice, align: 'center', name: 'Subtitle' });
   const who = [o.presenter, o.title, o.org].filter(Boolean).join('  ·  ');
   if (who) tt(s, 0, 6.85, 13.333, 0.35, who, { size: 11, color: TL.mist, align: 'center', name: 'Presenter' });
 }
 /** the PowerPoint, on the team's template (Beyond One Member Care Review): o = { presenter, title (their job title), org (the
-    company), logos (pictures taken from one of the team's decks; the official brand logos built in come first) } */
+    company), logos (pictures taken from one of the team's decks; the template's logos built in come first, then the official ones) } */
 function deck(m, o = {}) {
   const D = P.create({ headFont: TL.head, bodyFont: 'Calibri' });
   coverT(D, m, o);
@@ -489,5 +492,6 @@ function deck(m, o = {}) {
 const fileName = date => `Beyond_One_Member_Care_Review - ${longDate(date)}.pptx`;
 return { model, deck, fileName, brandVoice, ticketBrand, complaintsOf, longDate, dShort, BRANDS, POSTPAID,
   parts: { cover, thanks, brandSlide, postpaidSlide, logoTop, pic, tt, foot, callout, label, fit, int, pct, deckDate, logos, NAVY, MUTED, INK, HEAD, FRAME, MON, K } };   // for the Performance Review deck (prdeck.js)
-})(typeof Pptx !== 'undefined' ? Pptx : require('./pptx.js'), typeof BoDeck !== 'undefined' ? BoDeck : require('./bodeck.js'));
+})(typeof Pptx !== 'undefined' ? Pptx : require('./pptx.js'), typeof BoDeck !== 'undefined' ? BoDeck : require('./bodeck.js'),
+  typeof TplLogos !== 'undefined' ? TplLogos : typeof require !== 'undefined' ? require('./tpllogos.js') : null);
 if (typeof module !== 'undefined') module.exports = WcDeck;

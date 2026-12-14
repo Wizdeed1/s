@@ -1171,10 +1171,13 @@ outages), only how it looks changed.
 | Outages | The date alone at the top right; *Outages Insights* 28 pt; the count in a navy box; the list under a dark navy (002060) heading, a row 0.2 in high (17 a slide, then a second slide) |
 | Thank You | Navy, the mark, *Thank You* in Cambria 44 pt, the squares at the top left (running off the slide) and the bottom right, the presenter, job title and company at the foot |
 
-**What is not the template's.** The brand logos at the top right are Cadence's official ones built in (assets/brand), in the
-template's place and height; the template's own pictures of the logos are not copied into the tool (nothing from an uploaded file
-goes into the code). Beyond One's logo at the top left is the moving one (the same picture when printed). As in the template, the
-monthly trend runs over the left half of the foot on the brands' slides.
+**The logos.** At first the brand logos at the top right were Cadence's official ones (assets/brand), since nothing from an
+uploaded file goes into the code unless asked; the analyst then asked for the template's own. Its three brand logos (on white) and
+its Beyond One mark are now built in (`assets/template`, saved again with their pixels only; `js/tpllogos.js`, made by
+`python3 js/make_tpl_logos.py`), each brand's at the template's place and size (Virgin 0.40 in square, FRiENDi mobile 0.89 in and
+FRiENDi pay 0.80 in wide, all 0.40 in high, flush with the right edge at 12.85 in). The template's stacked Beyond One logo is the
+one already built in (the same picture); at the top left it is the moving one. As in the template, the monthly trend runs over the
+left half of the foot on the brands' slides. The Performance Review deck keeps the official logos.
 
 **The Performance Review deck** (prdeck.js) reuses the brands' slides of the house look and keeps that look (its slides and
 charts are byte for byte as before).
@@ -1182,8 +1185,9 @@ charts are byte for byte as before).
 **Proof.** `test/weekly.test.cjs` (made-up numbers): the title's font, size, colour and place; the service level's rounded box with
 its shadow in each brand's colour; the tiles, the top right, the foot; the tables' navy heading and banded rows; the outages'
 heading; the navy cover and last slide with their squares, no CONFIDENTIAL; the charts' colours and axes; FRiENDi Pay's monthly
-trend; Postpaid without a brand logo (these checks fail on the house look). The deck passes the PowerPoint schema checks; drawn
-with LibreOffice it matches the template slide by slide but for the logos.
+trend; Postpaid without a brand logo (these checks fail on the house look); the template's own logos, byte for byte, each
+brand's where the template places it (this check fails with the official logos). The deck passes the PowerPoint schema checks; drawn
+with LibreOffice it matches the template slide by slide, the logos included.
 
 ## Open points and inputs
 

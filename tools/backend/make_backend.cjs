@@ -131,7 +131,7 @@ async function pipeDiagram() {
     H2('From the sources to one file'),
     ...steps(['`npm run build`: `js/combine.py` puts the page\'s modules into `js/ui3.js` at its markers, as one script (one closure, no globals but the test hooks); `node --check` makes sure it parses.',
       '`js/assemble_standalone.sh` writes one HTML document: the head (the no-network rule, the theme before the first paint, the start guard, the styles from `js/ui6/`), the body (`js/ui3_body.html`), the Report builder\'s template, then the scripts.',
-      'The scripts, in order: `#engine-src` (`core.js` and `recog_core.js`: the engine, kept as text so a worker can be started from it), the engine and writer modules (`writer2.js`, `atttpl.js`, `glue.js`, `attendance.js`, `history.js`, `kpi.js`, `writer_inc.js`, `forms.js`, `recon.js`, `bologos.js`, `pptx.js`, `bodeck.js`, `wcdeck.js`, `ivrbook.js`, `updparse.js`, `prdeck.js`), the motion library (GSAP), the line figures (Hairline), then the main script.',
+      'The scripts, in order: `#engine-src` (`core.js` and `recog_core.js`: the engine, kept as text so a worker can be started from it), the engine and writer modules (`writer2.js`, `atttpl.js`, `glue.js`, `attendance.js`, `history.js`, `kpi.js`, `writer_inc.js`, `forms.js`, `recon.js`, `bologos.js`, `tpllogos.js`, `pptx.js`, `bodeck.js`, `wcdeck.js`, `ivrbook.js`, `updparse.js`, `prdeck.js`), the motion library (GSAP), the line figures (Hairline), then the main script.',
       'The fonts (Geist, Poppins, Archivo Expanded) and the logos are inside the file; it needs nothing installed and nothing from the internet.',
       'The result, `out/mc.html` (about 4.6 MB), is copied to `final/Cadence.html`.']),
     H2('What happens when the page opens'),
@@ -306,7 +306,7 @@ async function pipeDiagram() {
       ['The incentive data workbook', '`writer_inc.js`', 'The four tabs of the file sent to the champions'],
       ['Attendance templates, the IVR workbook, Smart-Link\'s file', '`atttpl.js`, `ivrbook.js`, `ui3.js`', 'Each with its own formulas'],
       ['One-to-one and final forms (.pdf)', '`forms.js`', 'Its own PDF writer: Helvetica, lines, boxes, one logo'],
-      ['Decks (.pptx)', '`pptx.js`, `bodeck.js`, `wcdeck.js`, `prdeck.js`', 'Its own PowerPoint writer: shapes, text, pictures (PNG, GIF), tables and native charts, on the Beyond One template\'s look'],
+      ['Decks (.pptx)', '`pptx.js`, `bodeck.js`, `wcdeck.js`, `prdeck.js`, `tpllogos.js`', 'Its own PowerPoint writer: shapes, text, pictures (PNG, GIF), tables and native charts; the Weekly commercial deck in the team\'s own template (its logos built in), the others on the Beyond One template\'s look'],
       ['Emails (.eml)', '`extras.js`, `rbx.js`', 'Outlook drafts: `X-Unsent: 1` opens them as a new mail ready to send; pictures travel inside'],
       ['The data export (.mcbak)', '`backup.js`', 'Section 5']], [3000, 2700, W - 5700]),
     P('Every file is a download the person keeps (a link to a Blob); the online page uses its own downloads. No writer needs a library from outside the file.', { before: 100 }));

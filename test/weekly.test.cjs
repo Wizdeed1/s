@@ -132,6 +132,17 @@ const near = (a, b) => a != null && Math.abs(a - b) < 1e-9;
     'the cover and the last slide navy with the pixel squares; no CONFIDENTIAL (that is the house look)');
   ok(c6.includes('<a:srgbClr val="196B24"/>') && (c6.match(/<c:showVal val="1"\/>/g) || []).length === 2 && c7.includes('<a:srgbClr val="0070C0"/>') && !/descr="Virgin Mobile"/.test(s5),
     "FRiENDi Pay's monthly trend as the template has it (a green line, its calls handled labelled); Postpaid's columns blue and no brand logo");
+  // the template's own logos (js/tpllogos.js, built in at the analyst's request): each brand's at the top right as the template places it
+  const TG = require(path.join(repo, 'js/tpllogos.js')), same = (a, b) => !!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]);
+  const picBytes = async (n, name) => {
+    const x = await t(n), m0 = x.match(new RegExp(`name="${name}"[^>]*>[\\s\\S]*?r:embed="([^"]+)"`)); if (!m0) return null;
+    const R = Object.fromEntries([...((await t(n.replace('slides/', 'slides/_rels/') + '.rels')) || '').matchAll(/Id="([^"]+)"[^>]*Target="([^"]+)"/g)].map(r => [r[1], r[2]]));
+    return R[m0[1]] ? z.bytes('ppt/' + R[m0[1]].replace(/^\.\.\//, '')) : null;
+  };
+  ok(same(await picBytes('ppt/slides/slide2.xml', 'Brand'), TG.virgin.png) && same(await picBytes('ppt/slides/slide3.xml', 'Brand'), TG.friendi.png) && same(await picBytes('ppt/slides/slide4.xml', 'Brand'), TG.fpay.png)
+    && same(await picBytes('ppt/slides/slide1.xml', 'Logo'), TG.mark.png) && same(await picBytes('ppt/slides/slide7.xml', 'Logo'), TG.mark.png)
+    && String(at(s2, 'Brand')) === '12.45,0.3,0.4,0.4' && String(at(s3, 'Brand')) === '11.96,0.3,0.89,0.4' && String(at(s4, 'Brand')) === '12.05,0.3,0.8,0.4',
+    `the template's own logos: each brand's at the top right where the template has it (${at(s2, 'Brand')} · ${at(s3, 'Brand')} · ${at(s4, 'Brand')}), the Beyond One mark on the cover and the last slide`);
   const wb = await Core.readZip(await z.bytes(books[0])), sh = await wb.text('xl/worksheets/sheet1.xml'), ss = (await wb.text('xl/sharedStrings.xml')) || '';
   ok(/Calls Presented|Service Level/.test(sh + ss) && /1-Oct/.test(sh + ss), "the chart's data in its workbook (Edit Data)");
   // ---- many outages: a second slide; nothing dropped: "–"

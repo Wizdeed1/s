@@ -26946,7 +26946,7 @@ function applyMerge() {
   if (plan.dist) {   // one Undo puts every supervisor back as it was
     const L = applyDistribution(plan.dist.plan); mergePlan = null; closeDrawer(); $('h-confirm').textContent = 'Import roster';
     const msg = `Supervisors updated for ${plural(L.length, 'person', 'people')} from ${plan.src}`;
-    if (L.length) undoable(msg, { ...uhPatches(L), label: `Teams Distribution from ${plan.src}: ${plural(L.length, 'supervisor')} changed` }); else toast(msg);
+    if (L.length) undoable(msg, { ...uhPatches(L), label: `Teams Distribution from ${plan.src}: ${plural(L.length, 'supervisor change')}` }); else toast(msg);
     return;
   }
   const pats = [], ids = [], blank = (k, v) => (v === undefined ? (k === 'aka' ? [] : k === 'base' ? null : '') : v);   // for Undo and Redo
@@ -31557,7 +31557,7 @@ function corrApply(k, rows, file) {
         cur.elig = e; res.elig++; continue;
       }
       if (!(isSenior() && locked)) { skip(x, `${x.what} is changed by the senior manager once ${ymLabel(k)} is final`); continue; }
-      const n = parseFloat(raw.replace(/[%,\s]/g, '')), v = w === 'final %' ? (typeof x.value === 'number' && x.value <= 1.5 ? x.value : n / 100) : Math.round(n);
+      const n = parseFloat(raw.replace(/[%,\s]/g, '')), v = w === 'final %' ? (!/%/.test(raw) && n <= 1.5 ? n : n / 100) : Math.round(n);   // 95%, 95 and 0.95 are the same
       if (!Number.isFinite(v)) { skip(x, `${x.what} takes a number`); continue; }
       const fld = w === 'final %' ? 'fin' : 'earned'; if (A0x[rowKey(r)] && same(A0x[rowKey(r)][fld], v)) { res.already++; continue; }
       cur[fld] = v; res[fld]++; continue;
@@ -31745,7 +31745,7 @@ function renderResults() {
   const SHOW = [['', 'Everyone', () => true], ['no', 'Not eligible', x => !!(x.r._el && !x.r._el.ok)], ['decided', 'Decided by hand', x => !!(x.r._adj && x.r._adj.elig != null)], ['changed', 'Changed by hand', x => !!x.r._adj],
     ['zero', 'No earned SR', x => !(x.r.earned > 0)], ['below', 'Below the adherence target', x => x.r.adh != null && x.r.adh < set.target]];
   const shown = SHOW.find(z => z[0] === state.resShow) || SHOW[0];
-  let L = items.filter(x => unitMatch(x.unit, U) && (!SP || (SP === '-' ? !x.spv : x.p.spv === SP)) && (!q || normName(`${x.exp} ${x.p.name} ${(effP(x.p._id) || x.p).nid}`).includes(q)) && shown[2](x));
+  let L = items.filter(x => unitMatch(x.unit, U) && (!SP || (SP === '-' ? !x.spv : isUnder(x.p, SP))) && (!q || normName(`${x.exp} ${x.p.name} ${(effP(x.p._id) || x.p).nid}`).includes(q)) && shown[2](x));
   const filtered = L.length !== items.length || !!(U || SP || q || state.resShow);
   const A = aggRows(L.map(x => x.r)), held = L.filter(x => x.os.st === 'held' || x.os.st === 'closed').length;
   const what = [U ? unitLabel(U) : '', SP ? (SP === '-' ? 'no supervisor' : (spvList().find(a => a.pid === SP) || {}).name || '') : '', state.resShow ? shown[1].toLowerCase() : '', q ? `"${state.resQ}"` : ''].filter(Boolean).join(' · ');
@@ -38176,7 +38176,7 @@ function renderAgentsWs() {
     <div class="wsacts"><button class="btn sm" data-x="agents"${k ? '' : ' disabled'}><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Excel</button></div>`;
   const body = $('wfmBody');
   if (!k) { body.innerHTML = emptyCard('No months yet', 'The agents show here as soon as a month is saved.'); return; }
-  const q = normName(state.agQ), L = L0.filter(x => unitMatch(x.unit, state.agUnit) && (!state.agSpv || x.p.spv === state.agSpv) && (!q || normName(`${x.exp} ${x.p.name} ${x.spv}`).includes(q)));
+  const q = normName(state.agQ), L = L0.filter(x => unitMatch(x.unit, state.agUnit) && (!state.agSpv || isUnder(x.p, state.agSpv)) && (!q || normName(`${x.exp} ${x.p.name} ${x.spv}`).includes(q)));
   const hasInter = L.some(x => x.I), cols = AGC.filter(c => !(c[0] === 'earned' && srHidden()) && (state.agCols === 'all' || c[5] === state.agCols || (state.agCols === 'core' && c[5] === 'core')) && (c[5] !== 'inter' || hasInter) && L.some(x => c[2](x.r, x.I) != null));
   // quartiles: the best and worst quarter of each measure
   const qs = {}; for (const c of cols) { if (!c[4]) continue; const v = L.map(x => c[2](x.r, x.I)).filter(x => x != null).sort((a, b) => a - b); if (v.length >= 8) qs[c[0]] = [v[Math.floor(v.length * 0.25)], v[Math.floor(v.length * 0.75)]]; }
@@ -40200,7 +40200,7 @@ const fMonthNow = X => (X.me ? (state.meMonth && X.months.includes(state.meMonth
 function fInScope(x, P) {
   if (P.brand && P.brand !== 'Postpaid' && (x.p.brand || '') !== P.brand) return false;
   if (P.team && (x.p.team || '') !== P.team) return false;
-  if (P.spv && x.p.spv !== P.spv.pid) return false;
+  if (P.spv && !isUnder(x.p, P.spv.pid)) return false;   // a supervisor's team: everyone under them (a manager's department)
   return true;
 }
 function fRowsK(k, X, P) { const map = rowsByPid(k); return X.people.filter(x => fInScope(x, P) && (!P.only || P.only.has(x.id))).map(x => ({ x, r: map.get(x.id) || null, I: null })).filter(o => o.r); }

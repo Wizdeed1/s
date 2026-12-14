@@ -114,6 +114,24 @@ const tileAgents = p => p.$eval('#teamBody .tiles', el => { const t = [...el.que
   ok(await tileAgents(p) === T.all.length, `the senior manager picking the manager sees the whole department (${T.all.length})`);
   const opt = await p.$eval(`#teamBody [data-wsspv] option[value="p0"]`, el => el.textContent);
   ok(new RegExp(`\\(${T.all.length - (await p.evaluate(() => window.__mc.teamAll('p0').filter(x => x.status === 'Inactive').length))}\\)$`).test(opt), `the picker counts the active people under the manager ("${opt}")`);
+  // the other Supervisor filters take everyone under the manager too: Results and the WFM team's Agents table list the people with a
+  // row in the month, so the manager's filter holds the two supervisors' teams (before 14 December it held their own 16 only)
+  const F = await p.evaluate(k => { const M = window.__mc, map = M.rowsByPid(k), n = L => L.filter(x => map.get(x._id)).length;
+    return { all: n(M.teamAll('p0')), sub1: n(M.teamAll('p1')), direct: n(M.state.roster.filter(x => x.spv === 'p0')) }; }, K);
+  const tileOf = (sel, label) => p.$eval(sel, (el, l) => { const t = [...el.querySelectorAll('.tile')].find(x => (x.querySelector('.tl') || {}).textContent === l); return t ? parseInt(t.querySelector('b').textContent.replace(/,/g, ''), 10) : NaN; }, label);
+  const res = {};
+  for (const sp of ['p0', 'p1']) { await p.evaluate(s => { const M = window.__mc; M.state.resSpv = s; M.setWs('results'); M.renderWs(); }, sp); await p.waitForSelector('#resultsBody .tiles'); res[sp] = await tileOf('#resultsBody .tiles', 'agents shown'); }
+  ok(res.p0 === F.all && res.p1 === F.sub1 && F.all > F.direct, `Results filtered by the manager: ${res.p0} (everyone under them, not their own ${F.direct}); by a supervisor: ${res.p1}`);
+  await p.evaluate(() => { const M = window.__mc; M.state.resSpv = ''; M.state.agSpv = 'p0'; M.state.wfmTab = 'agents'; M.setWs('wfm'); M.renderWs(); }); await p.waitForSelector('#wfmBody .tiles');
+  const agN = await tileOf('#wfmBody .tiles', 'agents');
+  ok(agN === F.all, `the Agents table filtered by the manager: ${agN} agents`);
+  await p.evaluate(() => { window.__mc.state.agSpv = ''; });
+  // search: a measure for the manager's team ("adherence" and the manager's first name) counts everyone under them
+  const mgrName = await p.evaluate(() => window.__mc.state.roster.find(x => x._id === 'p0').name), reName = mgrName.replace(/[.]/g, '\\.');
+  await p.keyboard.press('Control+k'); await p.waitForSelector('#findQ'); await p.fill('#findQ', `adherence ${mgrName.split(' ')[0]}`); await p.waitForTimeout(1200);
+  const fa = await p.evaluate(() => (document.getElementById('findQ').closest('[role="dialog"], dialog, aside, section') || document.body).innerText.replace(/\s+/g, ' '));
+  ok(new RegExp(`${reName}'s team · ${F.all} agents`).test(fa), `search scoped to the manager's team: "${(fa.match(new RegExp(`Lowest adherence[^·]*· ${reName}'s team · \\d+ agents`)) || [''])[0]}"`);
+  await p.keyboard.press('Escape');
   await ctx.close();
   // ---- 4. the Teams Distribution, pasted, with one Undo
   ({ ctx, p } = await open(b, { id: 'u0', name: 'Admin A.', username: 'admin.a', role: 'admin' }));

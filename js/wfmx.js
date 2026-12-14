@@ -148,7 +148,7 @@ function renderAgentsWs() {
     <div class="wsacts"><button class="btn sm" data-x="agents"${k ? '' : ' disabled'}><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Excel</button></div>`;
   const body = $('wfmBody');
   if (!k) { body.innerHTML = emptyCard('No months yet', 'The agents show here as soon as a month is saved.'); return; }
-  const q = normName(state.agQ), L = L0.filter(x => unitMatch(x.unit, state.agUnit) && (!state.agSpv || x.p.spv === state.agSpv) && (!q || normName(`${x.exp} ${x.p.name} ${x.spv}`).includes(q)));
+  const q = normName(state.agQ), L = L0.filter(x => unitMatch(x.unit, state.agUnit) && (!state.agSpv || isUnder(x.p, state.agSpv)) && (!q || normName(`${x.exp} ${x.p.name} ${x.spv}`).includes(q)));
   const hasInter = L.some(x => x.I), cols = AGC.filter(c => !(c[0] === 'earned' && srHidden()) && (state.agCols === 'all' || c[5] === state.agCols || (state.agCols === 'core' && c[5] === 'core')) && (c[5] !== 'inter' || hasInter) && L.some(x => c[2](x.r, x.I) != null));
   // quartiles: the best and worst quarter of each measure
   const qs = {}; for (const c of cols) { if (!c[4]) continue; const v = L.map(x => c[2](x.r, x.I)).filter(x => x != null).sort((a, b) => a - b); if (v.length >= 8) qs[c[0]] = [v[Math.floor(v.length * 0.25)], v[Math.floor(v.length * 0.75)]]; }

@@ -478,7 +478,7 @@ function corrApply(k, rows, file) {
         cur.elig = e; res.elig++; continue;
       }
       if (!(isSenior() && locked)) { skip(x, `${x.what} is changed by the senior manager once ${ymLabel(k)} is final`); continue; }
-      const n = parseFloat(raw.replace(/[%,\s]/g, '')), v = w === 'final %' ? (typeof x.value === 'number' && x.value <= 1.5 ? x.value : n / 100) : Math.round(n);
+      const n = parseFloat(raw.replace(/[%,\s]/g, '')), v = w === 'final %' ? (!/%/.test(raw) && n <= 1.5 ? n : n / 100) : Math.round(n);   // 95%, 95 and 0.95 are the same
       if (!Number.isFinite(v)) { skip(x, `${x.what} takes a number`); continue; }
       const fld = w === 'final %' ? 'fin' : 'earned'; if (A0x[rowKey(r)] && same(A0x[rowKey(r)][fld], v)) { res.already++; continue; }
       cur[fld] = v; res[fld]++; continue;
@@ -666,7 +666,7 @@ function renderResults() {
   const SHOW = [['', 'Everyone', () => true], ['no', 'Not eligible', x => !!(x.r._el && !x.r._el.ok)], ['decided', 'Decided by hand', x => !!(x.r._adj && x.r._adj.elig != null)], ['changed', 'Changed by hand', x => !!x.r._adj],
     ['zero', 'No earned SR', x => !(x.r.earned > 0)], ['below', 'Below the adherence target', x => x.r.adh != null && x.r.adh < set.target]];
   const shown = SHOW.find(z => z[0] === state.resShow) || SHOW[0];
-  let L = items.filter(x => unitMatch(x.unit, U) && (!SP || (SP === '-' ? !x.spv : x.p.spv === SP)) && (!q || normName(`${x.exp} ${x.p.name} ${(effP(x.p._id) || x.p).nid}`).includes(q)) && shown[2](x));
+  let L = items.filter(x => unitMatch(x.unit, U) && (!SP || (SP === '-' ? !x.spv : isUnder(x.p, SP))) && (!q || normName(`${x.exp} ${x.p.name} ${(effP(x.p._id) || x.p).nid}`).includes(q)) && shown[2](x));
   const filtered = L.length !== items.length || !!(U || SP || q || state.resShow);
   const A = aggRows(L.map(x => x.r)), held = L.filter(x => x.os.st === 'held' || x.os.st === 'closed').length;
   const what = [U ? unitLabel(U) : '', SP ? (SP === '-' ? 'no supervisor' : (spvList().find(a => a.pid === SP) || {}).name || '') : '', state.resShow ? shown[1].toLowerCase() : '', q ? `"${state.resQ}"` : ''].filter(Boolean).join(' · ');

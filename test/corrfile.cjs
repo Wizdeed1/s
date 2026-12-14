@@ -7,7 +7,8 @@
 //    made, each named in the notes; the rules are as they were; one Undo takes it all back, Redo makes it again; the same file
 //    again changes nothing ("already in").
 // 2. An analyst drops it: the values typed by hand are made, Eligible is not theirs (said in the notes).
-// 3. The senior manager, September final: Recognise a file places it on the corrections, and only the Final % line is made.
+// 3. The senior manager, September final: Recognise a file places it on the corrections, and the Final % lines are made (95% and
+//    a fraction typed as text, 0.9: both read as percentages).
 // Usage: node test/corrfile.cjs [page.html] [outDir]
 const { chromium } = require('playwright');
 const fs = require('node:fs'), path = require('node:path');
@@ -30,7 +31,7 @@ async function corrections() {
   W.set(1, 1, 'Cadence corrections · September 2026'); W.set(2, 1, 'Each line as its screen makes it: drop the file on Import.');
   ['National ID', 'Name', 'What', 'Value', 'Why'].forEach((h, j) => W.set(4, j + 1, h));
   [[A.id, A.n, 'Tardiness', '0', 'the workbook has 0'], [B.id, B.n, 'Eligible', 'Yes', 'the workbook pays him'], [C.id, C.n, 'Eligible', 'No', 'not in the workbook'],
-    [D.id, D.n, 'Final %', '95%', 'typed in the workbook'], ['', 'Nobody Q.', 'Tardiness', '0', ''], [A.id, A.n, 'Contact Rate', '98', ''], [B.id, B.n, 'Adherence', '97%', '']]
+    [D.id, D.n, 'Final %', '95%', 'typed in the workbook'], [C.id, C.n, 'Final %', '0.9', 'a fraction typed as text'], ['', 'Nobody Q.', 'Tardiness', '0', ''], [A.id, A.n, 'Contact Rate', '98', ''], [B.id, B.n, 'Adherence', '97%', '']]
     .forEach((r, i) => r.forEach((v, j) => W.set(5 + i, j + 1, j === 0 && v ? Number(v) : v)));
   return Writer2.pack([W], S);
 }
@@ -66,7 +67,7 @@ const notes = p => p.evaluate(() => window.__mc.impLog().map(x => x.text).join('
     `before: A 92% (31 late minutes), B ${R.b.earned} SR (${R.b.why.join('; ')}), C ${R.c.earned} SR, D ${R.d.fin * 100}%`);
   await drop(p, f);
   const t1 = await toastText(p);
-  ok(/^Corrections for Sep 2026 from Cadence corrections - Sep 2026\.xlsx: 2 values typed by hand, 2 eligibility decisions; 3 lines not made \(see the notes\)/.test(t1), `the toast: "${t1}"`);
+  ok(/^Corrections for Sep 2026 from Cadence corrections - Sep 2026\.xlsx: 2 values typed by hand, 2 eligibility decisions; 4 lines not made \(see the notes\)/.test(t1), `the toast: "${t1}"`);
   R = { a: await row(p, A), b: await row(p, B), c: await row(p, C), d: await row(p, D) };
   ok(R.a.fin === 1 && R.a.rank === 5 && R.a.earned === 1000, `A: Tardiness 0 typed by hand, ranks ${R.a.rank}: ${R.a.fin * 100}%, ${R.a.earned} SR`);
   ok(R.b.ok && R.b.earned === 1000, `B: Eligible Yes, the senior manager's decision: ${R.b.earned} SR (the rule stays: ${JSON.stringify(await p.evaluate(() => window.__mc.rulesFor('2026-09').elig.minMonths))} months)`);
@@ -101,7 +102,7 @@ const notes = p => p.evaluate(() => window.__mc.impLog().map(x => x.text).join('
   await drop(p, f);
   const t3 = await toastText(p);
   R = { a: await row(p, A), b: await row(p, B), c: await row(p, C) };
-  ok(R.a.fin === 1 && R.b.earned === 0 && R.c.earned === 1000 && /2 values typed by hand; 5 lines not made/.test(t3), `an analyst: the typed values only ("${t3}")`);
+  ok(R.a.fin === 1 && R.b.earned === 0 && R.c.earned === 1000 && /2 values typed by hand; 6 lines not made/.test(t3), `an analyst: the typed values only ("${t3}")`);
   ok((await notes(p)).includes(`${B.n}: Eligible is decided by the senior manager or an admin`), 'Eligible is not the analyst\'s: said in Import\'s log');
   ok(!errs.length, errs.length ? 'page errors: ' + errs.join(' | ') : 'no page errors (analyst)');
   await p.context().close();
@@ -117,8 +118,8 @@ const notes = p => p.evaluate(() => window.__mc.impLog().map(x => x.text).join('
   await p.waitForSelector('#dRecog:not([hidden]) [data-ruse$="|corrections"]', { timeout: 15000 });
   const card = await p.$eval('#dRecog [data-ruse$="|corrections"]', x => x.textContent.replace(/\s+/g, ' ').trim());
   await p.click('#dRecog [data-ruse$="|corrections"]'); await p.waitForTimeout(500);
-  const t4 = await toastText(p), d4 = await row(p, D);
-  ok(/the corrections of Sep 2026/i.test(card) && /the Final % of 1 person/.test(t4) && d4.fin === 0.95, `the senior manager on a final month: "${card}" → "${t4}" (D ${d4.fin * 100}%)`);
+  const t4 = await toastText(p), d4 = await row(p, D), c4 = await row(p, C);
+  ok(/the corrections of Sep 2026/i.test(card) && /the Final % of 2 people/.test(t4) && d4.fin === 0.95 && c4.fin === 0.9, `the senior manager on a final month: "${card}" → "${t4}" (D ${d4.fin * 100}% from "95%", C ${c4.fin * 100}% from the text "0.9")`);
   const adj = await p.evaluate(() => Object.values((window.__mc.state.finals['2026-09'] || {}).adj || {}).map(a => ({ fin: a.fin, elig: a.elig, note: a.note })));
   ok(adj.some(a => a.fin === 0.95 && /^From Cadence corrections - Sep 2026\.xlsx$/.test(a.note)), `kept as the senior manager's change, with where it came from: ${JSON.stringify(adj)}`);
   ok((await notes(p)).includes(`${A.n}: Sep 2026 is final: a value typed by hand no longer changes its results`), 'on a final month a value typed by hand is not made: said in the log');

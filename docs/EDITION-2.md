@@ -1006,7 +1006,7 @@ above a header of **National ID, Name, What, Value, Why**. Each line is one entr
 |---|---|---|---|
 | a KPI's name on the person's scorecard (Tardiness, Adherence, Team Performance, Adherence (days under 95%)…) | as typed on the screen: 0, 94.35%, 89%, NA | a value typed by hand: it wins over every other source, and "How this was counted" says "(typed by hand)" | WFM, the senior manager, an admin or an analyst |
 | Eligible | Yes or No | the senior manager's decision on the month's results | the senior manager or an admin |
-| Final %, Earned SR | 100%, 952 | the senior manager's change of a final month (the Earned SR in whole SR, as on Results) | the senior manager, once the month is final |
+| Final %, Earned SR | 95% (or 95, or 0.95), 952 | the senior manager's change of a final month (the Earned SR in whole SR, as on Results) | the senior manager, once the month is final |
 
 The person is found by National ID, else by name. Import recognises the file by its sheet (Recognise a file places it too, for the
 senior manager, who has no Import). One Undo takes the whole file back. A line Cadence has already ("already in") changes nothing, so
@@ -1023,9 +1023,10 @@ another National ID in the workbook than on the roster, for the same amount.
 
 **Proof.** `test/corrfile.cjs`: the file recognised as corrections; the admin's drop types Tardiness 0 for an agent the tool counted 31
 late minutes (92% → 100%, "(typed by hand)"), Eligible Yes pays an agent the months in the job hold back (the rule stays 6 months),
-Eligible No pays one nothing, a Final % waits for the final month; three lines not made, named in Import's log; Undo, Redo, the same
+Eligible No pays one nothing, a Final % waits for the final month; four lines not made, named in Import's log; Undo, Redo, the same
 file again ("4 lines already in"); an analyst's drop types the values only; the senior manager, on a final month, through Recognise a
-file: only the Final % is new.
+file: the two Final % lines are new, "95%" and "0.9" typed as text both read as percentages (the check-up of 14 December found the
+text "0.9" read as 0.9% instead of 90%: a fraction is now read the same whether the cell holds a number or text).
 
 **Code.** `js/portal.js` (`corrRead`, `corrApply`, `tryCorrFile`), `js/recog_core.js` (the kind `corrections`), `js/recog.js` (its
 route), `js/ui3.js` (Import: a drop of corrections only keeps their own message, with its Undo).
@@ -1050,7 +1051,10 @@ under them: the Team page, the agent's panel, search, the objections, the attend
 waiting for approval. A manager's Team page says so under its heading, shows each agent's supervisor under their name, and has a
 **Supervisor** filter: everyone under them, the people they lead themselves, or one supervisor's team (the tiles and every tab follow
 it, with a chip to clear it). The senior manager, the WFM team and the admin picking that manager on the Team page see the same
-department, and the picker counts the active people under each supervisor.
+department, and the picker counts the active people under each supervisor. The other Supervisor filters (Results, the WFM team's
+Agents table) and a search for a supervisor's team take everyone under them the same way (checked on 14 December: before, they kept
+the people the supervisor leads themselves while the lists counted everyone under them); the By supervisor tables still list each
+agent once, under their own supervisor.
 
 **What stays with the people they lead.** A manager can answer an objection, correct an attendance day or approve an account anywhere
 under them, but their to-dos stay theirs: Finish my team, the one-to-ones due on My work and the month strip count the people they lead
@@ -1075,8 +1079,9 @@ workbook pays, one agent with another National ID in the workbook for the same a
 of 14), each row with its supervisor, the filter to one team (14) or to their own people (16) and back; Finish my team counts their
 16; they open the panel of, and correct a day for, an agent in a supervisor's team, can answer that agent's objection (which stays the
 supervisor's to-do) and see that agent's account waiting; a supervisor beside them can do none of it; a supervisor of agents sees
-their 14 as before; the senior manager picking the manager sees the 44 (the picker says 43 active); a pasted Teams Distribution
-changes one supervisor, with Undo and Redo.
+their 14 as before; the senior manager picking the manager sees the 44 (the picker says 43 active), and Results, the Agents table and
+a search for the manager's team hold the two supervisors' teams too; a pasted Teams Distribution changes one supervisor, with Undo
+and Redo.
 
 **Code.** `js/extras.js` (`teamAll`, `isUnder`, `spvsUnder`; `supervisors` counts everyone under; the attendance correction; the
 distribution's changes for Undo; the paste keeps its tabs), `js/portal.js` (`myTeam`, the Team page's people, the agent's panel),

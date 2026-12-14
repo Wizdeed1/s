@@ -365,7 +365,7 @@ const fMonthNow = X => (X.me ? (state.meMonth && X.months.includes(state.meMonth
 function fInScope(x, P) {
   if (P.brand && P.brand !== 'Postpaid' && (x.p.brand || '') !== P.brand) return false;
   if (P.team && (x.p.team || '') !== P.team) return false;
-  if (P.spv && x.p.spv !== P.spv.pid) return false;
+  if (P.spv && !isUnder(x.p, P.spv.pid)) return false;   // a supervisor's team: everyone under them (a manager's department)
   return true;
 }
 function fRowsK(k, X, P) { const map = rowsByPid(k); return X.people.filter(x => fInScope(x, P) && (!P.only || P.only.has(x.id))).map(x => ({ x, r: map.get(x.id) || null, I: null })).filter(o => o.r); }

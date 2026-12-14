@@ -116,7 +116,7 @@ change nothing; lines not made are named in Import's log (`test/corrfile.cjs`; d
 **Managers over supervisors (13 December 2026).** On the roster's Supervisor column a manager can lead supervisors: their account (the
 Supervisor role) then has everyone under them, each agent with their supervisor and a Supervisor filter (their own people, or one
 supervisor's team), and they can answer, correct and approve anywhere under them; Finish my team and their to-dos stay with the people
-they lead themselves. The Teams Distribution (Name, Supervisor) sets the whole org in one drop, with one Undo, and now reads a table
+they lead themselves. Picking a supervisor anywhere (the Team page, Results, the Agents table, search) means everyone under them. The Teams Distribution (Name, Supervisor) sets the whole org in one drop, with one Undo, and now reads a table
 pasted from Excel (`test/managers.cjs`; docs/EDITION-2.md).
 
 **Cadence in place of the incentive workbook (9 December 2026).** The final incentive workbook is the check, never the month's input:

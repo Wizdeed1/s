@@ -1263,7 +1263,7 @@ function applyMerge() {
   if (plan.dist) {   // one Undo puts every supervisor back as it was
     const L = applyDistribution(plan.dist.plan); mergePlan = null; closeDrawer(); $('h-confirm').textContent = 'Import roster';
     const msg = `Supervisors updated for ${plural(L.length, 'person', 'people')} from ${plan.src}`;
-    if (L.length) undoable(msg, { ...uhPatches(L), label: `Teams Distribution from ${plan.src}: ${plural(L.length, 'supervisor')} changed` }); else toast(msg);
+    if (L.length) undoable(msg, { ...uhPatches(L), label: `Teams Distribution from ${plan.src}: ${plural(L.length, 'supervisor change')}` }); else toast(msg);
     return;
   }
   const pats = [], ids = [], blank = (k, v) => (v === undefined ? (k === 'aka' ? [] : k === 'base' ? null : '') : v);   // for Undo and Redo

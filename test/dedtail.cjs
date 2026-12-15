@@ -12,7 +12,8 @@
 //    of 10); Tardy Omar 8 (5 + 3), Rayan 7 (his sheet's column once, not 7 + November's 2), Lina 0; the warnings go; kept as
 //    dednext/2026-12 (version 2, with the month before's part).
 // 3. Cleared, then the December sheet with a Schedule of 6–12 Dec only: the box says which days the Schedule does not reach; the page
-//    lists the days attended with no Sched. (17–30 Nov for Rayan, 1–3 Dec for the December sheet's people); no errors. (Friday and
+//    lists the days attended with no Sched. (17–30 Nov for Rayan, 1–3 Dec for the December sheet's people); its Timeline stops before
+//    10 Dec: that day has its Sched. but no Actual and no Diff (not an Actual of 0), and the box says so; no errors. (Friday and
 //    Saturday are everyone's days off here, so they have no shifts either.)
 // 4. November in the tool with no days: the page says 13–30 Nov are empty until its sheets are dropped in the box, then not.
 // Usage: node test/dedtail.cjs page.html outDir
@@ -95,7 +96,7 @@ const PERIOD = [...Array.from({ length: 18 }, (_, i) => [11, 13 + i]), ...Array.
   fs.writeFileSync(tNov, csv([[...head, ...Array.from({ length: 30 }, (_, i) => iso(11, i + 1))], [T.names[3], T.nids[3], 'Virgin', T.team, ...Array.from({ length: 30 }, (_, i) => (work(11, i + 1) ? 'Attend' : 'OFF'))]]));
   fs.writeFileSync(tDec, csv([[...head, ...decDays.map(d => iso(12, d))], [T.names[3], T.nids[3], 'Virgin', T.team, ...decDays.map(d => (work(12, d) ? 'Attend' : 'OFF'))]]));
   const dt = (m, d, h, mi) => `${m}/${d}/2026 ${((h + 11) % 12) + 1}:${String(mi).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`, hms = s => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-  const exports = (days, tag) => {
+  const exports = (days, tag, tlTo = () => true) => {
     const sch = [['Agent Name', 'Activity Code Name', 'Start', 'End', 'Length In Minutes']], tl = [['Agent Name', 'Start Time', 'End Time', 'Primary Status', 'Duration', 'Interval Start']];
     for (const n of [T.names[0], T.names[1], T.names[2]]) for (const [m, d] of PERIOD) {
       if (!work(m, d)) continue;
@@ -103,7 +104,7 @@ const PERIOD = [...Array.from({ length: 18 }, (_, i) => [11, 13 + i]), ...Array.
         const end = h0 * 60 + m0 + len;
         if (days(m, d)) sch.push([n, c, dt(m, d, h0, m0), dt(m, d, Math.floor(end / 60), end % 60), len]);
         const late = n === T.names[1] && m === 11 && d === 23 && h0 === 9 ? 10 : 0;   // Rayan 10 minutes late on 23 Nov
-        tl.push([n, dt(m, d, h0, m0 + late), '', c === 'On Queue' ? 'On Queue' : c, hms((len - late) * 60), dt(m, 1, 0, 0)]);
+        if (tlTo(m, d)) tl.push([n, dt(m, d, h0, m0 + late), '', c === 'On Queue' ? 'On Queue' : c, hms((len - late) * 60), dt(m, 1, 0, 0)]);
       }
     }
     const sF = path.join(out, `Activities - ${tag} (made-up).csv`), tF = path.join(out, `Agent Status Timeline - ${tag} (made-up).csv`); fs.writeFileSync(sF, csv(sch)); fs.writeFileSync(tF, csv(tl));
@@ -127,12 +128,17 @@ const PERIOD = [...Array.from({ length: 18 }, (_, i) => [11, 13 + i]), ...Array.
   await p.evaluate(() => document.getElementById('dnCard').scrollIntoView({ block: 'center' })); await p.screenshot({ path: path.join(out, 'dedtail-after.png') });
   // ---- 3. a Schedule that does not reach the whole period
   await p.click('#dnCard [data-dnclear]'); await p.waitForTimeout(400);
-  await p.setInputFiles('#dnPicker', [decF, ...exports((m, d) => m === 12 && d >= 6, '6-12 Dec')]);
+  await p.setInputFiles('#dnPicker', [decF, ...exports((m, d) => m === 12 && d >= 6, '6-12 Dec', (m, d) => !(m === 12 && d >= 10))]);
   await p.waitForFunction(() => !window.__mc.state.dnBusy && window.__mc.state.dedNext['2026-12'], null, { timeout: 30000 }); await p.waitForTimeout(500);
   C = await card(); W = await warns();
   const ns = W.find(w => /^No Sched\. on days attended/.test(w)) || '';
   ok(/The Schedule dropped \(it runs 6 Dec – 10 Dec\) has no shifts on 13 Nov – 5 Dec, 11–12 Dec: those days keep what the tool has/.test(C.msg), `the box says what the Schedule does not reach: "${C.msg.slice(0, 120)}…"`);
   ok(/17–19 Nov, 22–26 Nov, 29 Nov – 3 Dec/.test(ns) && /Omar Al Demo/.test(ns) && /Rayan Alexample/.test(ns), `the page lists the days attended with no Sched.: "${ns.slice(0, 140)}…"`);
+  // a Timeline that stops before the Schedule (here before 10 Dec): that day has its Sched. but no Actual and no Diff, not an Actual of 0
+  X = await book('short');
+  ok(/The Agent Status Timeline dropped \(it runs 15 Nov – 9 Dec\) has nothing on 13–14 Nov, 20–21 Nov, 27–28 Nov, 4–5 Dec, 10–12 Dec: those days have no Actual/.test(C.msg)
+    && X.dd('Omar Al Demo', '2026-12-10', 0) === 480 && none(X.dd('Omar Al Demo', '2026-12-10', 1)) && none(X.dd('Omar Al Demo', '2026-12-10', 2)) && X.dd('Omar Al Demo', '2026-12-09', 1) === 480 && X.dd('Omar Al Demo', '2026-12-09', 2) === 0,
+    `a day the Timeline does not reach (10 Dec): Sched. ${X.dd('Omar Al Demo', '2026-12-10', 0)}, Actual "${X.dd('Omar Al Demo', '2026-12-10', 1) ?? ''}", no Diff; 9 Dec as usual; the box says so`);
   // ---- 4. November in the tool with no days at all: the box alone gives 13–30 Nov, and the page no longer says they are empty
   await p.click('#dnCard [data-dnclear]'); await p.waitForTimeout(300);
   await p.evaluate(() => { const S = window.__mc.state; S.history['2026-11'] = { ...S.history['2026-11'], rows: [] }; S.histVer++; window.__mc.renderWs(); }); await p.waitForTimeout(300);

@@ -196,7 +196,7 @@ function dedPeriodPeople(P) {
       if (inBox) {   // the days dropped in the box win over the month in the tool (their corrections on top)
         const B = s.head ? H : BT, o = B.att.get(pid), os = B.sch.get(pid), oa = B.act.get(pid);
         if (o) d = d.map((v, i) => (o[i] != null ? o[i] : v));
-        if (os) { sc = sc.map((v, i) => (os[i] != null ? os[i] : v)); ac = ac.map((v, i) => (os[i] != null ? oa[i] : v)); inDed = true; }   // the scope is checked after
+        if (os) { sc = sc.map((v, i) => (os[i] != null ? os[i] : v)); ac = ac.map((v, i) => (os[i] != null ? (oa[i] != null ? oa[i] : v) : v)); inDed = true; }   // the scope is checked after; a day the dropped Timeline does not reach keeps the tool's Actual, if any
       }
       if (s.head && pid) { if (H.notes.get(pid)) notes.ded.push(H.notes.get(pid)); }
       else if (pid && (x || inBox)) { const nt = dnExcNote(dedEditsOf(s.k), pid, s.m, dd => dd >= s.from && dd <= s.to); if (nt) notes.ded.push(nt); }
@@ -431,24 +431,25 @@ async function dnRead(files) {
     if (gen.sch.length && gen.tl.length) {
       // each day's Sched. and Actual over the period: a day the Schedule has (anyone's shift) takes what it says; the others keep
       // what was dropped before
-      const covered = new Set(), parts = P.segs.map(sg => ({ sg, D: Core.computeDaily(gen.sch, gen.tl, sg.y, sg.m) })), who = new Set();
+      const covered = new Set(), parts = P.segs.map(sg => ({ sg, D: Core.computeDaily(gen.sch, gen.tl, sg.y, sg.m) })), who = new Set(), tlDays = dnTlDays(gen.tl);
       for (const { sg, D } of parts) for (const [, x] of D.sched) x.days.forEach((v, i) => { if (v != null && i + 1 >= sg.from && i + 1 <= sg.to) covered.add(dedDayKey({ y: sg.y, m: sg.m, d: i + 1 })); });
       for (const { sg, D } of parts) {
-        const dst = sg.head ? out : out.tail, cov = Array.from({ length: sg.n }, (_, i) => covered.has(dedDayKey({ y: sg.y, m: sg.m, d: sg.from + i })));
+        // a day the Timeline does not reach has no Actual (not 0: nobody's sign-ons are in it), so no Diff that day
+        const dst = sg.head ? out : out.tail, key = i => dedDayKey({ y: sg.y, m: sg.m, d: sg.from + i }), cov = Array.from({ length: sg.n }, (_, i) => covered.has(key(i))), tlc = Array.from({ length: sg.n }, (_, i) => tlDays.has(key(i)));
         for (const p of rosterRows()) {
           const ek = normName(normSpace(p.sys) ? p.sys : p.name), sd = D.sched.get(ek), t = D.actual.get(ek); if (!sd) continue;
           const sv = dnFit(sd.days.slice(sg.from - 1, sg.to), sg.n), av = t ? dnFit(t.days.slice(sg.from - 1, sg.to), sg.n) : Array(sg.n).fill(null);
           if (!sv.some(x => x != null)) continue;
           const os = dnFit(dst.sch[p._id], sg.n) || Array(sg.n).fill(null), oa = dnFit(dst.act[p._id], sg.n) || Array(sg.n).fill(null);
-          dst.sch[p._id] = sv.map((x, i) => (cov[i] ? x : os[i])); dst.act[p._id] = av.map((x, i) => (cov[i] ? x : oa[i])); who.add(p._id);
+          dst.sch[p._id] = sv.map((x, i) => (cov[i] ? x : os[i])); dst.act[p._id] = av.map((x, i) => (cov[i] ? (tlc[i] ? x : null) : oa[i])); who.add(p._id);
         }
       }
       done.push(`the minutes of ${plural(who.size, 'person', 'people')}`);
       // the days of the period the exports do not reach, said on the box until they are dropped again
-      const keys = P.days.map(dedDayKey), tlDays = dnTlDays(gen.tl), noS = keys.filter(k => !covered.has(k)), noT = keys.filter(k => !tlDays.has(k));
+      const keys = P.days.map(dedDayKey), noS = keys.filter(k => !covered.has(k)), noT = keys.filter(k => !tlDays.has(k));
       // (the days not in them keep the minutes the month in the tool has, if any: the page's warnings say which days still have none)
       if (noS.length) said.push(`The Schedule dropped${dnSpan(gen.sch)} has no shifts on ${dnRanges(noS)}: those days keep what the tool has, if anything (export the Schedule, Activities, for ${P.labelY} to have them all)`);
-      if (noT.length) said.push(`The Agent Status Timeline dropped${dnSpan(gen.tl)} has nothing on ${dnRanges(noT)}: those days keep what the tool has, if anything`);
+      if (noT.length) said.push(`The Agent Status Timeline dropped${dnSpan(gen.tl)} has nothing on ${dnRanges(noT)}: those days have no Actual (and no Diff) unless the tool has them (export it for ${P.labelY} to have them all)`);
     } else if (gen.sch.length || gen.tl.length) said.push(`The ${gen.sch.length ? 'Schedule' : 'Agent Status Timeline'} is in: drop the ${gen.sch.length ? 'Agent Status Timeline' : 'Schedule'} too for the minutes`);
     if (bad.length) said.push(`${bad.join(', ')}: not an attendance sheet, a Schedule or an Agent Status Timeline, so not read`);
     if (took.length) {

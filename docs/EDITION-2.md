@@ -1203,7 +1203,9 @@ the code or the docs), three causes:
 
 What the files do not cover is said, not guessed: the box says which days of the period the dropped Schedule and Timeline do not
 reach, and the page lists the days attended in the deduction's scope with no Sched. (no minutes, so no deduction those days) and
-the days filled for others but not for someone. A box filled before this version says to drop the files again.
+the days filled for others but not for someone. A day the dropped Timeline does not reach has no Actual and no Diff (not an Actual
+of 0, which would read as a day with nothing to deduct), unless the month in the tool has it. A box filled before this version says
+to drop the files again.
 
 **Proof.** `test/dedtail.cjs` (made-up people, December's period 13 Nov – 12 Dec): before anything is dropped, Tardy over the
 month before's days only (5, not the month's 17) and the page's two lists; then a sheet of the whole period, a sheet of the first

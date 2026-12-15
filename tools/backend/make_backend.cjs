@@ -258,7 +258,7 @@ async function pipeDiagram() {
       ['`agent/<person>` and its `months`, `forms`, `reply`, `sign`, `obj`', 'An agent\'s own place: profile, months, forms, their part, signatures, objections', 'That agent\'s key'],
       ['`roster/<person>`', 'One person', 'Data key'],
       ['`history/<month>`, `final/<month>`', 'Each month\'s rows; a finalized month, frozen', 'Data key'],
-      ['`att/<month>/edits/<person>`, `dednext/<month>`, `dedfix`', 'Attendance corrections and exceptions; the period\'s first days', 'Data key'],
+      ['`att/<month>/edits/<person>`, `dednext/<month>`, `dedfix`', 'Attendance corrections and exceptions; the deduction period\'s days dropped in its box (both months)', 'Data key'],
       ['`kpi/<month>`, `ksrc/<…>`, `quality/<month>`', 'The KPI values and their sources; the quality EVAL', 'Data key'],
       ['`rules/<from>`, `config/scorecards`, `config/spvcard`', 'The incentive rules and scorecards', 'Data key'],
       ['`forms/<id>`', 'One-to-one forms', 'Data key'],

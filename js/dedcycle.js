@@ -102,8 +102,11 @@ function dedSegPeople(seg) {
   const pidFor = (id, name) => { const c = Core.cleanId(id), nm = normName(name); const p = rosterRows().find(q => (c && Core.cleanId((effP(q._id) || q).nid) === c) || normName(q.name) === nm || (normSpace(q.sys) && normName(q.sys) === nm)); return p ? p._id : ''; };
   const put = (key, o) => { if (!isLegend(o.who.name)) out.set(key, o); };
   const byDay = d => (d || []).some(v => typeof v === 'number');
+  // the late minutes on the month's days and on the period's part of them (a sheet's Tardy column is the sum of its day cells: then the
+  // month's Tardy splits exactly at the period's first day)
+  const mins = d => (d || []).reduce((t, v) => t + (typeof v === 'number' ? v : 0), 0), tm = d => ({ tardyDays: mins(d), tardySeg: mins(cut(d)) });
   if (!mailShared() && r && r.y === seg.y && r.m === seg.m) {   // a monthly report dropped on the page
-    for (const x of r.att.filter(x => x.shown && x.vals)) { const pid = pidFor(x.id, x.name), d = dnFit(x.vals, ND); put(keyOf(pid, x.id, x.name), { pid, who: { id: x.id, name: x.name, brand: normSpace(x.brand), team: normSpace(x.team) }, days: cut(d), byDay: byDay(d), inDed: false }); }
+    for (const x of r.att.filter(x => x.shown && x.vals)) { const pid = pidFor(x.id, x.name), d = dnFit(x.vals, ND); put(keyOf(pid, x.id, x.name), { pid, who: { id: x.id, name: x.name, brand: normSpace(x.brand), team: normSpace(x.team) }, days: cut(d), byDay: byDay(d), ...tm(d), inDed: false }); }
     for (const x of r.ded) {
       const pid = pidFor(x.id, x.name), key = keyOf(pid, x.id, x.name), cur = out.get(key) || { pid, who: { id: x.id, name: x.name, brand: normSpace(x.brand), team: normSpace(x.team) }, days: null, byDay: false };
       put(key, { ...cur, sch: cut(x.sched), act: cut(x.act), inDed: true });
@@ -113,13 +116,14 @@ function dedSegPeople(seg) {
     for (const x of state.model) {
       if (!x.shown) continue;
       const pid = x.p._id, at = A ? A.get(pid) : null;
-      put(keyOf(pid), { pid, who: { id: idText(x.p.nid), name: x.exp, brand: normSpace(x.p.brand), team: normSpace(x.p.team) }, days: at ? cut(at.days) : null, byDay: at ? byDay(at.days) : false, tardyTot: at ? at.tardyFile : null, sch: cut(x.sch), act: cut(x.actX || x.act), inDed: !!x.inDed });
+      // the month's Tardy as the month's build counts it (Att.counts: the day cells' minutes, else the sheet's Tardy column)
+      put(keyOf(pid), { pid, who: { id: idText(x.p.nid), name: x.exp, brand: normSpace(x.p.brand), team: normSpace(x.p.team) }, days: at ? cut(at.days) : null, byDay: at ? byDay(at.days) : false, tardyTot: at ? Att.counts(at.days, at.tardyFile).tardyMin : null, ...(at ? tm(at.days) : {}), sch: cut(x.sch), act: cut(x.actX || x.act), inDed: !!x.inDed });
     }
   } else if (monthData(k)) {   // the shared history
     const pidOf = new Map([...rowsByPid(k)].map(([pid, x]) => [x, pid])), F = monthLocked(k) ? dedFixOf(k) : null;
     for (const x0 of liveRows(k)) {
       const pid = pidOf.get(x0) || '', fx = F && pid ? F.get(pid) : null, x = fx ? withEdits(x0, fx, ND, k) : x0, d = daysOfRow(x, ND);
-      put(keyOf(pid, x.id, x.n), { pid, who: { id: idText(x.id), name: x.n, brand: normSpace(x.brand), team: normSpace(x.team) }, days: cut(d), byDay: byDay(d), tardyTot: x.tardy, sch: cut(dnMinutes(x.ds)), act: cut(dnMinutes(x.da)), inDed: inDed(x) && x.ded != null });
+      put(keyOf(pid, x.id, x.n), { pid, who: { id: idText(x.id), name: x.n, brand: normSpace(x.brand), team: normSpace(x.team) }, days: cut(d), byDay: byDay(d), tardyTot: x.tardy, ...tm(d), sch: cut(dnMinutes(x.ds)), act: cut(dnMinutes(x.da)), inDed: inDed(x) && x.ded != null });
     }
   } else return null;
   return out;
@@ -128,11 +132,13 @@ function dedSegPeople(seg) {
 /** the box's record for a month's first days: dednext/<month>, or the one the 13th-to-12th version kept under the month before */
 function dnDoc(k) { const a = state.dedNext[k]; if (a && a.dm === k) return a; const b = state.dedNext[dedPrevKey(k)]; return b && !b.dm ? b : null; }
 /** { att, sch, act: Map pid -> [n] (days 1 to n of the month, what wins over the month in the tool), tard: Map pid -> minutes (the
-    Tardy column of the box's sheets), notes, src } */
+    box's sheets' Tardy for those days), dropped: Set of the people whose days were dropped here, notes, src, tail: the month before's
+    days of the period from the same box (dedTailData), v: the box's version (2 since 15 December 2026; 0 with no box) } */
 function dedHeadData(P) {
   const H = P.head, n = H.n, att = new Map(), sch = new Map(), act = new Map(), notes = new Map(), src = { att: false, ded: false, drop: false, corr: false };
   const D = dnDoc(H.k), E = monthLocked(H.k) ? dedFixOf(H.k) : (watchAttEdits(H.k), attEditsOf(H.k));
   const tard = new Map(Object.entries((D && D.tard) || {}).filter(([, v]) => +v > 0).map(([pid, v]) => [pid, +v]));
+  const dropped = new Set(Object.entries((D && D.att) || {}).filter(([, v]) => Array.isArray(v) && v.some(x => x != null)).map(([pid]) => pid));
   if (D) {
     for (const [pid, v] of Object.entries(D.att || {})) { const w = dnFit(v, n); if (w.some(x => x != null)) { att.set(pid, w); src.att = src.drop = true; } }
     for (const [pid, v] of Object.entries(D.sch || {})) {
@@ -147,14 +153,35 @@ function dedHeadData(P) {
     if (any) { att.set(pid, cur); src.att = src.corr = true; }
     const note = dnExcNote(E, pid, H.m, d => d <= n); if (note) notes.set(pid, note);
   }
-  return { att, sch, act, tard, notes, src };
+  return { att, sch, act, tard, dropped, notes, src, tail: dedTailData(P, D), v: D ? +D.v || 1 : 0 };
+}
+/** the month before's days of the period (13–30 Nov in December's) from the files dropped in the box, the corrections for those days on
+    top (the deduction's own once that month is final): { att, sch, act: Map pid -> [tail.n], tard: Map pid -> the late minutes on those
+    days, tcol: Map pid -> a sheet's whole-month Tardy column (its late minutes not on its day cells), dropped: Set } or null */
+function dedTailData(P, D) {
+  const T = P.tail, B = D && D.tail; if (!T || !B || B.k !== T.k || +B.from !== T.from) return null;
+  const n = T.n, E = monthLocked(T.k) ? dedFixOf(T.k) : (watchAttEdits(T.k), attEditsOf(T.k));
+  const att = new Map(), sch = new Map(), act = new Map(), dropped = new Set();
+  for (const [pid, v] of Object.entries(B.att || {})) {
+    const w = dnFit(v, n); if (!w || !w.some(x => x != null)) continue;
+    const ed = E && E.get(pid);
+    if (ed && ed.days) for (const [d, e] of Object.entries(ed.days)) { const i = +d - T.from; if (i >= 0 && i < n && e) w[i] = editedDay(w[i], e); }
+    att.set(pid, w); dropped.add(pid);
+  }
+  for (const [pid, v] of Object.entries(B.sch || {})) {
+    const s = dnFit(v, n), a = dnFit((B.act || {})[pid], n) || Array(n).fill(null), X = E ? excOfEdits(E.get(pid), T.m) : null;   // an exception's minutes count as worked
+    if (!s || !s.some(x => x != null)) continue;
+    sch.set(pid, s); act.set(pid, s.map((x, i) => (x != null ? (X ? excAct(x, a[i], X.exc[T.from - 1 + i]) : a[i]) : null)));
+  }
+  const num = o => new Map(Object.entries(o || {}).filter(([, v]) => v != null && Number.isFinite(+v)).map(([pid, v]) => [pid, +v]));
+  return { att, sch, act, tard: num(B.tard), tcol: num(B.tcol), dropped };
 }
 // ---------------------------------------------------------------- everyone over the period
 /** [{ key, pid, who, days: [P.n], sch, act, inDed, notes: { att: [], ded: [] }, noMin: [month] }], with the period's sources */
 function dedPeriodPeople(P) {
   const parts = P.segs.map(s => ({ s, M: dedSegPeople(s) })), H = dedHeadData(P), keys = new Map();
   for (const { M } of parts) if (M) for (const [key, x] of M) keys.set(key, { pid: x.pid, who: x.who });   // the latest month's brand and team
-  for (const pid of new Set([...H.att.keys(), ...H.sch.keys()])) {   // someone with days only in the box (a joiner): from the roster
+  for (const pid of new Set([...H.att.keys(), ...H.sch.keys(), ...(H.tail ? [...H.tail.att.keys(), ...H.tail.sch.keys()] : [])])) {   // someone with days only in the box (a joiner): from the roster
     const key = 'p:' + pid; if (keys.has(key)) continue;
     const p = effP(pid); if (!p || isLegend(p.name)) continue;
     keys.set(key, { pid, who: { id: idText(p.nid), name: p.name, brand: normSpace(p.brand), team: normSpace(p.team) } });
@@ -165,27 +192,50 @@ function dedPeriodPeople(P) {
     for (const { s, M } of parts) {
       const x = M ? M.get(key) : null, pid = base.pid, nul = () => Array(s.n).fill(null);
       let d = x && x.days ? x.days.slice() : nul(), sc = x && x.sch ? x.sch.slice() : nul(), ac = x && x.act ? x.act.slice() : nul();
-      if (s.head && pid) {
-        const o = H.att.get(pid), os = H.sch.get(pid), oa = H.act.get(pid);
+      const BT = !s.head && pid && H.tail ? H.tail : null, inBox = s.head ? !!pid && (H.att.has(pid) || H.sch.has(pid)) : !!BT && (BT.att.has(pid) || BT.sch.has(pid));
+      if (inBox) {   // the days dropped in the box win over the month in the tool (their corrections on top)
+        const B = s.head ? H : BT, o = B.att.get(pid), os = B.sch.get(pid), oa = B.act.get(pid);
         if (o) d = d.map((v, i) => (o[i] != null ? o[i] : v));
         if (os) { sc = sc.map((v, i) => (os[i] != null ? os[i] : v)); ac = ac.map((v, i) => (os[i] != null ? oa[i] : v)); inDed = true; }   // the scope is checked after
-        if (H.notes.get(pid)) notes.ded.push(H.notes.get(pid));
-      } else if (x && pid) { const nt = dnExcNote(dedEditsOf(s.k), pid, s.m, dd => dd >= s.from && dd <= s.to); if (nt) notes.ded.push(nt); }
-      if (x && x.inDed) inDed = true;
-      // Tardy, from the sheets' Tardy column only: the month's first days from the box's sheets; the month before from its total in
-      // the tool, less what its own deduction counted of its first days (its box)
-      if (s.head) { if (pid && H.tard.has(pid)) tardy += H.tard.get(pid); }
-      else if (x && +x.tardyTot > 0) {
-        const B = pid ? dnDoc(s.k) : null, before = B && B.tard && +B.tard[pid] > 0 ? +B.tard[pid] : 0, add = Math.max(0, Math.round(+x.tardyTot - before));
-        tardy += add;
-        if (before) notes.att.push(`${MON[s.m - 1]}'s Tardy column ${x.tardyTot} min, less ${before} min of its first days counted in ${MON[s.m - 1]}'s deduction: ${add} min`);
       }
-      if (x && x.inDed && !(x.sch && x.sch.some(v => v != null))) noMin.push(MON[s.m - 1]);
+      if (s.head && pid) { if (H.notes.get(pid)) notes.ded.push(H.notes.get(pid)); }
+      else if (pid && (x || inBox)) { const nt = dnExcNote(dedEditsOf(s.k), pid, s.m, dd => dd >= s.from && dd <= s.to); if (nt) notes.ded.push(nt); }
+      if (x && x.inDed) inDed = true;
+      tardy += dedSegTardy(s, x, pid, H, notes);
+      const boxMin = s.head ? !!pid && H.sch.has(pid) : !!BT && BT.sch.has(pid);
+      if (x && x.inDed && !boxMin && !(x.sch && x.sch.some(v => v != null))) noMin.push(MON[s.m - 1]);
       days.push(...d); sch.push(...sc); act.push(...ac);
     }
     out.push({ key, pid: base.pid, who: base.who, days, sch, act, inDed, notes, noMin, tardy });
   }
   return out;
+}
+/** a person's Tardy over one part of the period (the month before's days, or the month's first days), as the WFM team's sheets count
+    it: their Tardy column, which is the sum of the late minutes typed on the days, counted over the period's days only.
+    - Dropped in the box (the person's sheets for those days): the late minutes on the period's days, worked out when the sheets were
+      read (dnTardyOf); a sheet with its late minutes only in its Tardy column: that column (a whole month's, for the month before:
+      less what that month's own deduction counted of its first days).
+    - Else the month in the tool: the late minutes on the period's days when its Tardy is the sum of its day cells (the split is
+      exact); else its Tardy total (the month before's less what its own deduction counted of its first days: its box) */
+function dedSegTardy(s, x, pid, H, notes) {
+  const M = MON[s.m - 1];
+  const lessFirst = (col, what) => {
+    const B = pid ? dnDoc(s.k) : null, before = B && B.tard && +B.tard[pid] > 0 ? +B.tard[pid] : 0, add = Math.max(0, Math.round(col - before));
+    if (before) notes.att.push(`${what} ${col} min, less ${before} min of its first days counted in ${M}'s deduction: ${add} min`);
+    return add;
+  };
+  if (s.head) {
+    if (pid && (H.dropped.has(pid) || H.tard.has(pid))) return H.tard.get(pid) || 0;
+  } else if (pid && H.tail && H.tail.dropped.has(pid)) {
+    if (H.tail.tard.has(pid)) return Math.round(H.tail.tard.get(pid));
+    if (H.tail.tcol.has(pid)) return lessFirst(H.tail.tcol.get(pid), `${M}'s Tardy column`);
+    return 0;
+  }
+  if (!x) return 0;
+  const tot = +x.tardyTot || 0, byDays = Math.round(+x.tardyDays || 0);
+  if (byDays > 0 && Math.abs(byDays - tot) < 1) return Math.round(+x.tardySeg || 0);   // the day cells add up to the month's Tardy: the period's days only
+  if (!(tot > 0)) return 0;
+  return s.head ? Math.round(tot) : lessFirst(tot, `${M}'s Tardy column`);
 }
 /** a person's deduction over the period, as the workbook's Total (min): each day's Sched. - Actual (0 when Actual is 0); null with no minutes */
 function dedTotal(x) {
@@ -220,15 +270,23 @@ function dedPeriodMail() {
   const rows = D.people.map(x => ({ id: idText(x.who.id), name: x.who.name, brand: x.who.brand, team: x.who.team, onRoster: !!x.pid, shown: true, filled: x.days.some(v => v != null),
     days: x.days.map((v, i) => (v === 'Absent' ? keys[i] : null)).filter(Boolean) })).filter(a => a.days.length && absScopeOk(a)).sort((a, b) => a.name.localeCompare(b.name));
   const legend = [...new Set(P.segs.flatMap(s => { const M = monthData(s.k); return M ? M.rows.filter(r => isLegend(r.n)).map(r => normSpace(r.n)) : []; }))];
-  return { P, ded, abs: { rows, dates: [...new Set(rows.flatMap(a => a.days))].sort() }, noMin: D.ded.filter(x => /No minutes by day/.test(x.note || '')).map(x => x.name), legend, filled: D.people.some(x => x.days.some(v => v != null)) };
+  // nothing missing without a word: the days someone in the deduction's scope attended with no Sched. for them (no minutes, so no
+  // deduction those days), and the days of the Attendance Report filled for others but not for someone
+  const set = state.settings, scopeOk = w => set.dedBrands.includes(normSpace(w.brand)) && set.dedTeams.includes(normSpace(w.team)), work = v => v === 'Attend' || typeof v === 'number';
+  const noSch = new Map();
+  for (const x of D.people) if (scopeOk(x.who)) x.days.forEach((v, i) => { if (work(v) && (x.sch || [])[i] == null) { if (!noSch.has(keys[i])) noSch.set(keys[i], new Set()); noSch.get(keys[i]).add(x.who.name); } });
+  const filledI = keys.map((_, i) => D.att.some(a => a.days[i] != null));
+  const gaps = D.att.map(a => ({ name: a.name, team: a.team, miss: keys.filter((k, i) => filledI[i] && a.days[i] == null) })).filter(g => g.miss.length).sort((a, b) => b.miss.length - a.miss.length || a.name.localeCompare(b.name));
+  return { P, ded, abs: { rows, dates: [...new Set(rows.flatMap(a => a.days))].sort() }, noMin: D.ded.filter(x => /No minutes by day/.test(x.note || '')).map(x => x.name), legend, filled: D.people.some(x => x.days.some(v => v != null)),
+    noSched: { days: [...noSch.keys()].sort(), people: [...new Set([...noSch.values()].flatMap(z => [...z]))].sort() }, gaps };
 }
 /** what the email page says about the period: what is not in yet, and what was left out (M: the email's tables, dedPeriodMail) */
 function dedPeriodWarns(y, m, M = dedPeriodMail()) {
   const P = dedPeriod(y, m), H = dedHeadData(P), w = [], hm = MONTH_LONG[P.head.m - 1], today = todayIso(), last = dedDayKey(P.last);
   if (P.tail) {
-    const T = dedSegPeople(P.tail), tm = MONTH_LONG[P.tail.m - 1];
-    if (!T) w.push(`The period runs ${P.label}: ${tm} ${P.tail.y} is not in the shared history, so ${segLabel(P.tail)} are empty in the email and its workbook.`);
-    else if (![...T.values()].some(x => x.days && x.days.some(v => v != null))) w.push(`No attendance in ${tm} ${P.tail.y} yet, so ${segLabel(P.tail)} are empty.`);
+    const T = dedSegPeople(P.tail), tm = MONTH_LONG[P.tail.m - 1], boxA = !!H.tail && H.tail.att.size > 0, boxS = !!H.tail && H.tail.sch.size > 0;   // the box can have those days too
+    if (!T && !boxA && !boxS) w.push(`The period runs ${P.label}: ${tm} ${P.tail.y} is not in the shared history, so ${segLabel(P.tail)} are empty in the email and its workbook. Drop its sheets, Schedule and Agent Status Timeline in the box below.`);
+    else if (!boxA && !(T && [...T.values()].some(x => x.days && x.days.some(v => v != null)))) w.push(`No attendance in ${tm} ${P.tail.y} yet, so ${segLabel(P.tail)} are empty.`);
   }
   const hp = dedSegPeople(P.head), hAtt = H.src.att || (hp && [...hp.values()].some(x => x.days && x.days.some(v => v != null)));
   const hMin = H.src.ded || (hp && [...hp.values()].some(x => x.sch && x.sch.some(v => v != null)));
@@ -237,6 +295,9 @@ function dedPeriodWarns(y, m, M = dedPeriodMail()) {
   if (today <= last) w.push(`The period ends on ${P.last.d} ${MON[P.last.m - 1]}: what is not in yet shows empty until then.`);
   if (M.noMin.length) w.push(`No minutes by day for ${plural(M.noMin.length, 'person', 'people')} in a month of the period (saved before each day's minutes were kept): their deduction counts only the days with minutes (${M.noMin.slice(0, 6).join(', ')}${M.noMin.length > 6 ? ' and more' : ''}).`);
   if (M.legend.length) w.push(`Left out, not people: ${M.legend.slice(0, 10).map(n => `"${n}"`).join(', ')} (day codes or headings from an attendance sheet). Remove them from the roster in People.`);
+  const NS = M.noSched, st = state.settings, scope = `${(st.dedBrands || []).join(', ')} · ${(st.dedTeams || []).join(', ')}`;
+  if (NS && NS.days.length) w.push(`No Sched. on days attended: ${dnRanges(NS.days)}, for ${plural(NS.people.length, 'person', 'people')} in ${scope} (${NS.people.slice(0, 5).join(', ')}${NS.people.length > 5 ? ` and ${NS.people.length - 5} more` : ''}), so the Monthly Deduction has no minutes those days. Drop a Schedule (Activities) and an Agent Status Timeline that cover them in the box below.`);
+  if (M.gaps && M.gaps.length) w.push(`Days of ${P.label} not filled for ${plural(M.gaps.length, 'person', 'people')} though filled for others: ${M.gaps.slice(0, 5).map(g => `${g.name}${g.team ? ` (${g.team})` : ''} ${dnRanges(g.miss)}`).join('; ')}${M.gaps.length > 5 ? ` and ${M.gaps.length - 5} more` : ''}. Drop their sheets in the box below.`);
   return w;
 }
 // ---------------------------------------------------------------- the box on the email page: the period and the month's first days
@@ -263,7 +324,10 @@ function renderDedNext() {
   let tailLi = '';
   if (P.tail) {
     const T = dedSegPeople(P.tail), TM = MONTH_LONG[P.tail.m - 1], src = mailShared() || !(state.wb && state.wb.report && state.wb.report.m === P.tail.m) ? ' in the tool' : ` (${state.wb.name})`;
-    tailLi = li(!!T, segLabel(P.tail), T ? `From ${TM}${src}${monthLocked(P.tail.k) ? `; ${TM} is final, so corrections for these days count for the deduction only` : ''}` : `${TM} ${P.tail.y} is not in the shared history`);
+    const BT = H.tail, nA = BT ? BT.att.size : 0, nS = BT ? BT.sch.size : 0, fin = monthLocked(P.tail.k) ? `; ${TM} is final, so corrections for these days count for the deduction only` : '';
+    const drop = [nA ? `${plural(nA, 'person', 'people')}'s attendance` : '', nS ? `${plural(nS, 'person', 'people')}'s minutes` : ''].filter(Boolean).join(' and ');
+    const tHas = !!T && [...T.values()].some(x => (x.days && x.days.some(v => v != null)) || (x.sch && x.sch.some(v => v != null)));
+    tailLi = li(!!T || !!(nA || nS), segLabel(P.tail), drop ? `From the files dropped here (${drop})${tHas ? `; ${TM}${src} for the rest` : ''}${fin}` : T ? `From ${TM}${src}${fin}` : `${TM} ${P.tail.y} is not in the shared history: drop its sheets, Schedule and Agent Status Timeline below`);
   }
   const attTxt = H.src.drop && D && Object.keys(D.att || {}).length ? `${plural(Object.keys(D.att).length, 'person', 'people')} from ${plural(kinds('attendance'), 'sheet')} dropped here${hpAtt ? `; ${NM} in the tool for the rest` : ''}`
     : hpAtt ? `From ${NM} in the tool` : H.src.corr ? 'From the corrections made for those days' : `Not in yet: drop the supervisors' ${NM} attendance sheets below`;
@@ -274,8 +338,9 @@ function renderDedNext() {
     <p class="hint">${esc(MONTH_LONG[m - 1])}'s email and its workbook run <b>${esc(P.label)}</b> (Settings › Deduction period: from the ${esc(ordinal(dedDaysSet().F))} of the month before to the ${esc(ordinal(dedDaysSet().T))}). The workbook's Attendance Report has ${esc(set.dedBrands.join(', ') || 'no brand')}, every team; its Monthly Deduction ${esc(set.dedBrands.join(', ') || '–')} · ${esc(set.dedTeams.join(', ') || '–')}.</p>
     <ul class="dnlist">${tailLi}${li(hpAtt || H.src.att, `${segLabel(P.head)} · attendance`, attTxt)}${li(hpMin || H.src.ded, `${segLabel(P.head)} · deduction minutes`, dedTxt)}</ul>
     ${dnCan() ? `<div class="drop small" data-ddrop role="button" tabindex="0" aria-describedby="dnHelp"${state.dnBusy ? ' aria-busy="true"' : ''}>
-      <strong>${state.dnBusy ? 'Reading…' : `Drop ${esc(NM)}'s sheets`}</strong><span id="dnHelp">The supervisors' attendance sheets (Excel), and for the minutes the Schedule and the Agent Status Timeline. Only ${esc(segLabel(P.head))} is read.</span></div>` : ''}
+      <strong>${state.dnBusy ? 'Reading…' : `Drop ${esc(NM)}'s sheets`}</strong><span id="dnHelp">The supervisors' attendance sheets (Excel), and for the minutes the Schedule and the Agent Status Timeline. Every day of ${esc(P.label)} they have is read.</span></div>` : ''}
     ${D && files.length ? `<p class="hint dnfiles">${esc(files.map(f => f.name).join(', '))} · ${esc(D.by || '')}${D.at ? `, ${esc(fmtWhen(D.at))}` : ''}</p>${un}${dnCan() ? '<button type="button" class="linkbtn" data-dnclear>Clear what was dropped here</button>' : ''}` : ''}
+    ${D && files.length && !(+D.v >= 2) ? '<p class="hint warnline">Dropped before 15 December: drop the files again, so the month before\'s days are read from them too and Tardy counts only the period\'s days.</p>' : ''}
     ${state.dnMsg ? `<p class="hint dnmsg" role="status">${esc(state.dnMsg)}</p>` : ''}`;
 }
 /** a day of the month's first days for the Corrections box (Now): the dropped day with its correction; undefined when nothing was dropped */
@@ -286,8 +351,45 @@ function dnNow(pid, k, day) {
   const E = attEditsOf(k), e = E && E.get(pid) && E.get(pid).days ? E.get(pid).days[day] : null;
   return e ? editedDay(v, e) : v;
 }
-/** the dropped files: the supervisors' sheets give the month's first days (merged as Import merges a month's sheets), the Schedule
-    and the Agent Status Timeline their minutes (both are needed: Actual is what was signed on inside the schedule) */
+/** a person's Tardy from the sheets dropped in the box, for each part of the period: ah, at = the person in the attendance merge of
+    the month and of the month before (Att.merge: days, dayTardy, tardyCol, srcs). A sheet's Tardy column is the sum of the late
+    minutes typed on its day cells (=SUM over its days): when they add up, each part counts the late minutes on its own days of the
+    period, wherever a sheet starts and ends (a sheet of the whole period is split at the month, a month's tab at the period's first
+    day). A sheet with its late minutes only in its Tardy column: that column (a sheet of the whole period once, with the month's
+    days; a whole month's tab of the month before as tcol, less what that month's own deduction counted of its first days)
+    -> { head, tail, tcol } (null: nothing for that part) */
+function dnTardyOf(ah, at, n, Tl) {
+  const sum = (d, a, b) => (d || []).slice(a, b).reduce((t, v) => t + (typeof v === 'number' ? v : 0), 0), r = { head: null, tail: null, tcol: null };
+  const adds = a => a.tardyCol == null || Math.abs((a.dayTardy || 0) - a.tardyCol) < 1;   // no Tardy column, or it is the day cells' sum
+  if (ah && at && Tl && ah.tardyCol != null && at.tardyCol != null && (ah.srcs || []).some(x => (at.srcs || []).includes(x))) {   // one sheet over both months
+    const col = Math.max(ah.tardyCol, at.tardyCol);
+    if (Math.abs((ah.dayTardy || 0) + (at.dayTardy || 0) - col) < 1) { r.head = sum(ah.days, 0, n); r.tail = sum(at.days, Tl.from - 1, Tl.to); }
+    else { r.head = col; r.tail = 0; }   // its late minutes only in its Tardy column: the period's, counted once
+    return r;
+  }
+  if (ah) r.head = adds(ah) ? sum(ah.days, 0, n) : ah.tardyCol;
+  if (at && Tl) { if (adds(at)) r.tail = sum(at.days, Tl.from - 1, Tl.to); else r.tcol = at.tardyCol; }
+  return r;
+}
+/** the days (2026-11-13) an export has anything on, and its span in words (" (it runs 1 Nov – 13 Nov)") */
+const dnDay = t => { const d = new Date(t); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`; };
+const dnTlDays = dets => new Set(dets.flatMap(d => (d.data.segs || []).map(x => dnDay(x.s))));
+function dnSpan(dets) {
+  let a = Infinity, z = -Infinity; for (const d of dets) for (const x of d.data.segs || []) { if (x.s < a) a = x.s; if (x.s > z) z = x.s; }
+  if (!Number.isFinite(a)) return '';
+  const lab = t => { const d = new Date(t); return `${d.getUTCDate()} ${MON[d.getUTCMonth()]}`; };
+  return ` (it runs ${lab(a)} – ${lab(z)})`;
+}
+/** days as runs: "15–30 Nov, 1–5 Dec" (a run over two months: "28 Nov – 3 Dec") */
+function dnRanges(keys) {
+  const L = [...new Set(keys)].sort(), runs = [];
+  const next = k => { const d = new Date(k + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
+  for (const k of L) { const r = runs[runs.length - 1]; if (r && next(r[1]) === k) r[1] = k; else runs.push([k, k]); }
+  const part = k => ({ m: +k.slice(5, 7), d: +k.slice(8, 10) });
+  return runs.map(([a, z]) => { const A = part(a), Z = part(z); return a === z ? `${A.d} ${MON[A.m - 1]}` : A.m === Z.m ? `${A.d}–${Z.d} ${MON[A.m - 1]}` : `${A.d} ${MON[A.m - 1]} – ${Z.d} ${MON[Z.m - 1]}`; }).join(', ');
+}
+/** the dropped files: the supervisors' sheets give every day of the period they have (merged as Import merges a month's sheets), the
+    Schedule and the Agent Status Timeline their minutes (both are needed: Actual is what was signed on inside the schedule) */
 async function dnRead(files) {
   if (!files.length || state.dnBusy || !dnCan()) return;
   const { y, m } = mailMonth(), P = dedPeriod(y, m), Hd = P.head, n = Hd.n, NM = MONTH_LONG[Hd.m - 1];
@@ -301,28 +403,52 @@ async function dnRead(files) {
       a.forEach(d => att.push({ ...d, file: f.name })); if (s.length) gen.sch = s; if (t.length) gen.tl = t;
       took.push({ name: f.name, kind: a.length ? 'attendance' : s.length ? 'schedule' : 'timeline' });
     }
-    const prev = dnDoc(Hd.k) || {}, out = { k: Hd.k, dm: Hd.k, at: new Date().toISOString(), by: whoNow(), files: [...(prev.files || []).filter(f => !took.some(x => x.name === f.name)), ...took],
-      att: { ...(prev.att || {}) }, tard: { ...(prev.tard || {}) }, sch: { ...(prev.sch || {}) }, act: { ...(prev.act || {}) }, unmatched: [...(prev.unmatched || [])] };
+    // every day of the period the files have: the month's first days and the month before's (a sheet of the whole period, each
+    // month's tab, the Schedule and the Agent Status Timeline over both months); what was dropped before stays for the days not in these
+    const prev = dnDoc(Hd.k) || {}, Tl = P.tail, pt = Tl && prev.tail && prev.tail.k === Tl.k && +prev.tail.from === Tl.from ? prev.tail : null;
+    const out = { k: Hd.k, dm: Hd.k, v: 2, at: new Date().toISOString(), by: whoNow(), files: [...(prev.files || []).filter(f => !took.some(x => x.name === f.name)), ...took],
+      att: { ...(prev.att || {}) }, tard: { ...(prev.tard || {}) }, sch: { ...(prev.sch || {}) }, act: { ...(prev.act || {}) }, unmatched: [...(prev.unmatched || [])],
+      ...(Tl ? { tail: { k: Tl.k, from: Tl.from, to: Tl.to, att: { ...((pt && pt.att) || {}) }, tard: { ...((pt && pt.tard) || {}) }, tcol: { ...((pt && pt.tcol) || {}) }, sch: { ...((pt && pt.sch) || {}), }, act: { ...((pt && pt.act) || {}) } } } : {}) };
     const said = [], done = [];   // what went wrong stays on the box; what was read is said once
+    const keep = (o, pid, v, len) => { const old = dnFit(o[pid], len) || Array(len).fill(null); o[pid] = v.map((x, i) => (x != null ? x : old[i])); };
     if (att.length) {
-      const R = Att.merge(att, rosterRows(), { y: Hd.y, m: Hd.m, links: state.attLinks });
-      let people = 0;
-      for (const [pid, a] of R.byPerson) {
-        const v = dnFit(a.days, n); if (!v.some(x => x != null)) continue; const old = dnFit(out.att[pid], n) || Array(n).fill(null); out.att[pid] = v.map((x, i) => (x != null ? x : old[i])); people++;
-        if (a.tardyCol != null) out.tard[pid] = +a.tardyCol;   // the sheet's Tardy column: the deduction's Tardy
+      const R = Att.merge(att, rosterRows(), { y: Hd.y, m: Hd.m, links: state.attLinks }), RT = Tl ? Att.merge(att, rosterRows(), { y: Tl.y, m: Tl.m, links: state.attLinks }) : null;
+      let people = 0, tpeople = 0;
+      for (const [pid, a] of R.byPerson) { const v = dnFit(a.days, n); if (!v.some(x => x != null)) continue; keep(out.att, pid, v, n); people++; }
+      if (RT) for (const [pid, a] of RT.byPerson) { const v = dnFit(a.days.slice(Tl.from - 1, Tl.to), Tl.n); if (!v.some(x => x != null)) continue; keep(out.tail.att, pid, v, Tl.n); tpeople++; }
+      // each part's Tardy from the sheets: the late minutes on the period's days (dnTardyOf)
+      for (const pid of new Set([...R.byPerson.keys(), ...(RT ? RT.byPerson.keys() : [])])) {
+        const T = dnTardyOf(R.byPerson.get(pid), RT ? RT.byPerson.get(pid) : null, n, Tl);
+        if (T.head != null) out.tard[pid] = T.head;
+        if (Tl && (T.tail != null || T.tcol != null)) { delete out.tail.tard[pid]; delete out.tail.tcol[pid]; if (T.tail != null) out.tail.tard[pid] = T.tail; else out.tail.tcol[pid] = T.tcol; }
       }
-      out.unmatched = [...new Set([...out.unmatched, ...R.unmatched.map(u => normSpace(u.name || u.idRaw)).filter(x => x && !isLegend(x))])].slice(0, 200);
-      const used = R.files.filter(f => f.used);
-      if (used.length) done.push(`1–${n} ${MON[Hd.m - 1]} for ${plural(people, 'person', 'people')}`); else said.push(`No days of ${NM} in the sheets (${R.files.map(f => f.reason).filter(Boolean)[0] || 'no dates'})`);
+      const un = [...R.unmatched, ...(RT ? RT.unmatched : [])];
+      out.unmatched = [...new Set([...out.unmatched, ...un.map(u => normSpace(u.name || u.idRaw)).filter(x => x && !isLegend(x))])].slice(0, 200);
+      if (tpeople) done.push(`${segLabel(Tl)} for ${plural(tpeople, 'person', 'people')}`);
+      if (people) done.push(`${segLabel(Hd)} for ${plural(people, 'person', 'people')}`);
+      if (!people && !tpeople) said.push(`No days of ${P.label} in the sheets (${[...R.files, ...(RT ? RT.files : [])].map(f => f.reason).filter(Boolean)[0] || 'no dates'})`);
     }
     if (gen.sch.length && gen.tl.length) {
-      const D = Core.computeDaily(gen.sch, gen.tl, Hd.y, Hd.m); let people = 0;
-      for (const p of rosterRows()) {
-        const ek = normName(normSpace(p.sys) ? p.sys : p.name), s = D.sched.get(ek), t = D.actual.get(ek); if (!s) continue;
-        const sv = dnFit(s.days, n); if (!sv.some(x => x != null)) continue;
-        out.sch[p._id] = sv; out.act[p._id] = dnFit(t ? t.days : null, n) || Array(n).fill(null); people++;
+      // each day's Sched. and Actual over the period: a day the Schedule has (anyone's shift) takes what it says; the others keep
+      // what was dropped before
+      const covered = new Set(), parts = P.segs.map(sg => ({ sg, D: Core.computeDaily(gen.sch, gen.tl, sg.y, sg.m) })), who = new Set();
+      for (const { sg, D } of parts) for (const [, x] of D.sched) x.days.forEach((v, i) => { if (v != null && i + 1 >= sg.from && i + 1 <= sg.to) covered.add(dedDayKey({ y: sg.y, m: sg.m, d: i + 1 })); });
+      for (const { sg, D } of parts) {
+        const dst = sg.head ? out : out.tail, cov = Array.from({ length: sg.n }, (_, i) => covered.has(dedDayKey({ y: sg.y, m: sg.m, d: sg.from + i })));
+        for (const p of rosterRows()) {
+          const ek = normName(normSpace(p.sys) ? p.sys : p.name), sd = D.sched.get(ek), t = D.actual.get(ek); if (!sd) continue;
+          const sv = dnFit(sd.days.slice(sg.from - 1, sg.to), sg.n), av = t ? dnFit(t.days.slice(sg.from - 1, sg.to), sg.n) : Array(sg.n).fill(null);
+          if (!sv.some(x => x != null)) continue;
+          const os = dnFit(dst.sch[p._id], sg.n) || Array(sg.n).fill(null), oa = dnFit(dst.act[p._id], sg.n) || Array(sg.n).fill(null);
+          dst.sch[p._id] = sv.map((x, i) => (cov[i] ? x : os[i])); dst.act[p._id] = av.map((x, i) => (cov[i] ? x : oa[i])); who.add(p._id);
+        }
       }
-      done.push(`the minutes of ${plural(people, 'person', 'people')}`);
+      done.push(`the minutes of ${plural(who.size, 'person', 'people')}`);
+      // the days of the period the exports do not reach, said on the box until they are dropped again
+      const keys = P.days.map(dedDayKey), tlDays = dnTlDays(gen.tl), noS = keys.filter(k => !covered.has(k)), noT = keys.filter(k => !tlDays.has(k));
+      // (the days not in them keep the minutes the month in the tool has, if any: the page's warnings say which days still have none)
+      if (noS.length) said.push(`The Schedule dropped${dnSpan(gen.sch)} has no shifts on ${dnRanges(noS)}: those days keep what the tool has, if anything (export the Schedule, Activities, for ${P.labelY} to have them all)`);
+      if (noT.length) said.push(`The Agent Status Timeline dropped${dnSpan(gen.tl)} has nothing on ${dnRanges(noT)}: those days keep what the tool has, if anything`);
     } else if (gen.sch.length || gen.tl.length) said.push(`The ${gen.sch.length ? 'Schedule' : 'Agent Status Timeline'} is in: drop the ${gen.sch.length ? 'Agent Status Timeline' : 'Schedule'} too for the minutes`);
     if (bad.length) said.push(`${bad.join(', ')}: not an attendance sheet, a Schedule or an Agent Status Timeline, so not read`);
     if (took.length) {

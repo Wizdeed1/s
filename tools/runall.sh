@@ -50,6 +50,7 @@ absgrid|$PAGE|$OUT
 weekly|$PAGE|$OUT
 attupd|$PAGE|$OUT
 dedcycle|$PAGE|$OUT
+dedtail|$PAGE|$OUT
 legend|$PAGE|$EX|$OUT
 perfrev|$PAGE|$OUT
 viewas|$PAGE|$OUT

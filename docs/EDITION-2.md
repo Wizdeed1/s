@@ -1189,6 +1189,32 @@ trend; Postpaid without a brand logo (these checks fail on the house look); the 
 brand's where the template places it (this check fails with the official logos). The deck passes the PowerPoint schema checks; drawn
 with LibreOffice it matches the template slide by slide, the logos included.
 
+## After the six phases · the deduction period read whole, Tardy over its own days (15 December 2026)
+
+The analyst sent a month's MC Monthly Deduction with the sheets and exports behind it: days of the month before were empty in
+both sheets and Tardy did not match the team's sheets. Checked with the tool's own reader (privately; nothing from the files is in
+the code or the docs), three causes:
+
+| Cause | What it did | Now |
+|---|---|---|
+| The box read only the month's first days | The month before's days of the period came only from that month as saved in the tool; a month saved with a short Schedule, or with a team's sheet not complete yet, left them empty, though the files dropped in the box had them | The box reads every day of the period the dropped files have: the supervisors' sheets (a sheet of the whole period, each month's tab), the Schedule and the Agent Status Timeline for both months. What is dropped wins over the month in the tool, the corrections for those days on top (a final month's: the deduction's own); kept in `dednext/<month>` with the month before's part (`tail`, version 2) |
+| A sheet of the whole period counted twice | Its Tardy column (the whole period) was taken as the month's first days, and the month before's minutes were added again from the tool | A sheet's Tardy column is the sum of its day cells (=SUM over its days): each part of the period counts the late minutes on its own days, so a sheet of the whole period is split at the month and counts once |
+| The month before less what its deduction counted | The month before's Tardy column less its own box: minutes of its first days typed after its deduction was made were counted in the next one | When a month's day cells add up to its Tardy, the period's days only; a month whose late minutes are only in its Tardy column keeps the old rule (less what its own deduction counted of its first days) |
+
+What the files do not cover is said, not guessed: the box says which days of the period the dropped Schedule and Timeline do not
+reach, and the page lists the days attended in the deduction's scope with no Sched. (no minutes, so no deduction those days) and
+the days filled for others but not for someone. A box filled before this version says to drop the files again.
+
+**Proof.** `test/dedtail.cjs` (made-up people, December's period 13 Nov – 12 Dec): before anything is dropped, Tardy over the
+month before's days only (5, not the month's 17) and the page's two lists; then a sheet of the whole period, a sheet of the first
+days, another team's two monthly tabs and a Schedule and Timeline of the whole period: the month before's days filled from them,
+minutes for days the month in the tool lacked (a Diff of 10), Tardy 8 and 7 (20 and 9 before), the lists gone; then a Schedule of
+the last days only: the box and the page say which days are missing. It fails on the code before. `test/dedcycle.cjs` passes
+unchanged.
+
+**Code.** `js/dedcycle.js`: `dnRead` (both months, what the exports reach), `dnTardyOf`, `dedTailData`, `dedSegTardy`,
+`dedSegPeople` (each month's late minutes by day), `dedPeriodMail` and `dedPeriodWarns` (the two lists), the box's lines.
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the

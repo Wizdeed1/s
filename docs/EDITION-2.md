@@ -1207,6 +1207,15 @@ the days filled for others but not for someone. A day the dropped Timeline does 
 of 0, which would read as a day with nothing to deduct), unless the month in the tool has it. A box filled before this version says
 to drop the files again.
 
+**The same day, after the analyst's answers.** The Schedule of a period often comes as two exports (one for each part): the box took
+only the last file dropped, so half the period had no Sched. Several Schedules or Timelines now count as one, each day from the
+newest file that has it (two halves join, a shift over midnight too, and a file dropped again or corrected never counts twice). And
+the Management Group has no attendance sheet: **Settings › Deduction: no attendance sheet** (MG by default) lists those teams'
+people every month, sheet or not, with every day of the period Attend Sunday to Thursday and OFF Friday and Saturday, the
+corrections made for them on top (a leave typed in Corrections after the review counts), Tardy only from a correction. The day
+check (days filled for others but not for someone) leaves the rule's days out. `test/dedtail.cjs` drops the Schedule as two files
+and has an MG person with no sheet (and a correction for her); both checks fail on the code before.
+
 **Proof.** `test/dedtail.cjs` (made-up people, December's period 13 Nov – 12 Dec): before anything is dropped, Tardy over the
 month before's days only (5, not the month's 17) and the page's two lists; then a sheet of the whole period, a sheet of the first
 days, another team's two monthly tabs and a Schedule and Timeline of the whole period: the month before's days filled from them,

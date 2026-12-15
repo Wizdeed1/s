@@ -176,6 +176,17 @@ function dedTailData(P, D) {
   const num = o => new Map(Object.entries(o || {}).filter(([, v]) => v != null && Number.isFinite(+v)).map(([pid, v]) => [pid, +v]));
   return { att, sch, act, tard: num(B.tard), tcol: num(B.tcol), dropped };
 }
+// ---------------------------------------------------------------- the teams with no attendance sheet (Settings: MG by default)
+/** a team whose days in the deduction follow the rule: Attend Sunday to Thursday, OFF Friday and Saturday (15 December 2026, as the WFM
+    team set it for MG, every month), the corrections made for its people on top */
+const dedRuleTeam = w => (state.settings.dedRuleTeams || []).includes(normSpace(w && w.team));
+const DED_OFF = [5, 6];   // Friday and Saturday
+/** one part of the period's days by the rule, with the corrections for those days on top (the month's own, or the deduction's own
+    once that month is final) */
+function dedRuleDays(s, pid) {
+  const E = s.head ? (monthLocked(s.k) ? dedFixOf(s.k) : attEditsOf(s.k)) : dedEditsOf(s.k), ed = E && pid ? E.get(pid) : null;
+  return Array.from({ length: s.n }, (_, i) => { const d = s.from + i, v = DED_OFF.includes(new Date(Date.UTC(s.y, s.m - 1, d)).getUTCDay()) ? 'OFF' : 'Attend', e = ed && ed.days ? ed.days[d] : null; return e ? editedDay(v, e) : v; });
+}
 // ---------------------------------------------------------------- everyone over the period
 /** [{ key, pid, who, days: [P.n], sch, act, inDed, notes: { att: [], ded: [] }, noMin: [month] }], with the period's sources */
 function dedPeriodPeople(P) {
@@ -185,6 +196,11 @@ function dedPeriodPeople(P) {
     const key = 'p:' + pid; if (keys.has(key)) continue;
     const p = effP(pid); if (!p || isLegend(p.name)) continue;
     keys.set(key, { pid, who: { id: idText(p.nid), name: p.name, brand: normSpace(p.brand), team: normSpace(p.team) } });
+  }
+  const set = state.settings;   // the rule's teams: everyone of the deduction's brands in them, sheet or not
+  for (const p of rosterRows()) {
+    if (p.status === 'Inactive' || !dedRuleTeam(p) || !set.dedBrands.includes(normSpace(p.brand)) || isLegend(p.name)) continue;
+    const key = 'p:' + p._id; if (!keys.has(key)) keys.set(key, { pid: p._id, who: { id: idText(p.nid), name: p.name, brand: normSpace(p.brand), team: normSpace(p.team) } });
   }
   const out = [];
   for (const [key, base] of keys) {
@@ -201,11 +217,13 @@ function dedPeriodPeople(P) {
       if (s.head && pid) { if (H.notes.get(pid)) notes.ded.push(H.notes.get(pid)); }
       else if (pid && (x || inBox)) { const nt = dnExcNote(dedEditsOf(s.k), pid, s.m, dd => dd >= s.from && dd <= s.to); if (nt) notes.ded.push(nt); }
       if (x && x.inDed) inDed = true;
-      tardy += dedSegTardy(s, x, pid, H, notes);
+      if (dedRuleTeam(base.who)) { d = dedRuleDays(s, pid); tardy += d.reduce((t, v) => t + (typeof v === 'number' ? v : 0), 0); }   // the rule's days (late minutes only from a correction)
+      else tardy += dedSegTardy(s, x, pid, H, notes);
       const boxMin = s.head ? !!pid && H.sch.has(pid) : !!BT && BT.sch.has(pid);
       if (x && x.inDed && !boxMin && !(x.sch && x.sch.some(v => v != null))) noMin.push(MON[s.m - 1]);
       days.push(...d); sch.push(...sc); act.push(...ac);
     }
+    if (dedRuleTeam(base.who)) notes.att.unshift(`${base.who.team}: no attendance sheet, so Attend Sunday to Thursday and OFF Friday and Saturday (Settings), with the corrections on top`);
     out.push({ key, pid: base.pid, who: base.who, days, sch, act, inDed, notes, noMin, tardy });
   }
   return out;
@@ -275,8 +293,8 @@ function dedPeriodMail() {
   const set = state.settings, scopeOk = w => set.dedBrands.includes(normSpace(w.brand)) && set.dedTeams.includes(normSpace(w.team)), work = v => v === 'Attend' || typeof v === 'number';
   const noSch = new Map();
   for (const x of D.people) if (scopeOk(x.who)) x.days.forEach((v, i) => { if (work(v) && (x.sch || [])[i] == null) { if (!noSch.has(keys[i])) noSch.set(keys[i], new Set()); noSch.get(keys[i]).add(x.who.name); } });
-  const filledI = keys.map((_, i) => D.att.some(a => a.days[i] != null));
-  const gaps = D.att.map(a => ({ name: a.name, team: a.team, miss: keys.filter((k, i) => filledI[i] && a.days[i] == null) })).filter(g => g.miss.length).sort((a, b) => b.miss.length - a.miss.length || a.name.localeCompare(b.name));
+  const real = D.att.filter(a => !dedRuleTeam(a)), filledI = keys.map((_, i) => real.some(a => a.days[i] != null));   // the rule's days (MG) are no sign that a day is in
+  const gaps = real.map(a => ({ name: a.name, team: a.team, miss: keys.filter((k, i) => filledI[i] && a.days[i] == null) })).filter(g => g.miss.length).sort((a, b) => b.miss.length - a.miss.length || a.name.localeCompare(b.name));
   return { P, ded, abs: { rows, dates: [...new Set(rows.flatMap(a => a.days))].sort() }, noMin: D.ded.filter(x => /No minutes by day/.test(x.note || '')).map(x => x.name), legend, filled: D.people.some(x => x.days.some(v => v != null)),
     noSched: { days: [...noSch.keys()].sort(), people: [...new Set([...noSch.values()].flatMap(z => [...z]))].sort() }, gaps };
 }
@@ -380,6 +398,15 @@ function dnSpan(dets) {
   const lab = t => { const d = new Date(t); return `${d.getUTCDate()} ${MON[d.getUTCMonth()]}`; };
   return ` (it runs ${lab(a)} – ${lab(z)})`;
 }
+/** several exports of one kind dropped (a Schedule of each half of the period): as one, each day from the newest file that has it,
+    so two halves join (a shift over midnight too) and a file dropped again or corrected never counts twice */
+function dnMerge(list) {
+  if (list.length < 2) return list;
+  const newest = new Map(); list.forEach((d, i) => { for (const x of d.data.segs || []) newest.set(dnDay(x.s), i); });
+  const segs = []; list.forEach((d, i) => { for (const x of d.data.segs || []) if (newest.get(dnDay(x.s)) === i) segs.push(x); });
+  const z = list[list.length - 1];
+  return [{ ...z, data: { ...z.data, segs, agents: [...new Set(segs.map(x => x.name))] } }];
+}
 /** days as runs: "15–30 Nov, 1–5 Dec" (a run over two months: "28 Nov – 3 Dec") */
 function dnRanges(keys) {
   const L = [...new Set(keys)].sort(), runs = [];
@@ -400,7 +427,7 @@ async function dnRead(files) {
       let dets = null; try { dets = await parse(f.name, await f.arrayBuffer()); } catch (e) { dets = null; }
       const of = kind => (dets || []).filter(d => d.kind === kind && d.data), a = of('attendance'), s = of('schedule'), t = of('timeline');
       if (!a.length && !s.length && !t.length) { bad.push(f.name); continue; }
-      a.forEach(d => att.push({ ...d, file: f.name })); if (s.length) gen.sch = s; if (t.length) gen.tl = t;
+      a.forEach(d => att.push({ ...d, file: f.name })); if (s.length) gen.sch = [...gen.sch, ...s]; if (t.length) gen.tl = [...gen.tl, ...t];   // several exports: each day from the newest (dnMerge)
       took.push({ name: f.name, kind: a.length ? 'attendance' : s.length ? 'schedule' : 'timeline' });
     }
     // every day of the period the files have: the month's first days and the month before's (a sheet of the whole period, each
@@ -431,7 +458,8 @@ async function dnRead(files) {
     if (gen.sch.length && gen.tl.length) {
       // each day's Sched. and Actual over the period: a day the Schedule has (anyone's shift) takes what it says; the others keep
       // what was dropped before
-      const covered = new Set(), parts = P.segs.map(sg => ({ sg, D: Core.computeDaily(gen.sch, gen.tl, sg.y, sg.m) })), who = new Set(), tlDays = dnTlDays(gen.tl);
+      const SCH = dnMerge(gen.sch), TL = dnMerge(gen.tl);
+      const covered = new Set(), parts = P.segs.map(sg => ({ sg, D: Core.computeDaily(SCH, TL, sg.y, sg.m) })), who = new Set(), tlDays = dnTlDays(TL);
       for (const { sg, D } of parts) for (const [, x] of D.sched) x.days.forEach((v, i) => { if (v != null && i + 1 >= sg.from && i + 1 <= sg.to) covered.add(dedDayKey({ y: sg.y, m: sg.m, d: i + 1 })); });
       for (const { sg, D } of parts) {
         // a day the Timeline does not reach has no Actual (not 0: nobody's sign-ons are in it), so no Diff that day
@@ -448,8 +476,8 @@ async function dnRead(files) {
       // the days of the period the exports do not reach, said on the box until they are dropped again
       const keys = P.days.map(dedDayKey), noS = keys.filter(k => !covered.has(k)), noT = keys.filter(k => !tlDays.has(k));
       // (the days not in them keep the minutes the month in the tool has, if any: the page's warnings say which days still have none)
-      if (noS.length) said.push(`The Schedule dropped${dnSpan(gen.sch)} has no shifts on ${dnRanges(noS)}: those days keep what the tool has, if anything (export the Schedule, Activities, for ${P.labelY} to have them all)`);
-      if (noT.length) said.push(`The Agent Status Timeline dropped${dnSpan(gen.tl)} has nothing on ${dnRanges(noT)}: those days have no Actual (and no Diff) unless the tool has them (export it for ${P.labelY} to have them all)`);
+      if (noS.length) said.push(`The Schedule dropped${dnSpan(SCH)} has no shifts on ${dnRanges(noS)}: those days keep what the tool has, if anything (export the Schedule, Activities, for ${P.labelY} to have them all)`);
+      if (noT.length) said.push(`The Agent Status Timeline dropped${dnSpan(TL)} has nothing on ${dnRanges(noT)}: those days have no Actual (and no Diff) unless the tool has them (export it for ${P.labelY} to have them all)`);
     } else if (gen.sch.length || gen.tl.length) said.push(`The ${gen.sch.length ? 'Schedule' : 'Agent Status Timeline'} is in: drop the ${gen.sch.length ? 'Agent Status Timeline' : 'Schedule'} too for the minutes`);
     if (bad.length) said.push(`${bad.join(', ')}: not an attendance sheet, a Schedule or an Agent Status Timeline, so not read`);
     if (took.length) {

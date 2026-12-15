@@ -618,7 +618,10 @@ dropped in the box beside the email, **The period: 13 Oct – 12 Nov** (the supe
 period or each month's tab; the Schedule and Agent Status Timeline for the minutes; every day of the period they have is read,
 the month before's too, since 15 December 2026), then that month in the tool. The box says which days of the period the dropped
 Schedule and Timeline do not reach, and the page lists the days someone in the deduction's scope attended with no Sched. and the
-days filled for others but not for someone. What is dropped is kept with the shared data
+days filled for others but not for someone. Several Schedules (or Timelines) can be dropped, one for each part of the period: they
+count as one, each day from the newest file that has it. **Settings › Deduction: no attendance sheet** (MG by default): every month,
+those teams' people are listed with every day of the period Attend Sunday to Thursday and OFF Friday and Saturday, the corrections
+made for them on top. What is dropped is kept with the shared data
 (`dednext/<month>`), and **Clear what was dropped here** takes it away (with Undo).
 
 **Corrections after the review, once the month before is final.** October is usually finalized (the incentive) by the time

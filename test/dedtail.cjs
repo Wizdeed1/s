@@ -7,10 +7,12 @@
 // 1. Before anything is dropped: Tardy over 13–30 Nov only (Omar 5, not 17); the page says Rayan attended 17–30 Nov with no Sched.
 //    and Hadi's 14–30 Nov are not filled though filled for others.
 // 2. Dropped: Rayan's sheet of the whole period (2 min on 30 Nov, 5 on 6 Dec; its Tardy column 7), the CC sheet of 1–12 Dec (Omar 3
-//    min on 2 Dec), Hadi's team's November and December tabs, and a Schedule and Agent Status Timeline of 13 Nov – 12 Dec: the box
+//    min on 2 Dec), Hadi's team's November and December tabs, two Schedules (13 Nov – 5 Dec and 6–12 Dec: both count) and an
+//    Agent Status Timeline of 13 Nov – 12 Dec: the box
 //    reads 13–30 Nov from them too; Hadi's November days fill in; Rayan's 17–30 Nov get their minutes (23 Nov: 10 min late, a Diff
 //    of 10); Tardy Omar 8 (5 + 3), Rayan 7 (his sheet's column once, not 7 + November's 2), Lina 0; the warnings go; kept as
-//    dednext/2026-12 (version 2, with the month before's part).
+//    dednext/2026-12 (version 2, with the month before's part). Mona (MG, no sheet anywhere) is listed with every day by the MG rule
+//    (Attend Sunday to Thursday, OFF Friday and Saturday), and a correction for her (AL on 2 Dec) counts on top.
 // 3. Cleared, then the December sheet with a Schedule of 6–12 Dec only: the box says which days the Schedule does not reach; the page
 //    lists the days attended with no Sched. (17–30 Nov for Rayan, 1–3 Dec for the December sheet's people); its Timeline stops before
 //    10 Dec: that day has its Sched. but no Actual and no Diff (not an Actual of 0), and the box says so; no errors. (Friday and
@@ -45,6 +47,7 @@ const PERIOD = [...Array.from({ length: 18 }, (_, i) => [11, 13 + i]), ...Array.
     const cc = S.roster.filter(x => x.team === 'CC' && x.brand === 'Virgin').slice(0, 3), other = S.roster.filter(x => x.brand === 'Virgin' && x.team && x.team !== 'CC')[0];
     const R = [...cc, other], names = ['Omar Al Demo', 'Rayan Alexample', 'Lina Sampleton', 'Hadi Testman'];
     R.forEach((q, i) => { q.name = names[i]; q.sys = ''; });
+    const mg = S.roster.filter(x => x.team === 'CC' && x.brand === 'Virgin')[5]; mg.name = 'Mona Mgtest'; mg.team = 'MG'; mg.sys = '';   // no sheet, no month: the MG rule
     // November's own deduction box counted Lina's 4 minutes of 1–12 Nov, not Omar's 12 (typed on his sheet after it)
     mem['dednext/2026-11'] = { k: '2026-11', dm: '2026-11', att: {}, tard: { [R[2]._id]: 4 }, sch: {}, act: {}, files: [], unmatched: [] };
     const work = d => ![5, 6].includes(new Date(Date.UTC(2026, 10, d)).getUTCDay());
@@ -110,7 +113,8 @@ const PERIOD = [...Array.from({ length: 18 }, (_, i) => [11, 13 + i]), ...Array.
     const sF = path.join(out, `Activities - ${tag} (made-up).csv`), tF = path.join(out, `Agent Status Timeline - ${tag} (made-up).csv`); fs.writeFileSync(sF, csv(sch)); fs.writeFileSync(tF, csv(tl));
     return [sF, tF];
   };
-  await p.setInputFiles('#dnPicker', [periodF, decF, tNov, tDec, ...exports(() => true, '13 Nov - 12 Dec')]);
+  const [s1, t1] = exports((m, d) => m === 11 || d <= 5, '13 Nov - 5 Dec'), [s2] = exports((m, d) => m === 12 && d >= 6, '6-12 Dec part');   // two Schedules, one Timeline
+  await p.setInputFiles('#dnPicker', [periodF, decF, tNov, tDec, s1, s2, t1]);
   await p.waitForFunction(() => !window.__mc.state.dnBusy && window.__mc.state.dedNext['2026-12'], null, { timeout: 30000 }); await p.waitForTimeout(500);
   C = await card(); W = await warns(); X = await book('after');
   ok(/^ok: 13–30 Nov From the files dropped here \(2 people's attendance and 3 people's minutes\); November in the tool for the rest$/.test(C.li[0]) && /has no shifts on 13–14 Nov, 20–21 Nov, 27–28 Nov, 4–5 Dec, 11–12 Dec:/.test(C.msg),   // only the Fridays and Saturdays, everyone's days off here
@@ -122,10 +126,18 @@ const PERIOD = [...Array.from({ length: 18 }, (_, i) => [11, 13 + i]), ...Array.
   ok(X.cnt('Omar Al Demo', 'Tardy') === 8 && X.cnt('Rayan Alexample', 'Tardy') === 7 && X.cnt('Lina Sampleton', 'Tardy') === 0 && X.cnt('Hadi Testman', 'Tardy') === 0,
     `Tardy as the sheets count it over 13 Nov – 12 Dec: Omar ${X.cnt('Omar Al Demo', 'Tardy')} (5 + 3), Rayan ${X.cnt('Rayan Alexample', 'Tardy')} (his whole-period sheet's 7 once, not 7 + November's 2), Lina ${X.cnt('Lina Sampleton', 'Tardy')}`);
   ok(!W.some(w => /^No Sched\. on days attended|not filled for/.test(w)), `the warnings about missing days are gone (${W.filter(w => /Sched|filled/.test(w)).length})`);
+  // the MG rule (Settings, MG by default): listed every month with no sheet, Attend Sunday to Thursday, OFF Friday and Saturday
+  const mgDays = X.dates.map(k => X.day('Mona Mgtest', k)), fs0 = X.dates.filter(k => [5, 6].includes(new Date(k + 'T00:00:00Z').getUTCDay()));
+  ok(X.people.includes('Mona Mgtest') && fs0.length === 10 && X.dates.every((k, i) => mgDays[i] === (fs0.includes(k) ? 'OFF' : 'Attend')) && X.cnt('Mona Mgtest', 'Attend') === 20 && X.cnt('Mona Mgtest', 'Tardy') === 0,
+    `MG with no sheet: Attend Sunday to Thursday (${X.cnt('Mona Mgtest', 'Attend')} days), OFF Friday and Saturday (${fs0.length}), Tardy ${X.cnt('Mona Mgtest', 'Tardy')}`);
   const kept = await p.evaluate(([r, h]) => { const x = window.__mem['dednext/2026-12']; return x ? { v: x.v, tk: x.tail && x.tail.k, from: x.tail && x.tail.from, tt: x.tail && x.tail.tard[r], ht: x.tard[r], hn: ((x.tail && x.tail.att[h]) || []).length, sn: ((x.tail && x.tail.sch[r]) || []).length } : null; }, [T.pids[1], T.pids[3]]);
   ok(kept && kept.v === 2 && kept.tk === '2026-11' && kept.from === 13 && kept.tt === 2 && kept.ht === 5 && kept.hn === 18 && kept.sn === 18,
     `kept with the shared data (dednext/2026-12, version ${kept && kept.v}): the month before's part ${kept && kept.tk} from the ${kept && kept.from}th (Rayan's Tardy ${kept && kept.tt} there and ${kept && kept.ht} in December; ${kept && kept.hn} days of Hadi's)`);
   await p.evaluate(() => document.getElementById('dnCard').scrollIntoView({ block: 'center' })); await p.screenshot({ path: path.join(out, 'dedtail-after.png') });
+  await p.fill('#wfmUpd [data-updtext]', 'Mona Mgtest AL 2 Dec'); await p.click('#wfmUpd [data-updread]'); await p.waitForTimeout(300);
+  await p.click('#wfmUpd [data-updapply]'); await p.waitForTimeout(500);
+  X = await book('mg');
+  ok(X.day('Mona Mgtest', '2026-12-02') === 'AL leave' && X.day('Mona Mgtest', '2026-12-03') === 'Attend' && X.cnt('Mona Mgtest', 'AL leave') === 1, `a correction on top of the MG rule: 2 Dec ${X.day('Mona Mgtest', '2026-12-02')}, 3 Dec ${X.day('Mona Mgtest', '2026-12-03')}`);
   // ---- 3. a Schedule that does not reach the whole period
   await p.click('#dnCard [data-dnclear]'); await p.waitForTimeout(400);
   await p.setInputFiles('#dnPicker', [decF, ...exports((m, d) => m === 12 && d >= 6, '6-12 Dec', (m, d) => !(m === 12 && d >= 10))]);

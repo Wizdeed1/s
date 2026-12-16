@@ -168,6 +168,15 @@ sheet with none takes them from the fingerprint report (`test/punchshift.cjs`).
 midnight; a call before 8 AM is left out, and an outcome, milestone or data-action export by the hour is cut the same way
 (`test/rb158.cjs`).
 
+**The WFM Daily Review's draft carries the day's exports (16 December 2026).** **Open in Outlook (.eml)** on WFM team › Report
+builder › WFM Daily Review now attaches the files the review was made from, as the WFM team sends it: the agent performance and
+status summaries, the Interactions export, the three HistoricalAdherence exports, the Virgin, FRiENDi and FRiENDi Pay calls
+exports, and the Virgin PostPaid calls export (which the review does not read), byte for byte, with the names they were dropped
+with, in the order they were dropped. The review itself is as before (its poster or its HTML). A file taken out of its slot, or
+Clear, takes it off; a newer export of the same kind takes the place of the one before; a brand report's other files (the social
+media export) do not go. The line under the buttons and the message after saving say how many files go. The files stay in the page
+only: nothing new is stored. `test/wfmeml.cjs` checks it.
+
 ## No real names or addresses in the code (November 2026)
 
 The code no longer carries a colleague's name or work address as a default value. Those values live only in the shared data,
@@ -265,6 +274,7 @@ history built into it. The stand-alone page's own screen is not used: Cadence dr
 | FRiENDi Pay tickets | Also read from the **Ticket Summary Details** export (.csv) and from the FRiENDi Pay lines of the Crystal tickets export, besides the tickets sheet and the pasted table. The tickets export's line in the list says how many FRiENDi Pay tickets it holds. |
 | History | The brands' history that 15.8 carries (numbers only: months from Jan 2024 to Aug 2026, fewer for some brands' non-voice, and the days 1–16 Sep 2026) is built in, under this browser's copy and the shared one: a month or day those have keeps their numbers, and the built-in history fills the rest. The Brands' history box and Export history count it too. An imported history file goes into the shared copy, so its months win over the built-in ones; the next day saved shares the built-in history with the team. The meeting kit's demo file leaves it out. |
 | Templates and logos | The four brand emails use 15.8's templates and its Virgin Mobile, FRiENDi mobile, FRiENDi pay and Beyond One logos. |
+| WFM Daily Review's .eml | The draft carries the day's exports as attachments (16 December 2026): every file the review was made from and the Virgin PostPaid calls export, byte for byte and named as dropped (see Edition 2.0, above). |
 
 `js/make_rb.py` puts the 15.8 modules, templates, logos and history into the page at build time (`dt/scorecard.js` is new).
 `dt/wfm.js` stays Cadence's own (the WFM Daily Review with the security review's fixes).
@@ -858,6 +868,7 @@ node test/mcibook.cjs "final/Cadence.html" test/shots           # Build › the 
 node test/absgrid.cjs "final/Cadence.html" test/shots           # the deduction email's Absenteeism table: every cell on one line at any window width, fixed widths, the email as wide as the table
 node test/weekly.cjs "final/Cadence.html" test/shots           # WFM team › Weekly commercial: the month from the history, the sheet read (another file refused, a drop read once), the exports' numbers, the complaints email's numbers first (another email refused), outages typed, pasted and undone, settings, the deck and the email to the VP, another day, the shared settings and outages, the senior manager without the tab, phone width
 node test/attupd.cjs "final/Cadence.html" test/shots           # Emails › Deduction and absences › Corrections after the review: a champion's table pasted, typed lines (choose between two people, a range's OFF day, clear), exceptions as the supervisors list them (the deduction, the email and its workbook follow), Apply, Undo, Remove, an .eml chosen and dropped, a picture refused, a final month, text as text, the senior manager without the box
+node test/wfmeml.cjs "final/Cadence.html" test/shots           # WFM team › Report builder › WFM Daily Review's .eml: the day's exports attached byte for byte, in the order dropped (poster and HTML), a file taken out, a newer Virgin PostPaid export, Clear, a name in Arabic letters
 node test/spvupd.cjs "final/Cadence.html" test/shots           # Team › Corrections after the review for a supervisor and a manager: no box before the review, typing only, the directions after 1.5 seconds (mouse and keyboard, Escape, a screen reader), their own people and the period only, Apply (a final month: the deduction's own), Undo, Remove of their own, the WFM team's box and the email follow, no box once the final is made, text as text, View as
 node test/perfrev.cjs "final/Cadence.html" test/shots          # WFM team › Performance Review: a made-up .msg chosen and one dropped, its tables listed, the deck and the email to the VP, a made-up Call history (.xlsx, and an .xls) counted and kept with the shared days, what counts, Clear and Undo, a pasted text, a picture refused, the senior manager without the tab, phone width
 node test/viewas.cjs "final/Cadence.html" test/shots           # the admin's View as (every role, a supervisor's team, the complaint manager's team, an agent's page, nothing saved while viewing, no daily report in a preview) and the Showcase (sections, figures, Present)

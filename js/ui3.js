@@ -3963,9 +3963,9 @@ window.__mcSave = async (name, blob) => {
   if (c === 'rejected_extension' || c === 'extension_not_enabled') {
     const zn = name.replace(/\.[^.]+$/, '') + '.zip';
     c = await saveRaw(zn, new Blob([await Core.writeZip([{ name, data: new Uint8Array(await blob.arrayBuffer()) }])], { type: 'application/zip' }));
-    toast(c === 'ok' ? `Saved ${zn}. This view cannot save .${name.split('.').pop()} files directly, so it is inside the zip.` : saveMsg(c, zn)); return;
+    toast(c === 'ok' ? `Saved ${zn}. This view cannot save .${name.split('.').pop()} files directly, so it is inside the zip.` : saveMsg(c, zn)); return c === 'ok' ? 'zip' : c;
   }
-  toast(saveMsg(c, name));
+  toast(saveMsg(c, name)); return c;   // the builder's own message may follow it (the WFM Daily Review's .eml says what to do next)
 };
 // ---- motion: views rise in, a thumb slides under the current tab and step, cards reveal as you scroll
 function animIn(el) {

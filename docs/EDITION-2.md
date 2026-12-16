@@ -1260,6 +1260,35 @@ the WFM manager and the admin's View as (nothing applied). `test/attupd.cjs` pas
 **Code.** `js/spvupd.js` (the box, the note), `js/team.js` (above the Team page), `js/ui3_body.html`, `js/ui6/83_upd.css`,
 `js/attupd.js` (the list's name).
 
+## After the six phases · the WFM Daily Review's draft carries the day's exports (16 December 2026)
+
+Asked for by the analyst: the daily email *Daily WFM & Performance Review for <day>* goes out with the day's exports attached (ten
+files: the four brands' calls exports, the Interactions, the agent status and performance summaries, the three HistoricalAdherence
+exports); the draft Cadence makes now carries them.
+
+| | What the draft carries |
+|---|---|
+| Which files | Every file in one of the review's slots (the agent performance and status summaries, the Interactions export, the three adherence exports, the Virgin, FRiENDi and FRiENDi Pay calls exports) and the Virgin PostPaid calls export, which the review does not read; not a brand report's other files (the social media export) |
+| How | Byte for byte as dropped, with their own names (a name in Arabic letters written as Outlook writes it, and as RFC 2231 has it), in the order they were dropped, after the review (its poster or its HTML, as before): the draft is `multipart/mixed` with the review's `multipart/related` first; with no file it is the review alone, as before |
+| What changes them | A file taken out of its slot, or Clear, takes it off; a newer export of the same kind takes the place of the one before |
+| Said | The line under the buttons (*The .eml carries the day's exports: 10 files.*), the button's title and the message after saving (*Saved, with the day's exports attached (10 files).*); a slot's file whose bytes the page does not have is named as not attached |
+
+**The decision of 16 December 2026 (an output).** The review's draft gains the day's exports as attachments. The review itself,
+its numbers and its look are unchanged; the files stay in the page while it is open, and nothing new is stored. Fixed on the way:
+the review's own message after saving no longer gives way to the general one, since the Report builder's save now says how it went
+(`__mcSave` answers, `js/make_rb.py`).
+
+**Proof.** `test/wfmeml.cjs` (made-up exports named like the day's, as a WFM analyst): the 10 files in the order dropped and the
+social media export left out; the note and the message; the draft read back (an Outlook draft, the review's subject,
+`multipart/mixed`, the poster's pictures, then the files byte for byte as text/csv attachments, every line within 998 characters
+and plain ASCII), the same as HTML; a file taken out of its slot; a newer Virgin PostPaid export in place of the one before; Clear
+(the review alone, as before); a name in Arabic letters. Python's `email` library, once by hand, read the 10 attachments with their
+names and types. `test/rb158.cjs` and `test/dailyrun.cjs` pass as before.
+
+**Code.** `dt/wfm.js` (`keepRaw`, `attachments`, `buildEml`, the note and the message, `WFM.attach`, `WFM.attachments`),
+`js/rbx.js` (each dropped file's bytes to the review; the Virgin PostPaid export attached), `js/ui3.js` and `js/make_rb.py` (the
+save says how it went).
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the

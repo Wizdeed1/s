@@ -66,10 +66,7 @@ function spvParseCtx(C) {
 const spvInP = (P, k, day) => P.segs.some(s => s.k === k && day >= s.from && day <= s.to);
 /** a day of the period as the deduction counts it now (undefined: the tool has no days for the person that month) */
 function spvNow(pid, k, day, P) {
-  if (k === P.head.k && day <= P.head.n) {   // the month's first days, dropped on the WFM team's email page, with their correction
-    const D = dnDoc(k), v = D && D.att && D.att[pid] ? D.att[pid][day - 1] : null;
-    if (v != null) { const E = attEditsOf(k), e = E && E.get(pid) && E.get(pid).days ? E.get(pid).days[day] : null; return e ? editedDay(v, e) : v; }
-  }
+  const dn = dnNow(pid, k, day, P); if (dn !== undefined) return dn;   // a day dropped on the WFM team's email page (the month's first days, or the month before's), with its correction
   const ND = Core.daysIn(+k.slice(0, 4), +k.slice(5)), r = monthData(k) ? rowOf(pid, k) : null; if (!r) return undefined;
   const v = daysOfRow(r, ND)[day - 1] ?? null; if (!monthLocked(k)) return v;   // a draft month's row has its corrections
   const F = dedFixOf(k), e = F && F.get(pid) && F.get(pid).days ? F.get(pid).days[day] : null; return e ? editedDay(v, e) : v;   // final: as frozen, with the deduction's own

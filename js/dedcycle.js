@@ -361,13 +361,24 @@ function renderDedNext() {
     ${D && files.length && !(+D.v >= 2) ? '<p class="hint warnline">Dropped before 15 December: drop the files again, so the month before\'s days are read from them too and Tardy counts only the period\'s days.</p>' : ''}
     ${state.dnMsg ? `<p class="hint dnmsg" role="status">${esc(state.dnMsg)}</p>` : ''}`;
 }
-/** a day of the month's first days for the Corrections box (Now): the dropped day with its correction; undefined when nothing was dropped */
-function dnNow(pid, k, day) {
+/** a day of the period as dropped here, for the corrections boxes (Now: the WFM team's, and the supervisors' after the review): the
+    dropped day with its correction; undefined when nothing was dropped for it. The month before's days dropped here count too
+    (checkup of 16 December 2026): they win over the month in the tool in the deduction (dedPeriodPeople), so a box that read that
+    month instead took a correction the deduction still needs for one already made, and hid it. P: the period (the email page's
+    month's when not given; the supervisors' box gives its review's) */
+function dnNow(pid, k, day, P0) {
   if (!pid) return undefined;
-  const { y, m } = mailMonth(), P = dedPeriod(y, m); if (k !== P.head.k || day > P.head.n) return undefined;
-  const D = dnDoc(k), v = D && D.att && D.att[pid] ? D.att[pid][day - 1] : null; if (v == null) return undefined;
-  const E = attEditsOf(k), e = E && E.get(pid) && E.get(pid).days ? E.get(pid).days[day] : null;
-  return e ? editedDay(v, e) : v;
+  const P = P0 || (({ y, m }) => dedPeriod(y, m))(mailMonth());
+  if (k === P.head.k && day <= P.head.n) {
+    const D = dnDoc(k), v = D && D.att && D.att[pid] ? D.att[pid][day - 1] : null; if (v == null) return undefined;
+    const E = attEditsOf(k), e = E && E.get(pid) && E.get(pid).days ? E.get(pid).days[day] : null;
+    return e ? editedDay(v, e) : v;
+  }
+  const T = P.tail; if (!T || k !== T.k || day < T.from || day > T.to) return undefined;
+  const D = dnDoc(P.head.k), B = D && D.tail; if (!B || B.k !== T.k || +B.from !== T.from) return undefined;   // as dedTailData reads it
+  const w = dnFit((B.att || {})[pid], T.n), v = w ? w[day - T.from] : null; if (v == null) return undefined;
+  const E = monthLocked(k) ? dedFixOf(k) : (watchAttEdits(k), attEditsOf(k)), e = E && E.get(pid) && E.get(pid).days ? E.get(pid).days[day] : null;
+  return e ? editedDay(v, e) : v;   // its correction: the month's own, or the deduction's own once that month is final
 }
 /** a person's Tardy from the sheets dropped in the box, for each part of the period: ah, at = the person in the attendance merge of
     the month and of the month before (Att.merge: days, dayTardy, tardyCol, srcs). A sheet's Tardy column is the sum of the late

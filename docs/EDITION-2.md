@@ -1260,6 +1260,15 @@ the WFM manager and the admin's View as (nothing applied). `test/attupd.cjs` pas
 **Code.** `js/spvupd.js` (the box, the note), `js/team.js` (above the Team page), `js/ui3_body.html`, `js/ui6/83_upd.css`,
 `js/attupd.js` (the list's name).
 
+**Fixed in the checkup of 16 December 2026: a day's Now in both boxes is the deduction's.** Since 15 December the deduction reads the
+month before's days of the period from the sheets dropped on the email page too, and they win over that month in the tool. The
+two corrections boxes (the WFM team's and this one) still read that month in the tool for those days: where a dropped sheet had,
+say, Absent and the month in the tool Attend, a correction *attend* was taken for one already made, hidden and never applied.
+Both boxes now take those days as the deduction does (`dnNow`, with the period: the dropped day with its correction, the
+deduction's own once that month is final). `test/dedtail.cjs`: the dropped days' Now in both boxes; *attend on 24 Nov* over a
+sheet's Absent where the month in the tool has Attend, ticked, and once applied, in the workbook; taken back after. Those checks
+failed before the fix.
+
 ## After the six phases · the reporting line, enforced (16 December 2026)
 
 Asked for by the analyst, with the corrections box: a supervisor sees and changes only the agents assigned to them, a manager only

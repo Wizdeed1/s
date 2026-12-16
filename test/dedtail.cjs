@@ -13,6 +13,9 @@
 //    of 10); Tardy Omar 8 (5 + 3), Rayan 7 (his sheet's column once, not 7 + November's 2), Lina 0; the warnings go; kept as
 //    dednext/2026-12 (version 2, with the month before's part). Mona (MG, no sheet anywhere) is listed with every day by the MG rule
 //    (Attend Sunday to Thursday, OFF Friday and Saturday), and a correction for her (AL on 2 Dec) counts on top.
+//    The corrections boxes (the WFM team's, and the supervisors' after the review) show a day's Now as the deduction counts it, the
+//    month before's dropped days too (checkup of 16 December 2026): with Rayan's sheet saying Absent on 24 Nov where November in the
+//    tool says Attend, "attend on 24 Nov" is a change to make (ticked), not one already made; applied, the workbook has it.
 // 3. Cleared, then the December sheet with a Schedule of 6–12 Dec only: the box says which days the Schedule does not reach; the page
 //    lists the days attended with no Sched. (17–30 Nov for Rayan, 1–3 Dec for the December sheet's people); its Timeline stops before
 //    10 Dec: that day has its Sched. but no Actual and no Diff (not an Actual of 0), and the box says so; no errors. (Friday and
@@ -127,6 +130,33 @@ const PERIOD = [...Array.from({ length: 18 }, (_, i) => [11, 13 + i]), ...Array.
   ok(X.cnt('Omar Al Demo', 'Tardy') === 8 && X.cnt('Rayan Alexample', 'Tardy') === 7 && X.cnt('Lina Sampleton', 'Tardy') === 0 && X.cnt('Hadi Testman', 'Tardy') === 0,
     `Tardy as the sheets count it over 13 Nov – 12 Dec: Omar ${X.cnt('Omar Al Demo', 'Tardy')} (5 + 3), Rayan ${X.cnt('Rayan Alexample', 'Tardy')} (his whole-period sheet's 7 once, not 7 + November's 2), Lina ${X.cnt('Lina Sampleton', 'Tardy')}`);
   ok(!W.some(w => /^No Sched\. on days attended|not filled for/.test(w)), `the warnings about missing days are gone (${W.filter(w => /Sched|filled/.test(w)).length})`);
+  // the corrections boxes (the WFM team's, and the supervisors' after the review) show a day's Now as the deduction counts it: the
+  // month before's days dropped here too, not the month in the tool, so a correction is never taken for one already made
+  const pidOf = n => p.evaluate(n => (window.__mc.state.roster.find(x => x.name === n) || {})._id || '', n);
+  const [hadi, rayan] = [await pidOf(T.names[3]), await pidOf(T.names[1])];
+  const NOW = await p.evaluate(([a, b]) => {
+    const M = window.__mc, U = M.upd().now, S = M.spvUpd().now || (() => 'n/a');
+    return { hadi22: U(a, '2026-11', 22), rayan30: U(b, '2026-11', 30), rayan6: U(b, '2026-12', 6), spvHadi22: S(a, '2026-11', 22, 2026, 12), spvRayan30: S(b, '2026-11', 30, 2026, 12) };
+  }, [hadi, rayan]);
+  ok(NOW.hadi22 === 'Attend' && NOW.rayan30 === 2 && NOW.rayan6 === 5 && NOW.spvHadi22 === 'Attend' && NOW.spvRayan30 === 2,
+    `a day's Now in the corrections boxes is the dropped one: Hadi 22 Nov ${NOW.hadi22} (supervisors' box ${NOW.spvHadi22}; November in the tool has none), Rayan 30 Nov ${NOW.rayan30} late minutes (${NOW.spvRayan30}), Rayan 6 Dec ${NOW.rayan6}`);
+  // as if Rayan's whole-period sheet had Absent on 24 Nov where November in the tool has Attend: the deduction counts Absent, so
+  // "attend on 24 Nov" is a change to make (ticked), not one taken for already made; the sheet's day is put back after
+  const tail24 = v => p.evaluate(([b, v]) => { const B = window.__mc.state.dedNext['2026-12'].tail.att[b], was = B[11]; B[11] = v; return was; }, [rayan, v]);
+  const was24 = await tail24('Absent'); const tool24 = await p.evaluate(b => (window.__mc.rowsByPid('2026-11').get(b) || {}).d, rayan);
+  await p.fill('#wfmUpd [data-updtext]', `${T.names[1]} attend on 24 Nov`); await p.click('#wfmUpd [data-updread]'); await p.waitForTimeout(250);
+  const U = await p.evaluate(() => [...document.querySelectorAll('#wfmUpd .updtab tbody tr')].map(tr => ({ t: [...tr.cells].map(c => c.textContent.trim()).filter(Boolean).join(' '), on: !!(tr.querySelector('[data-updon]') || {}).checked })));
+  ok(U.length === 1 && U[0].on && /^24 Nov Absent → Attend\b/.test(U[0].t) && !/already so/.test(U[0].t), `"${T.names[1]} attend on 24 Nov", the sheet's Absent (November in the tool: ${String(tool24 || '').charAt(23) === 'A' ? 'Attend' : String(tool24 || '').charAt(23)}): a change to make, ticked (${JSON.stringify(U)})`);
+  // applied, it reaches the workbook: 24 Nov Attend, on top of the sheet's Absent (taken back after, so the checks below are as before)
+  await p.click('#wfmUpd [data-updapply]'); await p.waitForTimeout(400);
+  const fixed24 = (await book('tailfix')).day('Rayan Alexample', '2026-11-24');
+  ok(fixed24 === 'Attend', `applied, the correction reaches the workbook: Rayan 24 Nov ${fixed24}`);
+  await p.fill('#wfmUpd [data-updtext]', `clear ${T.names[1]} 24 Nov`); await p.click('#wfmUpd [data-updread]'); await p.waitForTimeout(250);
+  await p.click('#wfmUpd [data-updapply]'); await p.waitForTimeout(400);
+  if (await p.$('#wfmUpd [data-updclear]')) { await p.click('#wfmUpd [data-updclear]'); await p.waitForTimeout(150); }   // applied, the box is empty again
+  await tail24(was24);
+  const back24 = await p.evaluate(b => { const E = window.__mc.state.attEditsBy['2026-11'], e = E && E.get(b); return e && e.days ? Object.keys(e.days).join(',') : ''; }, rayan);
+  ok(!back24.split(',').includes('24'), `taken back: no correction left on 24 Nov (${back24 || 'none'})`);
   // the MG rule (Settings, MG by default): listed every month with no sheet, Attend Sunday to Thursday, OFF Friday and Saturday
   const mgDays = X.dates.map(k => X.day('Mona Mgtest', k)), fs0 = X.dates.filter(k => [5, 6].includes(new Date(k + 'T00:00:00Z').getUTCDay()));
   ok(X.people.includes('Mona Mgtest') && fs0.length === 10 && X.dates.every((k, i) => mgDays[i] === (fs0.includes(k) ? 'OFF' : 'Attend')) && X.cnt('Mona Mgtest', 'Attend') === 20 && X.cnt('Mona Mgtest', 'Tardy') === 0,

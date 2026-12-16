@@ -3,7 +3,7 @@
 // the budget (under 100 ms). Then the KPI cards of a row keep their values level, the Supervisors
 // bars grow only when their numbers change (from where they were), and the phone's More sheet closes on a flick or a slow pull
 // past half and goes back otherwise. Usage: node test/motion.cjs page.html outDir
-const { chromium } = require('playwright'); const fs = require('node:fs'), path = require('node:path');
+const { chromium, errors } = require('playwright'); const fs = require('node:fs'), path = require('node:path');
 const fixture = fs.readFileSync(path.join(__dirname, 'fixture.js'), 'utf8'), [page0, out] = process.argv.slice(2); fs.mkdirSync(out, { recursive: true });
 const ok = (c, m) => { if (!c) { console.log('✗ ' + m); process.exitCode = 1; } else console.log('✓ ' + m); };
 async function as(b, user, o = {}) {
@@ -42,9 +42,14 @@ async function later(b) {
     await p.click(`#wfmTabs [data-wt="${tabs.includes('agents') ? 'agents' : tabs[0]}"]`); await p.waitForTimeout(60); const tabRise = await rising(), tabTitle = await titles();
     ok(tabRise > 0 && tabTitle === 0, `another tab of the same page: its panels rise (${tabRise}), the page's title stays still (${tabTitle})`);
     await p.waitForTimeout(1100); await p.evaluate(() => window.__mc.setWs('team')); await p.waitForTimeout(1100);
-    const tile = await p.$('#teamBody .tile, #teamBody .kpistrip .kpi'); await tile.hover(); await p.waitForTimeout(350);
-    const lift = await tile.evaluate(el => getComputedStyle(el).transform);
-    ok(/matrix\(1, 0, 0, 1, 0, -2\)/.test(lift), `a tile rises 2 px under the mouse (${lift})`);
+    // the rise is a 220 ms transition that a busy machine can still be finishing after any fixed wait: wait (up to 1.5 s) for the
+    // tile to come to rest 2 px up, to within 0.01 px, then check that it is at rest (a tile on its way somewhere else passes -2 px
+    // too) and that the rise is that and nothing else; if the wait runs out, the check fails with what is there
+    const tile = await p.$('#teamBody .tile, #teamBody .kpistrip .kpi'); await tile.hover();
+    await p.waitForFunction(el => !el.getAnimations().length && Math.abs(new DOMMatrixReadOnly(getComputedStyle(el).transform).f + 2) <= 0.01, tile, { timeout: 1500 })
+      .catch(e => { if (!(e instanceof errors.TimeoutError)) throw e; });
+    const [lift, moving] = await tile.evaluate(el => [getComputedStyle(el).transform, el.getAnimations().length > 0]), dy = /^matrix\(1, 0, 0, 1, 0, ([-\d.e]+)\)$/.exec(lift);
+    ok(!moving && !!dy && Math.abs(+dy[1] + 2) <= 0.01, `a tile rises 2 px under the mouse (${lift}${moving ? ', still moving' : ''})`);
     ok(!p.errs.length, `no errors on the way ${p.errs.join('; ')}`);
     await p.context().close();
     const r = await as(b, { id: 'u2', name: 'Noura B.', username: 'noura.b', role: 'wfm' }, { rm: 'reduce' });

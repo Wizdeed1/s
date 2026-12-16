@@ -1226,6 +1226,115 @@ unchanged.
 **Code.** `js/dedcycle.js`: `dnRead` (both months, what the exports reach), `dnTardyOf`, `dedTailData`, `dedSegTardy`,
 `dedSegPeople` (each month's late minutes by day), `dedPeriodMail` and `dedPeriodWarns` (the two lists), the box's lines.
 
+## After the six phases · supervisors and managers correct their own people after the review (16 December 2026)
+
+Asked for by the analyst: after the deduction email for review, the supervisors and managers email their corrections to the WFM
+team, who type them into **Corrections after the review**. Now the same box is on their own **Team** page, so they write them
+there. Typing only (no file, no sheet, nothing dropped), and the directions for writing a correction in a note that comes after
+the mouse rests on the box for 1.5 seconds.
+
+| | What the box does |
+|---|---|
+| When | From the email for review (marked sent: its review version is kept, `snaps/ded-<month>`, now read live on a supervisor's page) to the final deduction email (marked sent, or its month-close step ticked by hand): then the box goes |
+| Who | A supervisor, or a manager over supervisors, linked to their name, with at least one of their people on the review (matched by National ID or name); nobody else has the box |
+| What is typed | The WFM team's reader (`UpdParse`): *set Nawaf as absent on 14 Oct*, *Sara K. SL 16-18 Oct*, *Omar late 20 min on 8 Nov*, *Nawaf PC loading 5 min on 10 Nov*, *clear Nawaf 14 Oct*; Read (or Ctrl+Enter) shows each day, now → new |
+| What can be applied | Only their own people (a manager's: everyone under them), only the review's period; another name says nobody under them is called that, a day outside the period is shown and not ticked |
+| The note | After 1.5 seconds with the mouse on the box (or the keyboard in its text box): how to write a correction, with the period's own days, above the text box at its far end so the title, the period and the line under it stay in sight; it stays on the box and on the note, goes when the mouse leaves, and Escape puts it away. A screen reader hears the same words as the text box's description |
+| Apply | The same records as the WFM team's box, marked `src: 'update'` with who and when: the month's attendance corrections, or the deduction's own (`dedfix/<month>`) for a final month's days. The final email, its list of what changed, its workbook and the WFM team's box have them at once; Undo; their list has Remove for their own corrections only |
+
+**The decision of 16 December 2026 (a permission).** A supervisor or a manager may apply corrections after the review for their
+own people, for the review's period, until the final deduction email. For a month not yet final this is the record they could
+already write from the Attendance tab; for a final month's days it is the deduction's own correction, which only the WFM team
+wrote before. Nothing else changes: the same record kinds, counted the same way. The WFM team's list of what was applied is now
+called *Applied after the review for …* (it was *Applied from here*), since it holds the supervisors' corrections too, each with
+who made it; the WFM team can still remove any of them.
+
+**Proof.** `test/spvupd.cjs` (made-up people, the period 13 Oct – 12 Nov, a manager over another supervisor): no box before the
+review; typing only; the note not at 1.1 seconds and there at 1.5, above the text box, staying on the title and the note, gone when
+the mouse leaves and with Escape, from the keyboard too, and the text box's description in the browser's accessibility tree; the
+two Rakans to choose from, a day unticked, a day outside the period, another supervisor's person; Apply, the month's row, Undo,
+Remove of their own only (the WFM team's correction stays); October final: the deduction's own; the WFM team's box and the email
+follow; no box once the final is made; what is typed shown as text; a supervisor under the manager, one with nobody on the review,
+the WFM manager and the admin's View as (nothing applied). `test/attupd.cjs` passes with the list's new name.
+
+**Code.** `js/spvupd.js` (the box, the note), `js/team.js` (above the Team page), `js/ui3_body.html`, `js/ui6/83_upd.css`,
+`js/attupd.js` (the list's name).
+
+## After the six phases · the reporting line, enforced (16 December 2026)
+
+Asked for by the analyst, with the corrections box: a supervisor sees and changes only the agents assigned to them, a manager only
+the agents of their own teams, and neither edits, changes or manages an agent assigned to another supervisor or manager; the tool
+enforces it by itself.
+
+| | What it does |
+|---|---|
+| The rule | `inMyLine` (`js/portal.js`): for a supervisor's account linked to a name on the roster, the people under that name on the roster's Supervisor column (a manager: their supervisors and their teams too), never themselves; for an account not linked to a name, the teams the admin gave it (as its Team page has always listed). Every other role: as before |
+| Where a supervisor sees | The Team page and its two exports (no other export runs for them), an agent's page (*Not in your team.*), the hover card, search, the attendance templates |
+| Where a supervisor acts | Forms (open, save, the form switch, send the final, arrange one or several one-to-ones, email the PDF, Undo and Redo), attendance days, the corrections after the review, questions (answer, correct, and the to-do list), an agent's own page shared, an agent's account approved or turned off |
+| The write itself | `queueWrite` asks `lineRefusal` before every write, and so do this browser's store (`localDb`) and the shared folder's (`FolderStore`, before any key is asked for). A supervisor's write of a record that is one person's (`att/<month>/edits/<person>`, `dedfix/<month>/edits/<person>`, `forms/<kind>_<month>_<person>`, `final/<month>/forms/…`, `agent/<person>/…`, `leaves/<person>`) for someone outside their line is refused and not kept to try again, and so is any `roster/` record (who leads whom) and another supervisor's `spvdone/<month>_<supervisor>`: *Not saved: Hala E. is not in your team.*, with a line in the browser's console for each |
+
+**The decision of 16 December 2026 (a permission, the second).** The reporting line is the boundary of everything a supervisor's or
+a manager's account sees and changes about an agent. Most places already kept to it (the Team page, attendance days, the
+corrections box, approving an agent's account); now every place does, and the write queue and the data stores refuse what falls
+outside it, whatever asks for it (a page, Undo, the console). Narrowed from before: nothing stopped a form from being opened, saved
+or arranged for any agent (the page offered only a supervisor's own); an agent's page opened for someone in the teams an older
+account had been given beside the people under it; the supervisor an agent had when they asked a question could still answer it
+after the agent moved to another team or lost their supervisor on the roster; nothing stopped a supervisor from turning off an
+account waiting for approval that named another supervisor (the page listed only their own); and a supervisor with nobody under
+them on the roster was offered every department's attendance template, with the people and their National IDs (now the WFM team
+links their agents to them on People, or sends them their department's template). The WFM team, the senior manager, the quality
+team, the admin and the agents keep their rules; no record kind and no calculation changes. The check is the tool's: in the shared
+folder every staff account holds the team's data key (`js/store.js`), so it binds everything done in Cadence, not a program
+written to change the folder's files by other means.
+
+**Proof.** `test/teamline.cjs` (made-up people: a manager over a supervisor, a supervisor beside them, one with nobody under him on
+the roster, an account not linked to a name, the WFM analyst): the supervisor's own people in (two departments), their manager's
+own agent, another supervisor's, their manager and themselves out; their Team page lists their people only; another team's
+agent's page says *Not in your team*; a form for them does not open, and one switched to them as from the console is not saved,
+with the message; no one-to-one arranged, no attendance day, no agent's page shared, no question answered for them (nor for an agent
+who moved or has no supervisor any more), while their own agent's form, attendance day and page are saved; 11 records refused by the write queue
+(9 of people outside the line, a roster record, another supervisor's Finish my team), their own people's and records of no one
+person saved, and the refused ones not in the store; both data stores refusing by themselves (the shared folder's in the
+browser's private folder, before any key); the templates: their own part only, the manager's supervisor's part, none for a team
+all from Genesys, none (where every department's was offered) for the supervisor with nobody under him, and no template bar; the
+manager saving a form and a day for an agent of their supervisor, not for another manager's team; the account not linked to a
+name: the CT team the admin gave it; the WFM analyst: anyone and the roster, as before; no page errors. Every other suite passes as
+before (`test/managers.cjs`, `test/spvupd.cjs`, `test/viewas.cjs`, `test/spvagent.cjs` among them).
+
+**Code.** `js/portal.js` (`inMyLine`, `lineWhy`, `pathPerson`, `lineRefusal`, `lineRefused`; the agent's page, the hover card,
+arranging, the exports), `js/ui3.js` (`queueWrite`, `localDb`, the forms), `js/store.js` (the shared folder's store),
+`js/objections.js`, `js/extras.js` (`publishAgent`), `js/team.js` (emailing a form), `js/auth.js` (turning an account off),
+`js/attui.js` (the templates).
+
+## After the six phases · the WFM Daily Review's draft carries the day's exports (16 December 2026)
+
+Asked for by the analyst: the daily email *Daily WFM & Performance Review for <day>* goes out with the day's exports attached (ten
+files: the four brands' calls exports, the Interactions, the agent status and performance summaries, the three HistoricalAdherence
+exports); the draft Cadence makes now carries them.
+
+| | What the draft carries |
+|---|---|
+| Which files | Every file in one of the review's slots (the agent performance and status summaries, the Interactions export, the three adherence exports, the Virgin, FRiENDi and FRiENDi Pay calls exports) and the Virgin PostPaid calls export, which the review does not read; not a brand report's other files (the social media export) |
+| How | Byte for byte as dropped, with their own names (a name in Arabic letters written as Outlook writes it, and as RFC 2231 has it), in the order they were dropped, after the review (its poster or its HTML, as before): the draft is `multipart/mixed` with the review's `multipart/related` first; with no file it is the review alone, as before |
+| What changes them | A file taken out of its slot, or Clear, takes it off; a newer export of the same kind takes the place of the one before |
+| Said | The line under the buttons (*The .eml carries the day's exports: 10 files.*), the button's title and the message after saving (*Saved, with the day's exports attached (10 files).*); a slot's file whose bytes the page does not have is named as not attached |
+
+**The decision of 16 December 2026 (an output).** The review's draft gains the day's exports as attachments. The review itself,
+its numbers and its look are unchanged; the files stay in the page while it is open, and nothing new is stored. Fixed on the way:
+the review's own message after saving no longer gives way to the general one, since the Report builder's save now says how it went
+(`__mcSave` answers, `js/make_rb.py`).
+
+**Proof.** `test/wfmeml.cjs` (made-up exports named like the day's, as a WFM analyst): the 10 files in the order dropped and the
+social media export left out; the note and the message; the draft read back (an Outlook draft, the review's subject,
+`multipart/mixed`, the poster's pictures, then the files byte for byte as text/csv attachments, every line within 998 characters
+and plain ASCII), the same as HTML; a file taken out of its slot; a newer Virgin PostPaid export in place of the one before; Clear
+(the review alone, as before); a name in Arabic letters. Python's `email` library, once by hand, read the 10 attachments with their
+names and types. `test/rb158.cjs` and `test/dailyrun.cjs` pass as before.
+
+**Code.** `dt/wfm.js` (`keepRaw`, `attachments`, `buildEml`, the note and the message, `WFM.attach`, `WFM.attachments`),
+`js/rbx.js` (each dropped file's bytes to the review; the Virgin PostPaid export attached), `js/ui3.js` and `js/make_rb.py` (the
+save says how it went).
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the

@@ -120,6 +120,8 @@ function queueWrite(key, fn) {
   if (viewing()) {   // the admin's View as preview: nothing is saved, nothing is kept to try again, the admin is told once in a while
     viewRefused(key); const no = Promise.reject(Object.assign(new Error('Not saved: this is a preview'), { code: 'preview' })); no.catch(() => {}); return no;
   }
+  const why = lineRefusal(key);   // a supervisor's or a manager's write about someone outside their team (portal.js): never sent
+  if (why) { lineRefused(why, key); const no = Promise.reject(Object.assign(new Error('Not saved: ' + why), { code: 'not_in_team' })); no.catch(() => {}); return no; }
   const p = (chains.get(key) || Promise.resolve()).then(() => limited(fn));
   chains.set(key, p.catch(() => {}));
   inflight++; lastErr = null; setSave();
@@ -257,6 +259,7 @@ function openFolder(h) {
 /** the shared data: settings, roster, history, forms… (straight away outside the shared folder; after sign-in inside it) */
 async function loadData(db) {
   state.db = db;
+  if (db && db.guard) db.guard(lineRefusal);   // the store itself refuses a supervisor's write outside their team (portal.js)
   const poke = busyWatch(db, () => state.rosterReady);   // the "still reading" pill until the first reads are in
   try {
     const snap = await db.doc('config/settings').get(); state.settingsKept = !!snap.exists;   // My work's setup line on the first day (Edition 2.0)
@@ -363,7 +366,7 @@ const savedWhere = () => (state.db && state.db.local ? 'Saved in this browser on
 
 // ---------------------------------------------------------------- local storage stand-in for the page database (HTML file opened outside Claude)
 function localDb() {
-  const KEY = 'wf-db'; let data = {}, persistent = true, ro = null;   // ro: the admin's View as preview refuses every write
+  const KEY = 'wf-db'; let data = {}, persistent = true, ro = null, gate = null;   // ro: the admin's View as preview refuses every write; gate: the reporting line (portal.js) refuses a supervisor's write outside their team
   try { data = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { persistent = false; }
   const listeners = new Map();
   const copy = v => JSON.parse(JSON.stringify(v));
@@ -371,6 +374,7 @@ function localDb() {
   const snapDoc = (id, body) => ({ id, exists: body !== undefined, data: () => (body === undefined ? undefined : copy(body)) });
   const qsnap = c => { const docs = Object.keys(data).filter(k => k.startsWith(c + '/') && !k.slice(c.length + 1).includes('/')).map(k => snapDoc(k.slice(c.length + 1), data[k])); return { docs, size: docs.length, empty: !docs.length }; };
   const emit = path => { const s = path.split('/'), cs = new Set([s[0], s.slice(0, -1).join('/')]); for (const c of cs) (listeners.get(c) || []).forEach(f => setTimeout(() => f(qsnap(c)), 0)); };   // the record's own collection (a sub-collection too) and its top one
+  const refuseOut = path => { const why = gate ? gate(path) : ''; if (why) throw { code: 'not_in_team', message: 'Not saved: ' + why }; };
   return {
     local: true, persistent,
     /** every record kept in this browser (WFM team › Data › Export): skip(c) leaves a top collection out */
@@ -378,15 +382,17 @@ function localDb() {
     doc: path => ({
       id: path.split('/').pop(), path,
       get: async () => snapDoc(path.split('/').pop(), data[path]),
-      set: async body => { if (ro) { ro(path); throw { code: 'preview' }; } data[path] = copy(body); save(); emit(path); },
-      update: async patch => { if (ro) { ro(path); throw { code: 'preview' }; } if (!(path in data)) throw { code: 'invalid_argument' }; Object.assign(data[path], copy(patch)); save(); emit(path); },
-      delete: async () => { if (ro) { ro(path); throw { code: 'preview' }; } delete data[path]; save(); emit(path); },
+      set: async body => { if (ro) { ro(path); throw { code: 'preview' }; } refuseOut(path); data[path] = copy(body); save(); emit(path); },
+      update: async patch => { if (ro) { ro(path); throw { code: 'preview' }; } refuseOut(path); if (!(path in data)) throw { code: 'invalid_argument' }; Object.assign(data[path], copy(patch)); save(); emit(path); },
+      delete: async () => { if (ro) { ro(path); throw { code: 'preview' }; } refuseOut(path); delete data[path]; save(); emit(path); },
     }),
     collection: c => ({
       get: async () => qsnap(c),
       onSnapshot: cb => { if (!listeners.has(c)) listeners.set(c, []); listeners.get(c).push(cb); setTimeout(() => cb(qsnap(c)), 0); return () => { listeners.set(c, (listeners.get(c) || []).filter(f => f !== cb)); }; },
     }),
     readOnly(on, onRefuse) { ro = on ? (p => { try { (onRefuse || (() => {}))(p); } catch (e) { /* none */ } }) : null; },
+    /** fn(path): why a write is refused, or '' (the reporting line, set once the data is loaded) */
+    guard(fn) { gate = typeof fn === 'function' ? fn : null; },
     resync() { for (const [c, L] of listeners) for (const f of L) setTimeout(() => f(qsnap(c)), 0); },
   };
 }
@@ -2800,14 +2806,16 @@ function formDefaults(kind, pid) {
   return oneStartWritten(base);   // Edition 2.0: a one-to-one starts written
 }
 function openForm(kind, pid, key) {
+  const out = lineWhy(pid); if (out) { toast(`${out} Their own supervisor, or a manager above them, sees to their forms.`); return; }   // the reporting line (portal.js)
   key = key || formMonthKey();   // a workspace month, or the month being built
   const id = formId(kind, pid, key), saved = formLookup(id);
   state.form = saved ? withReply(clone(saved)) : key === monthKey() && state.ctx && canBuild() && state.ws === 'build' ? formDefaults(kind, pid) : formDefaultsHist(kind, pid, key);
   state.form.id = id;
   renderForm(); openDrawer('dForm');
 }
-/** who fills in and changes forms: supervisors, the senior manager and the admin (everyone else reads them) */
-const canEditForms = () => ['spv', 'senior', 'admin'].includes(roleNow()) || !Auth.user();
+/** who fills in and changes forms: supervisors, the senior manager and the admin (everyone else reads them); with a person, a
+    supervisor's or a manager's only for someone in their reporting line (the decision of 16 December 2026, portal.js) */
+const canEditForms = pid => (['spv', 'senior', 'admin'].includes(roleNow()) || !Auth.user()) && (pid == null || inMyLine(pid));
 function renderForm() {
   const f = state.form; if (!f) return;
   try { fuAttach(f); } catch (e) { console.error('[MC] fuAttach:', e); }   // last month's one-to-one: its actions and KPIs come back here
@@ -2818,7 +2826,7 @@ function renderForm() {
   const fld = (label, html, hint) => `<div class="field"><span class="lbl">${label}</span>${html}${hint ? `<small>${hint}</small>` : ''}</div>`;
   const resRows = f.results.map((r, i) => `<tr><td class="chk"><input type="checkbox" data-fr="${i}" data-k="on" ${r.on !== false ? 'checked' : ''} aria-label="Include ${esc(r.metric || 'row')}"></td>${['metric', 'target', 'result', 'status'].map(k => `<td><input class="cell" data-fr="${i}" data-k="${k}" value="${esc(r[k] || '')}" aria-label="${k}"></td>`).join('')}</tr>`).join('');
   const odd = [f.agent.name, f.supervisor].some(x => Forms.hasOdd(x));
-  const fl = formLocked(f), ro = fl || !canEditForms(), stat = f.status || 'held';
+  const fl = formLocked(f), ro = fl || !canEditForms(f.pid), stat = f.status || 'held';
   const sg = sigOf(f.id), ss = sg ? sigState(f) : 'none';
   // an agent with an account fills in their part on their own page; what they sent shows here, marked, and cannot be changed
   const acct = agentHasAccount(f.pid), first = esc(firstName(f.agent.name) || 'The agent'), rp = replyOf(f.id), by = new Set(f.byAgent || []);
@@ -2829,7 +2837,7 @@ function renderForm() {
   if (acct && ss !== 'signed') h += f.verdict && !replyNew(f) ? `<div class="banner info"><b>Final sent to ${first}</b> ${esc(fmtWhen(f.verdict.at))}: ${f.verdict.d === 'rejected' ? 'rejected' : 'accepted'}. ${first} reads it and signs it on their own page.</div>`
     : rp || f.replyAt ? `<div class="banner info"><b>${first} sent their part</b> ${esc(fmtWhen((rp && rp.at) || f.replyAt))}. Their answers are marked “from ${first}”. Accept or reject them with your final comment at the end of the form, then send the final: ${first} signs after that.</div>`
       : `<div class="banner"><b>${first} fills in their part</b> on their own page (${f.kind === 'final' ? 'their explanation' : 'what was discussed, the root cause, their comments, the actions and the next review date'}) and sends it to you. Leave those places empty for them; you send the final after reading it.</div>`;
-  h += (fl ? `<div class="banner lockban"><b>Final.</b> ${esc(fl)} Only the senior manager can change it now; you can still download the PDF.</div>` : !canEditForms() ? '<div class="banner lockban"><b>Read only.</b> The supervisor fills in the one-to-one; you can download the PDF.</div>' : '') + (ro ? '<fieldset class="formlock" disabled>' : '')
+  h += (fl ? `<div class="banner lockban"><b>Final.</b> ${esc(fl)} Only the senior manager can change it now; you can still download the PDF.</div>` : !canEditForms(f.pid) ? `<div class="banner lockban"><b>Read only.</b> ${lineWhy(f.pid) ? esc(lineWhy(f.pid)) + ' Their own supervisor fills in their forms' : 'The supervisor fills in the one-to-one'}; you can download the PDF.</div>` : '') + (ro ? '<fieldset class="formlock" disabled>' : '')
     + `<div class="grid2 tight">${fld('Status', `<div class="seg wrap" role="radiogroup" aria-label="Status">${FORM_STATUS.map(([k, l]) => `<button type="button" role="radio" aria-checked="${stat === k}" aria-pressed="${stat === k}" data-fstatus="${k}">${esc(l)}</button>`).join('')}</div>`)}${fld('Arranged for', inp('plannedAt', f.plannedAt, 'type="date"'), 'The day the one-to-one is planned')}</div>`
     + `<div class="grid2 tight">${fld('Supervisor', inp('supervisor', f.supervisor, 'placeholder="Your name" autocomplete="name"'))}${fld(f.kind === 'final' ? 'Date of this form' : 'Date of the one-to-one', inp('date', f.date, 'type="date"'))}</div>`;
   if (odd) h += '<div class="banner">A name has letters the PDF font cannot show (for example Arabic). Type it in English letters here.</div>';
@@ -2869,7 +2877,7 @@ function renderForm() {
   if (ro) h += '</fieldset>';
   $('formBody').innerHTML = h;
   $('formSave').hidden = ro;
-  $('formSwitch').hidden = !canEditForms();
+  $('formSwitch').hidden = !canEditForms(f.pid);
 }
 function readFormInputs() {
   const f = state.form; if (!f) return;
@@ -2883,7 +2891,7 @@ function readFormInputs() {
 function saveForm(quiet, o = {}) {
   if (!state.form) return;
   const fl = formLocked(state.form); if (fl) { if (!quiet) toast(`${fl} Only the senior manager can change it.`); return; }
-  if (!canEditForms()) return;
+  if (!canEditForms(state.form.pid)) { const out = lineWhy(state.form.pid); if (out) lineRefused(out, 'forms/' + state.form.id); return; }
   readFormInputs(); const f = clone(state.form); f.savedAt = new Date().toISOString();
   const u = Auth.user && Auth.user(); f.savedBy = u ? u.id || '' : ''; f.savedByName = whoNow(); if (!f.owner) f.owner = f.savedBy; if (!f.status) f.status = 'held';
   const prev = state.forms.find(x => x.id === f.id) || null, bare = x => { const { savedAt, savedBy, savedByName, ...r } = x || {}; return r; };
@@ -2891,7 +2899,7 @@ function saveForm(quiet, o = {}) {
   if (state.db) queueWrite('forms/' + f.id, () => state.db.doc('forms/' + f.id).set(f));
   if (!o.nohist && (!prev || uhCanon(bare(prev)) !== uhCanon(bare(f)))) {
     const was = prev ? clone(prev) : null, now = clone(f);
-    uhRecord({ label: `${FORM_TITLE[f.kind]} of ${f.agent.name} saved`, keys: ['forms/' + f.id], month: fkey(f), finalOk: true, can: () => canEditForms() && !formLocked(now), undo: () => formPut(f.id, was), redo: () => formPut(f.id, now) });
+    uhRecord({ label: `${FORM_TITLE[f.kind]} of ${f.agent.name} saved`, keys: ['forms/' + f.id], month: fkey(f), finalOk: true, can: () => canEditForms(f.pid) && !formLocked(now), undo: () => formPut(f.id, was), redo: () => formPut(f.id, now) });
   }
   saveFinalFormCopy(f);
   if (state.db && agentHasAccount(f.pid)) publishAgent(f.pid, fkey(f), { quiet: true });
@@ -2913,7 +2921,7 @@ function formPut(id, v) {
 function sendFinal(btn) {
   if (!state.form) return;
   const fl = formLocked(state.form); if (fl) { toast(`${fl} Only the senior manager can change it.`); return; }
-  if (!canEditForms()) return;
+  if (!canEditForms(state.form.pid)) { const out = lineWhy(state.form.pid); if (out) lineRefused(out, 'forms/' + state.form.id); return; }
   readFormInputs();
   const f = state.form, first = firstName(f.agent.name) || 'The agent';
   const d = f.vd || (f.verdict && f.verdict.d) || '', c = normSpace(f.vc != null ? f.vc : f.verdict ? f.verdict.comment : '');
@@ -2943,7 +2951,7 @@ async function downloadForm(f) {
 }
 function formsListHtml(pid) {
   const L = state.forms.filter(f => f.pid === pid).sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt))), mk = formMonthKey(), lk = monthLocked(mk) && !isSenior();
-  return `<section class="sec"><h3>Forms</h3>${lk ? `<p class="hint">${esc(ymLabel(mk))} is final, so its forms are read-only.</p>` : ''}${canEditForms() ? `<div class="formbtns"><button class="btn sm" data-newform="1to1">One-to-one form · ${esc(MON[+mk.slice(5) - 1])}</button><button class="btn sm" data-newform="final">Final form · ${esc(MON[+mk.slice(5) - 1])}</button></div>` : ''}
+  return `<section class="sec"><h3>Forms</h3>${lk ? `<p class="hint">${esc(ymLabel(mk))} is final, so its forms are read-only.</p>` : ''}${canEditForms(pid) ? `<div class="formbtns"><button class="btn sm" data-newform="1to1">One-to-one form · ${esc(MON[+mk.slice(5) - 1])}</button><button class="btn sm" data-newform="final">Final form · ${esc(MON[+mk.slice(5) - 1])}</button></div>` : ''}
     ${L.length ? `<ul class="ilist">${L.map(f => `<li><span class="nm">${esc(FORM_TITLE[f.kind])} · ${esc(MON[f.m - 1])} ${f.y}</span><span class="sg">${formStatusChip(f)} ${sigChip(f)} ${f.kind === 'final' && f.outcome ? esc((Forms.OUTCOMES.find(o => o[0] === f.outcome) || [, ''])[1]) + ' · ' : ''}${f.savedAt ? 'saved ' + esc(fmtWhen(f.savedAt)) : f.plannedAt ? 'arranged for ' + esc(Forms.fmtDate(f.plannedAt)) : ''}${f.savedByName ? ' by ' + esc(f.savedByName) : ''}</span><span class="sp"></span><span class="acts"><button class="btn sm ghost" data-openform="${esc(f.id)}">Open</button><button class="btn sm" data-pdfform="${esc(f.id)}">PDF</button></span></li>`).join('')}</ul>` : '<p class="subtle" style="margin:6px 0 0">No forms for this person yet.</p>'}</section>`;
 }
 const HOLIDAY_RE = /national day|founding day|eid|holiday/i;
@@ -3963,9 +3971,9 @@ window.__mcSave = async (name, blob) => {
   if (c === 'rejected_extension' || c === 'extension_not_enabled') {
     const zn = name.replace(/\.[^.]+$/, '') + '.zip';
     c = await saveRaw(zn, new Blob([await Core.writeZip([{ name, data: new Uint8Array(await blob.arrayBuffer()) }])], { type: 'application/zip' }));
-    toast(c === 'ok' ? `Saved ${zn}. This view cannot save .${name.split('.').pop()} files directly, so it is inside the zip.` : saveMsg(c, zn)); return;
+    toast(c === 'ok' ? `Saved ${zn}. This view cannot save .${name.split('.').pop()} files directly, so it is inside the zip.` : saveMsg(c, zn)); return c === 'ok' ? 'zip' : c;
   }
-  toast(saveMsg(c, name));
+  toast(saveMsg(c, name)); return c;   // the builder's own message may follow it (the WFM Daily Review's .eml says what to do next)
 };
 // ---- motion: views rise in, a thumb slides under the current tab and step, cards reveal as you scroll
 function animIn(el) {
@@ -4758,7 +4766,7 @@ renderBrand();
 render();
 initStorage();
 if (window.__mcBoot) window.__mcBoot.ran = true;   // the start guard: the page's script ran to its end
-window.__mc = { state, rep: () => REP, todayGo: g => todayGo(g), renderWs, setWs, setStep, setTab, renderDash, startViewAs, endViewAs, viewing, queueWrite, showGo, impLog: () => IMP_LOG.slice(), askBuild, openPerson, spvScore, monthFromDays, interAgg, formHash, liveRows, refresh, renderHistory, histAll, renderKpiTab, kpiEmailHtml, usesWorker: () => !!worker, pwCheck: Auth.check, curMail, incMailModel, mailModel, formPdf, openForm, snapNow, emlFile, openNotes, openRules, rulesFor, migrateCards, calSteps, objList, mtdProj, todayItems, fuBuild, fuStats, rowsByPid, teamReady, incListNow, mciModel, mciBytes, buildMci, mciBlocker, incRows, srHidden, formFlow, replyNew, storeDay, rbAgentsDayOf: M => { RB.agentsModel = null; if (window.WFM) window.WFM._state.model = M; rbAgentsDay(); }, dmUnsent, qRow, eligFrom, rb: () => RB, wc: () => ({ WC, model: wcModel, deckBytes: wcDeckBytes, addFiles: wcAddFiles, paste: wcPasteRows }), upd: () => ({ ctx: updCtx, read: updRead, files: updFiles, apply: updApply, now: updNow }), pr: () => ({ PR, read: prRead, files: prFiles }), dedData: () => dedMailData(), applySettings,
+window.__mc = { state, rep: () => REP, todayGo: g => todayGo(g), renderWs, setWs, setStep, setTab, renderDash, startViewAs, endViewAs, viewing, queueWrite, showGo, impLog: () => IMP_LOG.slice(), askBuild, openPerson, spvScore, monthFromDays, interAgg, formHash, liveRows, refresh, renderHistory, histAll, renderKpiTab, kpiEmailHtml, usesWorker: () => !!worker, pwCheck: Auth.check, curMail, incMailModel, mailModel, formPdf, openForm, snapNow, emlFile, openNotes, openRules, rulesFor, migrateCards, calSteps, objList, mtdProj, todayItems, fuBuild, fuStats, rowsByPid, teamReady, incListNow, mciModel, mciBytes, buildMci, mciBlocker, incRows, srHidden, formFlow, replyNew, storeDay, rbAgentsDayOf: M => { RB.agentsModel = null; if (window.WFM) window.WFM._state.model = M; rbAgentsDay(); }, dmUnsent, qRow, eligFrom, rb: () => RB, wc: () => ({ WC, model: wcModel, deckBytes: wcDeckBytes, addFiles: wcAddFiles, paste: wcPasteRows }), upd: () => ({ ctx: updCtx, read: updRead, files: updFiles, apply: updApply, now: updNow }), spvUpd: () => ({ ctx: spvUpdCtx, read: spvUpdRead, apply: spvUpdApply, render: renderSpvUpd, tip: () => SPT }), pr: () => ({ PR, read: prRead, files: prFiles }), dedData: () => dedMailData(), applySettings,
   peopleSet: P => { state.people = P; watchSigs(); watchReplies(); watchObjs(); }, publishAgent: (pid, k) => publishAgent(pid, k), roleApply: () => applyRole(),
   leaves: () => ({ lvOf, lvAgentCopy, meLeaveHtml, lvParse, lvPlanSave, lvStart }),
   csat: () => ({ own: (k, pid) => csatOwn(k, state.roster.find(p => p._id === pid)), all: csatAll, parse: parseCsat, monthOf: csatMonthOf }),
@@ -4767,6 +4775,7 @@ window.__mc = { state, rep: () => REP, todayGo: g => todayGo(g), renderWs, setWs
 Object.assign(window.__mc, { cmpFiles, rcRun, rcPasted });   // reconcile: for testing
 Object.assign(window.__mc, { teamAll, isUnder, myTeam, editAttDay, waitingList, objCan: o => ({ answer: objCanAnswer(o), fix: objCanFix(o), mine: objIsMine(o) }), openDistPaste });   // managers: for testing
 Object.assign(window.__mc, { howHtml });   // How this was counted: for testing
+Object.assign(window.__mc, { inMyLine, lineRefusal, localDb, FolderStore, arrangeOneToOne, publishAgent, tplShown });   // the reporting line: for testing
 Object.assign(window.__mc, { watchDaily });   // the daily watch on a store (what connecting one does): for testing
 Object.assign(window.__mc, { recogFiles, recogOpen, recogUse, recogForget, recog: (name, tables) => Recog.recognise(name, tables, recogOpts()) });   // recognise: for testing
 Object.assign(window.__mc, { sysPropose, openMatch, applySysMatches, undoSysMatches, dupGroups, combinePlan, combineApply, dupSure, mergePeople, useSysNames, genesysNames, idRegistry, fillSysList, openDups, persistNameMemo, loadNameMemo, linkPeople, autoLinkNames, addPerson, updatePerson, removePeople, restorePeople });   // names: for testing

@@ -24,3 +24,16 @@
 .upddone { margin-top: 16px; }
 .upddone h3 { margin: 0 0 6px; font: 600 13px/18px var(--text); color: var(--ink-2); }
 .upddone .ilist li { align-items: center; }
+/* ------------------------------------------------------------------------- Team: a supervisor's corrections after the review (16 December 2026) */
+#spvUpd { margin-bottom: var(--s4); }
+.spvupd .spvzone { display: grid; gap: 8px; }
+.spvupd .spvsay { margin: 0; max-width: 92ch; }
+.spvupd textarea { display: block; width: 100%; min-height: 76px; resize: vertical; font-family: var(--text); }
+/* how to write a correction: the ⓘ's popover, a little wider, with an arrow pointing at the text box */
+.spvtip { max-width: min(540px, calc(100vw - 16px)); background: linear-gradient(var(--tt-bg), var(--tt-bg)), var(--tt-bg); }   /* the same colour twice: the page under this big note does not show through */
+.spvtip > * + * { margin-top: 6px; }
+.spvtip ul.spvhow { gap: 3px; }
+.spvtip code { font: 600 12.5px/1.45 var(--text); padding: 0 5px; border-radius: 5px; background: rgba(127, 127, 127, .2); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.spvtip li span { opacity: .78; }
+.spvtip::after { content: ''; position: absolute; left: var(--ax, 24px); top: 100%; border: 7px solid transparent; border-top-color: var(--tt-bg); pointer-events: none; }
+.spvtip.below::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: var(--tt-bg); }

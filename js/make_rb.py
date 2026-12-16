@@ -8,7 +8,7 @@ Writes rb_src.html: two script blocks for the page body.
                                            IVR scorecard); its page of its own is not used: WFM team › Report builder draws it (rbx.js)
 Only two things change in the WFM Daily Review module (Dia'a Banjar's, credits and watermark untouched): its preview frame
 gets an id of its own (the page already has an element called "preview"), and its downloads go through the page's own
-save (so they work inside claude.ai too)."""
+save (so they work inside claude.ai too), which answers how the save went."""
 import base64, gzip, json, os, sys
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -43,7 +43,7 @@ wfm = read('wfm.js')
 wfm = swap(wfm, '<iframe id="preview" title="Preview"></iframe>', '<iframe id="wfmPreview" title="Preview" sandbox="allow-same-origin"></iframe>', 1)
 wfm = swap(wfm, "host.querySelector('#preview')", "host.querySelector('#wfmPreview')", 1)
 wfm = swap(wfm, "function download(name, content, mime){\n  const blob = new Blob([content], { type: mime });",
-           "function download(name, content, mime){\n  const blob = new Blob([content], { type: mime });\n  if(typeof window.__mcSave === 'function'){ window.__mcSave(name, blob); return; }", 1)
+           "function download(name, content, mime){\n  const blob = new Blob([content], { type: mime });\n  if(typeof window.__mcSave === 'function'){ return window.__mcSave(name, blob); }", 1)
 for bad in ('id="preview"', "'#preview'"):
     assert bad not in wfm, bad
 

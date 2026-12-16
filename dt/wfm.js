@@ -327,7 +327,8 @@ function parseDT(str, order, base){
 
 /* ══ 4 · FILE SLOTS AND DETECTION ══ */
 const state = { files:{}, unmatched:[], model:null, html:'', date:'', userDate:false, periodDays:[],
-                dirty:true, checks:[], checkSummary:null, buildNote:'' };
+                dirty:true, checks:[], checkSummary:null, buildNote:'',
+                raw:{}, extra:{} };   // Cadence: each dropped file's bytes by its name, and the files kept only to go with the email
 
 const SLOTS = [
   { key:'perf',         label:()=>'Agent performance',        req:true  },
@@ -381,10 +382,13 @@ function detectSlot(t, fileName){
 const WFM_ONLY = /^(perf|status|interactions|schedule|adh[ABC])$/;
 
 function markDirty(){ state.dirty = true; state.html = ''; state.model = null; }
+/** Cadence (16 December 2026): the file a table was read from, kept as it was dropped, so the .eml carries the day's exports. */
+function keepRaw(t){ if(t && t.raw){ state.raw[t.fileName] = t.raw; delete t.raw; } }
 
 /** Calls exports are dated, so several days of one brand stack into one table;
  *  the review day is picked out by its interval when the report is built. */
 function addQueue(k, t){
+  keepRaw(t);
   const key = 'queue' + k, held = state.files[key];
   if(!held){
     state.files[key] = Object.assign({}, t, { data: t.data.slice(), parts:[t.fileName] });
@@ -406,6 +410,7 @@ function addQueue(k, t){
 
 /** A table the report should read. `forced` is a slot picked by the caller or by hand. */
 function addTable(t, forced){
+  keepRaw(t);
   const slot = forced || detectSlot(t, t.fileName);
   if(!slot){ state.unmatched.push(t); markDirty(); return { slot:null }; }
   if(/^queue[ABC]$/.test(slot)) return addQueue(slot.slice(-1), t);
@@ -426,7 +431,17 @@ function addTable(t, forced){
 }
 
 function clearFiles(){
-  state.files = {}; state.unmatched = []; markDirty();
+  state.files = {}; state.unmatched = []; state.raw = {}; state.extra = {}; markDirty();
+}
+/** Cadence (16 December 2026): the files the review was built from, in the order they were dropped: every file in a slot (each of
+ *  a brand's calls exports), and the files given only to go with the email (the Virgin Postpaid calls export). `missing`: files in
+ *  a slot whose bytes the review does not have (not dropped in this page), so not attached. */
+function attachments(){
+  const used = [];
+  Object.values(state.files).forEach(t => (t.parts || [t.fileName]).forEach(n => { if(used.indexOf(n) < 0) used.push(n); }));
+  Object.keys(state.extra).forEach(n => { if(used.indexOf(n) < 0) used.push(n); });
+  const files = Object.keys(state.raw).filter(n => used.indexOf(n) >= 0).map(n => ({ name:n, bytes:state.raw[n] }));
+  return { files, missing: used.filter(n => !state.raw[n]) };
 }
 
 /** After the files are in, check which adherence file belongs to which brand.
@@ -2247,12 +2262,28 @@ async function buildEml(){
     });
   }
   const to = (c.sendTo || []).join(',\r\n ');
-  const head = `X-Unsent: 1\r\nSubject: ${subject()}\r\nTo: ${to}\r\nCc: \r\nMIME-Version: 1.0\r\n`
-    + `Content-Type: multipart/related; type="text/html"; boundary="${Bd}"\r\n\r\nThis is a multi-part message in MIME format.\r\n\r\n`;
+  const top = `X-Unsent: 1\r\nSubject: ${subject()}\r\nTo: ${to}\r\nCc: \r\nMIME-Version: 1.0\r\n`;
+  const related = `Content-Type: multipart/related; type="text/html"; boundary="${Bd}"\r\n\r\n`;
   const body = `--${Bd}\r\nContent-Type: text/html; charset="utf-8"\r\nContent-Transfer-Encoding: base64\r\n\r\n`
     + b64(new TextEncoder().encode(html)) + '\r\n';
-  return head + body + parts.join('') + `--${Bd}--\r\n`;
+  // Cadence (16 December 2026): the day's exports attached, as the WFM team sends them with the review
+  const att = attachments().files, pre = 'This is a multi-part message in MIME format.\r\n\r\n';
+  if(!att.length) return top + related + pre + body + parts.join('') + `--${Bd}--\r\n`;   // no file: as before
+  const Mx = '----=_WFM_Mixed_0001';
+  return top + `Content-Type: multipart/mixed; boundary="${Mx}"\r\n\r\n` + pre
+    + `--${Mx}\r\n` + related + body + parts.join('') + `--${Bd}--\r\n`
+    + att.map(f => `--${Mx}\r\nContent-Type: ${attType(f.name)}; name="${attWord(f.name)}"\r\nContent-Transfer-Encoding: base64\r\n`
+      + `Content-Disposition: attachment; filename="${attWord(f.name)}"${attPlain(f.name) ? '' : `; filename*=UTF-8''${attPct(f.name)}`}\r\n\r\n` + b64(f.bytes) + '\r\n').join('')
+    + `--${Mx}--\r\n`;
 }
+/** an attachment's type by its name (the review reads CSV exports) */
+function attType(n){ return /\.csv$/i.test(n) ? 'text/csv' : /\.xlsx$/i.test(n) ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : /\.xls$/i.test(n) ? 'application/vnd.ms-excel' : 'application/octet-stream'; }
+/** an attachment's name in the draft: as it is when plain; else in UTF-8, written as Outlook writes it (=?UTF-8?B?…?=) and, for the
+ *  file's name, as RFC 2231 has it (filename*=UTF-8''…), so the name shows as it was whichever one the mail program reads */
+const attClean = n => String(n).replace(/[\x00-\x1f\x7f"\\]/g, '');
+const attPlain = n => /^[\x20-\x7e]*$/.test(attClean(n));
+const attWord = n => attPlain(n) ? attClean(n) : '=?UTF-8?B?' + b64(new TextEncoder().encode(attClean(n))).replace(/\r\n/g, '') + '?=';
+const attPct = n => encodeURIComponent(attClean(n)).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 
 function download(name, content, mime){
   const blob = new Blob([content], { type: mime });
@@ -2451,8 +2482,12 @@ function renderOutput(){
   const bb = host.querySelector('#wfmBuild'); if(bb) bb.disabled = !isReady();
   const cp = host.querySelector('#wfmCopy'); if(cp) cp.style.display = SET.optPoster ? 'none' : '';
   const note = host.querySelector('#wfmNote');
+  const A = attachments(), aN = A.files.length;
   if(note) note.textContent = ready ? state.buildNote + (SET.optPoster ? ' The .eml goes out as a poster.' : '')
+    + (aN ? ` The .eml carries the day's exports: ${aN} file${aN === 1 ? '' : 's'}.` : '')
+    + (A.missing.length ? ` Not attached (not dropped on this page): ${A.missing.join(', ')}.` : '')
     : (isReady() ? 'Ready to build.' : 'Waiting for the required exports.');
+  const eb = host.querySelector('#wfmEml'); if(eb) eb.title = 'Opens in Outlook as a new email with the exact formatting' + (aN ? `, the day's exports attached (${aN} file${aN === 1 ? '' : 's'})` : '');
   if(f) f.srcdoc = ready ? fullDocument() : placeholderDoc();
 }
 
@@ -2527,9 +2562,11 @@ function wire(){
     const btn = host.querySelector('#wfmEml'), label = btn.textContent;
     btn.disabled = true; btn.textContent = SET.optPoster ? 'Drawing poster…' : 'Saving…';
     try{
-      download(`WFM_Daily_Review_${state.date}.eml`, await buildEml(), 'message/rfc822');
+      const saved = await download(`WFM_Daily_Review_${state.date}.eml`, await buildEml(), 'message/rfc822');
+      if(saved !== undefined && saved !== 'ok') return;   // Cadence's save said what happened (cancelled, not saved, or inside a zip)
       const noTo = !readConfig().sendTo.length;   // no address ships with the tool: the draft opens with nobody in To
-      toast('Saved. Double-click the .eml file and Outlook opens it as a new email, ready to send.' + (noTo ? ' Its To line is empty: type the addresses in Send to, above (kept in this browser), or add them in Outlook.' : ''), null, noTo ? 12000 : 0);
+      const aN = attachments().files.length;
+      toast('Saved' + (aN ? `, with the day's exports attached (${aN} file${aN === 1 ? '' : 's'})` : '') + '. Double-click the .eml file and Outlook opens it as a new email, ready to send.' + (noTo ? ' Its To line is empty: type the addresses in Send to, above (kept in this browser), or add them in Outlook.' : ''), null, noTo ? 12000 : 0);
     }catch(err){ console.error(err); toast('Could not build the Outlook file: ' + err.message); }
     finally{ btn.disabled = false; btn.textContent = label; }
   };
@@ -2587,6 +2624,15 @@ root.WFM = {
     if(!r.slot) return 'WFM · needs a slot — assign it in the WFM tab';
     return 'WFM · ' + r.label;
   },
+  /** Cadence: a file that goes with the email without being read here (the Virgin Postpaid calls export), as it was dropped; with a
+   *  kind ('postpaid'), it takes the place of the one of that kind dropped before. */
+  attach: (name, bytes, kind) => {
+    if(!name || !bytes) return;
+    if(kind) Object.keys(state.extra).forEach(n => { if(n !== name && state.extra[n] === kind){ delete state.extra[n]; delete state.raw[n]; } });   // the newest of its kind, as a slot keeps it
+    state.raw[name] = bytes; state.extra[name] = kind || true; renderOutput();
+  },
+  /** Cadence: the names of the files the .eml carries, and of those in a slot it cannot carry. */
+  attachments: () => { const A = attachments(); return { files: A.files.map(f => f.name), missing: A.missing }; },
   /** Queue figures from a brand report's calls export: 'virgin' | 'friendi' | 'fpay'. */
   addCalls: (brand, t) => { const k = { virgin:'A', friendi:'B', fpay:'C' }[brand]; if(k && t) addQueue(k, t); },
   clear: () => { clearFiles(); },

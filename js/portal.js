@@ -148,6 +148,45 @@ function spvOf(pid) { const p = state.roster.find(x => x._id === pid), s = p ? s
     (older accounts kept a list of teams instead) */
 function myTeam() { const u = Auth.user() || {}; return u.pid ? teamAll(u.pid) : rosterRows().filter(p => inScope(p, u.scope)); }
 
+// ---------------------------------------------------------------- the reporting line (Edition 2.0, the decision of 16 December 2026)
+/** a supervisor sees and changes only the people they lead; a manager over supervisors, everyone under them (their supervisors'
+    people too); nobody under another supervisor or manager, and not themselves. An account not linked to a name on the roster keeps
+    the teams the admin gave it, as myTeam does. Every other role: true (its own rules stand). x: a roster person or their id */
+function inMyLine(x) {
+  if (roleNow() !== 'spv') return true;
+  const p = typeof x === 'string' ? state.roster.find(q => q._id === x) : x, u = Auth.user() || {};
+  return !!p && (u.pid ? isUnder(p, u.pid) : inScope(p, u.scope));
+}
+/** "Hala E. is not in your team." for someone out of the signed-in supervisor's line ('' for someone in it) */
+function lineWhy(pid) { return inMyLine(pid) ? '' : `${supName(pid) || 'This person'} is not in your team.`; }
+/** whose record a path is: the roster id of the one person it belongs to ('' for a record of no one person) */
+function pathPerson(path) {
+  const s = String(path || '').split('/');
+  const form = id => { const f = state.forms.find(x => x.id === id), m = /^[^_]+_\d{4}-\d{2}_(.+)$/.exec(String(id || '')); return f ? f.pid : m ? m[1] : ''; };
+  if ((s[0] === 'att' || s[0] === 'dedfix') && s[2] === 'edits') return s[3] || '';   // a month's attendance corrections, the deduction's own
+  if (s[0] === 'agent' || s[0] === 'leaves') return s[1] || '';   // the agent's own page (profile, months, forms, questions), annual leave
+  if (s[0] === 'forms') return form(s[1]);   // one-to-ones and final forms: <kind>_<month>_<person>
+  if (s[0] === 'final' && s[2] === 'forms') return form(s[3]);
+  return '';
+}
+/** a supervisor's or a manager's write the reporting line refuses: why, or '' (any other role, and any record of no one person).
+    queueWrite and the data stores ask it before each write, so no page, Undo, Redo or call from the console changes a record of
+    someone outside their team; the roster (who leads whom) stays the WFM team's, so nobody moves people into their own line */
+function lineRefusal(path) {
+  if (roleNow() !== 'spv') return '';
+  const s = String(path || '').split('/'), u = Auth.user() || {};
+  if (s[0] === 'roster') return 'the roster (who leads whom) is kept by the WFM team.';
+  if (s[0] === 'spvdone') return u.pid && String(s[1] || '').endsWith('_' + u.pid) ? '' : 'a supervisor finishes only their own team.';
+  const pid = pathPerson(path);
+  return pid ? lineWhy(pid) : '';
+}
+/** a write refused by the reporting line: said (not more than once every few seconds), and kept in the console for the record */
+function lineRefused(why, path) {
+  try { console.warn('[MC] not saved, outside the reporting line:', path || '', why); } catch (e) { /* none */ }
+  const now = Date.now(); if (now - (lineRefused.at || 0) < 4000) return; lineRefused.at = now;
+  toast(`Not saved: ${why}`);
+}
+
 // ---------------------------------------------------------------- the month being built is saved by itself
 let autoTimer = 0, autoSig = '';
 function scheduleAutoSave() {
@@ -626,6 +665,7 @@ function whyLine(r, set) {
 // ---------------------------------------------------------------- TEAM: see team.js
 async function arrangeOneToOne(pid, k, date, o = {}) {
   if (monthLocked(k) && !isSenior()) return null;
+  const out = lineWhy(pid); if (out) { lineRefused(out, 'forms/' + formId('1to1', pid, k)); return null; }   // the reporting line
   const id = formId('1to1', pid, k), cur = state.forms.find(f => f.id === id), was = cur ? clone(cur) : null;
   const f = cur ? { ...clone(cur), plannedAt: date, status: cur.status === 'held' || cur.status === 'closed' ? cur.status : 'planned' } : { ...formDefaultsHist('1to1', pid, k), id, plannedAt: date, status: 'planned' };
   f.savedByName = whoNow(); const u = Auth.user(); if (!f.owner) f.owner = u ? u.id || '' : '';
@@ -639,7 +679,7 @@ async function arrangeOneToOne(pid, k, date, o = {}) {
 }
 /** one-to-ones arranged (one, or a batch from the board): Undo puts each form back as it was (or takes it away), Redo arranges it again */
 function arrEntry(k, L) {
-  return { keys: L.map(x => 'forms/' + x.id), month: k, finalOk: true, can: () => canEditForms() && (!monthLocked(k) || isSenior()),
+  return { keys: L.map(x => 'forms/' + x.id), month: k, finalOk: true, can: () => L.every(x => canEditForms((x.now || x.was || {}).pid)) && (!monthLocked(k) || isSenior()),
     undo: () => { for (const x of L) formPut(x.id, x.was); }, redo: () => { for (const x of L) formPut(x.id, x.now); } };
 }
 /** the board's ticked agents, arranged on one day: each the same record as one arranged alone, one change in the history */
@@ -828,8 +868,8 @@ function renderPersonWs(p) {
   const k = state.personK && monthData(state.personK) ? state.personK : formMonthKey(), pp = effP(p._id) || p, exp = gname(pp) || p.name, set = state.settings;
   $('h-person').textContent = exp;
   $('personSub').textContent = [`National ID ${Core.cleanId(pp.nid) || 'missing'}`, p.brand, p.team ? `${p.team} (${DEP_NAMES[p.team] || p.team})` : '', spvOf(p._id).map(a => 'Supervisor ' + a.name).join(', ')].filter(Boolean).join(' · ');
-  const me = Auth.user() || {}, spvView = roleNow() === 'spv';
-  if (spvView && !(me.pid && isUnder(p, me.pid)) && !inScope(p, me.scope)) { $('personBody').innerHTML = '<p class="subtle">Not in your team.</p>'; return; }
+  const spvView = roleNow() === 'spv';
+  if (spvView && !inMyLine(p)) { $('personBody').innerHTML = '<p class="subtle">Not in your team.</p>'; return; }   // the reporting line, as their Team page
   const r = k ? rowOf(p._id, k) : null, on = p.status !== 'Inactive';
   let h = `<section class="sec profile"><div class="phead"><span class="av lg" aria-hidden="true"${avStyle(exp)}>${esc(initials(exp))}</span><div class="pwho"><b dir="auto">${esc(exp)}</b>${spvLine(p._id)}<span>${normSpace(p.sys) && normName(p.sys) !== normName(p.name) ? `Roster name: <span dir="auto">${esc(p.name)}</span> · ` : ''}${esc(DEP_NAMES[p.team] || p.team || '')}</span></div><span class="stt${on ? ' on' : ''}">${on ? 'Active' : 'Inactive'}</span></div>
     <div class="pfacts"><div><span>National ID</span><b class="num${Core.cleanId(pp.nid) ? ' cpy' : ''}"${Core.cleanId(pp.nid) ? ' title="Copy the National ID"' : ''}>${esc(Core.cleanId(pp.nid) || '–')}</b></div><div><span>Brand</span><b>${esc(p.brand || '–')}</b></div><div><span>Team</span><b>${esc(p.team || '–')}</b></div><div><span>Supervisor</span><b>${esc(spvOf(p._id).map(a => a.name).join(', ') || '–')}</b></div>${p.joined ? (fr => `<div><span>Joined</span><b>${esc(Forms.fmtDate(p.joined))}</b>${fr ? `<small>incentive from ${esc(ymLabel(fr))}</small>` : ''}</div>`)(eligFrom(p, rulesFor(k || monthKey()).elig.minMonths)) : ''}</div></section>`;
@@ -853,7 +893,7 @@ function renderPersonWs(p) {
   $('personBody').innerHTML = h;
 }
 function popHtmlWs(pid) {
-  const p = effP(pid) || state.roster.find(x => x._id === pid); if (!p) return '';
+  const p = effP(pid) || state.roster.find(x => x._id === pid); if (!p || !inMyLine(pid)) return '';
   const k = wsMonthNow(), r = k ? rowOf(pid, k) : null, nm = gname(p) || p.name, set = state.settings, on = p.status !== 'Inactive', os = k ? oneStatus(pid, k) : { st: 'none' };
   const cells = r ? [['Adherence', r.adh == null ? '<b>–</b>' : r.adh < set.target ? belowB(r.adh, pct(r.adh)) : `<b>${pct(r.adh)}</b>`], ['Final %', `<b>${pct1(r.fin)}</b>`], srHidden() ? ['Tardy', `<b>${r.tardy == null ? '–' : Math.round(r.tardy) + ' min'}</b>`] : ['Earned', `<b>${r.earned == null ? '–' : srWhole(r.earned) + ' SR'}</b>`], ['AHT', `<b>${mss(r.aht)}</b>`], ['Exceptions', `<b>${r.wfExc ?? '–'}</b>`], ['Absent', `<b>${r.absent ?? '–'}</b>`]] : [];
   return `<div class="ph"><span class="av" aria-hidden="true"${avStyle(nm)}>${esc(initials(nm))}</span><div class="pwho"><b dir="auto">${esc(nm)}</b>${spvLine(pid)}<small>${esc(unitOf(p))}</small></div><span class="stt${on ? ' on' : ''}">${on ? 'Active' : 'Inactive'}</span></div>
@@ -927,6 +967,7 @@ function adhSheet(people, k) {
   return { name: 'Daily adherence', title: `Daily adherence - ${ymLabel(k)}`, sub: stamp(k), cols, rows };
 }
 async function exportWs(kind) {
+  if (roleNow() === 'spv' && !['team', 'teamadh'].includes(kind)) return;   // a supervisor's exports are their team's (wsPeople)
   if (kind === 'agents') return exportAgents(); if (kind === 'inter') return exportInter(); if (kind === 'cycle') return exportCycle(); if (kind === 'quality') return exportQuality();
   const k = wsMonthNow(), set = state.settings; if (!k) return;
   if (kind === 'team' || kind === 'teamadh') {

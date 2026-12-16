@@ -224,6 +224,7 @@ function watchSigs() {
 
 // ---------------------------------------------------------------- the team page
 function renderTeam() {
+  renderSpvUpd();   // a supervisor's or a manager's corrections after the deduction review, above the page (js/spvupd.js)
   const k = wsMonthNow(), r = roleNow(), set = state.settings, spv = r === 'spv', u = Auth.user() || {}, showSR = !srHidden();
   const cur = spv ? u.pid : state.wsSpv;
   // a manager over supervisors (the roster's Supervisor column): everyone under them, each with their supervisor under their name, and a
@@ -585,6 +586,7 @@ async function spvDonePut(k, id, body, what) {
 /** the one-to-one, as a PDF in an email draft to the agent (the supervisor in copy) */
 async function mailFormToAgent(f) {
   if (!f) return; const p = state.roster.find(x => x._id === f.pid); if (!p) return;
+  const out = lineWhy(f.pid); if (out) { toast(out); return; }   // the reporting line: a supervisor emails only their own people's forms
   const to = addrOf(f.pid), u = Auth.user() || {}, cc = u.pid ? [addrOf(u.pid)].filter(Boolean) : [];
   try {
     const bytes = await formPdf(f), first = String(f.agent.name || '').split(' ')[0];

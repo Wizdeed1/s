@@ -30,7 +30,10 @@ async function later(b) {
     const p = await as(b, { id: 'u2', name: 'Noura B.', username: 'noura.b', role: 'wfm' });
     const rising = () => p.evaluate(() => document.querySelectorAll('.rise-in').length), titles = () => p.evaluate(() => document.querySelectorAll('.title-in').length);
     await p.evaluate(() => window.__mc.setWs('team')); await p.waitForTimeout(60); const team1 = await rising(), title1 = await titles();
-    await p.waitForTimeout(1100); const left = await rising() + await titles();
+    // nothing left once the moment is over: each class goes when its animation ends, or at the latest 1.4 s after (motion.js
+    // playOnce); read when they are gone, up to 2.5 s, rather than at a fixed 1.1 s, which a busy machine's last panel could still pass
+    await p.waitForFunction(() => !document.querySelector('.rise-in, .title-in'), null, { timeout: 2500 }).catch(e => { if (!(e instanceof errors.TimeoutError)) throw e; });
+    const left = await rising() + await titles();
     await p.evaluate(() => window.__mc.renderWs()); await p.waitForTimeout(60); const redraw = await rising();
     await p.evaluate(() => window.__mc.setWs('wfm')); await p.waitForTimeout(60); const wfm1 = await rising(), title2 = await titles();
     await p.waitForTimeout(1100); await p.evaluate(() => window.__mc.setWs('team')); await p.waitForTimeout(60); const team2 = await rising();
@@ -75,16 +78,24 @@ async function later(b) {
   // the More sheet on a phone: a flick, a slow pull with a stop, a slow pull past half
   const q = await as(b, { id: 'u0', name: 'Sara K.', username: 'sara.k', role: 'admin' }, { vp: { width: 390, height: 844 }, touch: true });
   const more = async () => { await q.click('.tabbar button:last-child'); await q.waitForTimeout(400); };
+  // the finger's moves at their own times on the clock (a wait that holds the page, not a timer, which a busy machine stretches, and
+  // the sheet reads the speed from the events' own times): then, once the sheet has come to rest (its GSAP tween over), whether it closed
   const pull = (dy, ms, stop) => q.evaluate(async ([dy, ms, stop]) => {
     const el = document.getElementById('moreSheet'), r = el.getBoundingClientRect(), x = r.left + r.width / 2, y0 = r.top + 20, wait = t => new Promise(f => setTimeout(f, t));
+    const hold = t => { const end = performance.now() + t; while (performance.now() < end) { /* the finger moving */ } };
     const fire = (type, y) => el.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true }));
     fire('pointerdown', y0); const n = Math.max(4, Math.round(ms / 16));
-    for (let i = 1; i <= n; i++) { await wait(ms / n); fire('pointermove', y0 + dy * i / n); }
-    if (stop) await wait(stop);
-    fire('pointerup', y0 + dy); await wait(700); return el.hidden;
+    for (let i = 1; i <= n; i++) { hold(ms / n); fire('pointermove', y0 + dy * i / n); }
+    if (stop) hold(stop);
+    fire('pointerup', y0 + dy);
+    const t0 = performance.now(); await wait(100);
+    while (window.gsap && window.gsap.isTweening(el) && performance.now() - t0 < 3000) await wait(50);
+    await wait(150); return el.hidden;
   }, [dy, ms, stop]);
   await more(); const h = await q.evaluate(() => document.getElementById('moreSheet').offsetHeight);
-  const flick = await pull(60, 80, 0); await more(); const back = !(await pull(90, 700, 160));
+  const flick = await pull(60, 80, 0);
+  if (!flick) await q.keyboard.press('Escape');   // a flick that did not close it: closed, so the check below says so instead of a stuck click
+  await more(); const back = !(await pull(90, 700, 160));
   await q.evaluate(() => { document.getElementById('moreSheet').style.touchAction = 'none'; }); const slow = await pull(Math.round(h * 0.62), 1600, 0);
   ok(flick && back && slow, `More sheet: a 60 px flick closes (${flick}), a slow 90 px pull with a stop goes back (${back}), a slow pull past half closes (${slow})`);
   ok(!q.errs.length, `no errors on the phone ${q.errs.join('; ')}`);

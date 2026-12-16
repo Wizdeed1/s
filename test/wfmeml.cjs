@@ -7,7 +7,9 @@
 //    toast say how many files go;
 // 3. a file taken out of its slot is not attached any more; a newer Virgin Postpaid export takes the place of the one before;
 // 4. Clear: nothing attached, and the draft is as before (the review alone);
-// 5. a file name in Arabic letters is written so Outlook shows it as it was (RFC 2231).
+// 5. a file name in Arabic letters is written so Outlook shows it as it was (RFC 2231);
+// 6. Mask customer numbers on: the callers' numbers go nowhere in the draft, so the Interactions export (each call's number and
+//    caller) is not attached, and the note and the message say why; off again, the 10 files go as before.
 // Usage: node test/wfmeml.cjs page.html outDir
 const { chromium } = require('playwright');
 const fs = require('node:fs'), path = require('node:path');
@@ -97,6 +99,26 @@ const fname = cd => { const a = /filename\*=UTF-8''([^;\s]+)/i.exec(cd); if (a) 
   const html2 = R2.parts[0] ? Buffer.from(R2.parts[0].body.replace(/\s+/g, ''), 'base64').toString('utf8') : '';
   ok(/Daily WFM &amp; Performance Review/.test(html2) && /Hadi Example|Rana Sample|Fahad Testone|Mona Demo|Saad Mockup/.test(html2) && JSON.stringify(M2.parts.slice(1).map(x => fname(x.cd))) === JSON.stringify(want),
     'sent as HTML (not a poster): the review\'s own text first (with the made-up people), the same 10 files after it');
+  // ---- 6. Mask customer numbers on (its box in the panel): the callers' numbers go nowhere in the draft, so the Interactions export
+  // (each call's number and caller) stays out of it, and the note and the message say so; off again, it goes as before
+  const num = /966500000000/, parts = t => { const P = mime(t); return P.parts.flatMap(x => /^multipart\//.test(x.ct) ? mime(`Content-Type: ${x.ct}\r\n\r\n${x.body}`).parts : [x]); };
+  const plain = t => parts(t).map(x => (/base64/i.test(x.h) ? Buffer.from(x.body.replace(/\s+/g, ''), 'base64').toString('utf8') : x.body)).join('\n');
+  ok(num.test(plain(E2)), 'Mask customer numbers off (the default): the made-up caller\'s number is in the draft (the review\'s repeat callers and the Interactions export)');
+  const inter = files[4][0], maskBox = on => p.evaluate(v => { const el = document.querySelector('[data-set="optMask"]'); if (el.checked !== v) el.click(); return el.checked; }, on);
+  await maskBox(true); await p.waitForTimeout(400);
+  const M6 = await p.evaluate(async () => ({ a: window.WFM.attachments(), eml: await window.WFM._eml(), note: (document.querySelector('#wfmNote') || {}).textContent || '', title: document.querySelector('#wfmEml').title }));
+  const n6 = parts(M6.eml).filter(x => /^attachment/.test(x.cd)).map(x => fname(x.cd));
+  ok(M6.a.files.length === 9 && !M6.a.files.includes(inter) && JSON.stringify(M6.a.masked) === JSON.stringify([inter]) && n6.length === 9 && !n6.includes(inter),
+    `Mask customer numbers on: the Interactions export does not go (${n6.length} files, without ${inter}); the other files do`);
+  ok(!num.test(plain(M6.eml)) && !/Caller, Example/.test(plain(M6.eml)), 'nowhere in the draft is the caller\'s number or name: the review masks it, and its export is not attached');
+  ok(/The \.eml carries the day's exports: 9 files\./.test(M6.note) && new RegExp(`Not attached: ${inter.replace(/[()]/g, '\\$&')}, as Mask customer numbers is on`).test(M6.note) && /\(9 files\)/.test(M6.title),
+    `the note says why it is not attached: "${M6.note.slice(M6.note.indexOf('The .eml'))}"`);
+  const [dl6] = await Promise.all([p.waitForEvent('download', { timeout: 20000 }), p.click('#wfmEml')]); await dl6.path();
+  await p.waitForTimeout(400); const toast6 = await p.evaluate(() => document.getElementById('toastMsg').textContent);
+  ok(/^Saved, with the day's exports attached \(9 files; not the Interactions export, as Mask customer numbers is on\)\./.test(toast6), `the message after saving says so: "${toast6.slice(0, 120)}…"`);
+  await maskBox(false); await p.waitForTimeout(400);
+  const A6 = await p.evaluate(() => window.WFM.attachments());
+  ok(A6.files.length === 10 && A6.files.includes(inter) && !A6.masked.length, 'Mask customer numbers off again: the 10 files go, as before');
   // ---- 3. a file taken out of its slot
   await p.evaluate(() => document.querySelector('#wfmSlots [data-drop="adhC"]').click()); await p.waitForTimeout(300);
   const A2 = await p.evaluate(() => window.WFM.attachments());

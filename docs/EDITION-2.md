@@ -1317,6 +1317,7 @@ exports); the draft Cadence makes now carries them.
 | Which files | Every file in one of the review's slots (the agent performance and status summaries, the Interactions export, the three adherence exports, the Virgin, FRiENDi and FRiENDi Pay calls exports) and the Virgin PostPaid calls export, which the review does not read; not a brand report's other files (the social media export) |
 | How | Byte for byte as dropped, with their own names (a name in Arabic letters written as Outlook writes it, and as RFC 2231 has it), in the order they were dropped, after the review (its poster or its HTML, as before): the draft is `multipart/mixed` with the review's `multipart/related` first; with no file it is the review alone, as before |
 | What changes them | A file taken out of its slot, or Clear, takes it off; a newer export of the same kind takes the place of the one before |
+| Mask customer numbers on | The Interactions export is not attached: it has each call's number and caller, which the review masks (added in the checkup of 16 December 2026; with the setting off, the default, every file goes as above) |
 | Said | The line under the buttons (*The .eml carries the day's exports: 10 files.*), the button's title and the message after saving (*Saved, with the day's exports attached (10 files).*); a slot's file whose bytes the page does not have is named as not attached |
 
 **The decision of 16 December 2026 (an output).** The review's draft gains the day's exports as attachments. The review itself,
@@ -1328,10 +1329,11 @@ the review's own message after saving no longer gives way to the general one, si
 social media export left out; the note and the message; the draft read back (an Outlook draft, the review's subject,
 `multipart/mixed`, the poster's pictures, then the files byte for byte as text/csv attachments, every line within 998 characters
 and plain ASCII), the same as HTML; a file taken out of its slot; a newer Virgin PostPaid export in place of the one before; Clear
-(the review alone, as before); a name in Arabic letters. Python's `email` library, once by hand, read the 10 attachments with their
+(the review alone, as before); a name in Arabic letters; Mask customer numbers on (nine files, the Interactions export not attached, the
+made-up caller's number and name nowhere in the draft, the note and the message say why; off again, the ten files). Python's `email` library, once by hand, read the 10 attachments with their
 names and types. `test/rb158.cjs` and `test/dailyrun.cjs` pass as before.
 
-**Code.** `dt/wfm.js` (`keepRaw`, `attachments`, `buildEml`, the note and the message, `WFM.attach`, `WFM.attachments`),
+**Code.** `dt/wfm.js` (`keepRaw`, `attachments` with `masked`, `maskedWords`, `buildEml`, the note and the message, `WFM.attach`, `WFM.attachments`),
 `js/rbx.js` (each dropped file's bytes to the review; the Virgin PostPaid export attached), `js/ui3.js` and `js/make_rb.py` (the
 save says how it went).
 

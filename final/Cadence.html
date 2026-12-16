@@ -7857,14 +7857,19 @@ function clearFiles(){
 }
 /** Cadence (16 December 2026): the files the review was built from, in the order they were dropped: every file in a slot (each of
  *  a brand's calls exports), and the files given only to go with the email (the Virgin Postpaid calls export). `missing`: files in
- *  a slot whose bytes the review does not have (not dropped in this page), so not attached. */
+ *  a slot whose bytes the review does not have (not dropped in this page), so not attached. `masked`: with Mask customer numbers
+ *  on (16 December 2026), the Interactions export, which has each call's number and caller: not attached, as the review masks them. */
 function attachments(){
-  const used = [];
+  const used = [], it = state.files.interactions;
   Object.values(state.files).forEach(t => (t.parts || [t.fileName]).forEach(n => { if(used.indexOf(n) < 0) used.push(n); }));
   Object.keys(state.extra).forEach(n => { if(used.indexOf(n) < 0) used.push(n); });
-  const files = Object.keys(state.raw).filter(n => used.indexOf(n) >= 0).map(n => ({ name:n, bytes:state.raw[n] }));
-  return { files, missing: used.filter(n => !state.raw[n]) };
+  const masked = SET.optMask && it ? (it.parts || [it.fileName]).filter(n => used.indexOf(n) >= 0) : [];
+  const go = used.filter(n => masked.indexOf(n) < 0);
+  const files = Object.keys(state.raw).filter(n => go.indexOf(n) >= 0).map(n => ({ name:n, bytes:state.raw[n] }));
+  return { files, missing: go.filter(n => !state.raw[n]), masked };
 }
+/** what the note and the message after saving add when the Interactions export stays out (Mask customer numbers on) */
+const maskedWords = A => A.masked.length ? `${A.masked.length > 1 ? 'the Interactions exports' : 'the Interactions export'}, as Mask customer numbers is on` : '';
 
 /** After the files are in, check which adherence file belongs to which brand.
  *  1. the agent → brand map saved from a previous build, else
@@ -9909,6 +9914,7 @@ function renderOutput(){
   if(note) note.textContent = ready ? state.buildNote + (SET.optPoster ? ' The .eml goes out as a poster.' : '')
     + (aN ? ` The .eml carries the day's exports: ${aN} file${aN === 1 ? '' : 's'}.` : '')
     + (A.missing.length ? ` Not attached (not dropped on this page): ${A.missing.join(', ')}.` : '')
+    + (A.masked.length ? ` Not attached: ${A.masked.join(', ')}, as Mask customer numbers is on (it has each call's number and caller).` : '')
     : (isReady() ? 'Ready to build.' : 'Waiting for the required exports.');
   const eb = host.querySelector('#wfmEml'); if(eb) eb.title = 'Opens in Outlook as a new email with the exact formatting' + (aN ? `, the day's exports attached (${aN} file${aN === 1 ? '' : 's'})` : '');
   if(f) f.srcdoc = ready ? fullDocument() : placeholderDoc();
@@ -9988,8 +9994,8 @@ function wire(){
       const saved = await download(`WFM_Daily_Review_${state.date}.eml`, await buildEml(), 'message/rfc822');
       if(saved !== undefined && saved !== 'ok') return;   // Cadence's save said what happened (cancelled, not saved, or inside a zip)
       const noTo = !readConfig().sendTo.length;   // no address ships with the tool: the draft opens with nobody in To
-      const aN = attachments().files.length;
-      toast('Saved' + (aN ? `, with the day's exports attached (${aN} file${aN === 1 ? '' : 's'})` : '') + '. Double-click the .eml file and Outlook opens it as a new email, ready to send.' + (noTo ? ' Its To line is empty: type the addresses in Send to, above (kept in this browser), or add them in Outlook.' : ''), null, noTo ? 12000 : 0);
+      const A = attachments(), aN = A.files.length, mw = maskedWords(A);
+      toast('Saved' + (aN ? `, with the day's exports attached (${aN} file${aN === 1 ? '' : 's'}${mw ? `; not ${mw}` : ''})` : mw ? ` (not ${mw})` : '') + '. Double-click the .eml file and Outlook opens it as a new email, ready to send.' + (noTo ? ' Its To line is empty: type the addresses in Send to, above (kept in this browser), or add them in Outlook.' : ''), null, noTo ? 12000 : 0);
     }catch(err){ console.error(err); toast('Could not build the Outlook file: ' + err.message); }
     finally{ btn.disabled = false; btn.textContent = label; }
   };
@@ -10055,7 +10061,7 @@ root.WFM = {
     state.raw[name] = bytes; state.extra[name] = kind || true; renderOutput();
   },
   /** Cadence: the names of the files the .eml carries, and of those in a slot it cannot carry. */
-  attachments: () => { const A = attachments(); return { files: A.files.map(f => f.name), missing: A.missing }; },
+  attachments: () => { const A = attachments(); return { files: A.files.map(f => f.name), missing: A.missing, masked: A.masked }; },
   /** Queue figures from a brand report's calls export: 'virgin' | 'friendi' | 'fpay'. */
   addCalls: (brand, t) => { const k = { virgin:'A', friendi:'B', fpay:'C' }[brand]; if(k && t) addQueue(k, t); },
   clear: () => { clearFiles(); },

@@ -1226,6 +1226,40 @@ unchanged.
 **Code.** `js/dedcycle.js`: `dnRead` (both months, what the exports reach), `dnTardyOf`, `dedTailData`, `dedSegTardy`,
 `dedSegPeople` (each month's late minutes by day), `dedPeriodMail` and `dedPeriodWarns` (the two lists), the box's lines.
 
+## After the six phases · supervisors and managers correct their own people after the review (16 December 2026)
+
+Asked for by the analyst: after the deduction email for review, the supervisors and managers email their corrections to the WFM
+team, who type them into **Corrections after the review**. Now the same box is on their own **Team** page, so they write them
+there. Typing only (no file, no sheet, nothing dropped), and the directions for writing a correction in a note that comes after
+the mouse rests on the box for 1.5 seconds.
+
+| | What the box does |
+|---|---|
+| When | From the email for review (marked sent: its review version is kept, `snaps/ded-<month>`, now read live on a supervisor's page) to the final deduction email (marked sent, or its month-close step ticked by hand): then the box goes |
+| Who | A supervisor, or a manager over supervisors, linked to their name, with at least one of their people on the review (matched by National ID or name); nobody else has the box |
+| What is typed | The WFM team's reader (`UpdParse`): *set Nawaf as absent on 14 Oct*, *Sara K. SL 16-18 Oct*, *Omar late 20 min on 8 Nov*, *Nawaf PC loading 5 min on 10 Nov*, *clear Nawaf 14 Oct*; Read (or Ctrl+Enter) shows each day, now → new |
+| What can be applied | Only their own people (a manager's: everyone under them), only the review's period; another name says nobody under them is called that, a day outside the period is shown and not ticked |
+| The note | After 1.5 seconds with the mouse on the box (or the keyboard in its text box): how to write a correction, with the period's own days, above the text box at its far end so the title, the period and the line under it stay in sight; it stays on the box and on the note, goes when the mouse leaves, and Escape puts it away. A screen reader hears the same words as the text box's description |
+| Apply | The same records as the WFM team's box, marked `src: 'update'` with who and when: the month's attendance corrections, or the deduction's own (`dedfix/<month>`) for a final month's days. The final email, its list of what changed, its workbook and the WFM team's box have them at once; Undo; their list has Remove for their own corrections only |
+
+**The decision of 16 December 2026 (a permission).** A supervisor or a manager may apply corrections after the review for their
+own people, for the review's period, until the final deduction email. For a month not yet final this is the record they could
+already write from the Attendance tab; for a final month's days it is the deduction's own correction, which only the WFM team
+wrote before. Nothing else changes: the same record kinds, counted the same way. The WFM team's list of what was applied is now
+called *Applied after the review for …* (it was *Applied from here*), since it holds the supervisors' corrections too, each with
+who made it; the WFM team can still remove any of them.
+
+**Proof.** `test/spvupd.cjs` (made-up people, the period 13 Oct – 12 Nov, a manager over another supervisor): no box before the
+review; typing only; the note not at 1.1 seconds and there at 1.5, above the text box, staying on the title and the note, gone when
+the mouse leaves and with Escape, from the keyboard too, and the text box's description in the browser's accessibility tree; the
+two Rakans to choose from, a day unticked, a day outside the period, another supervisor's person; Apply, the month's row, Undo,
+Remove of their own only (the WFM team's correction stays); October final: the deduction's own; the WFM team's box and the email
+follow; no box once the final is made; what is typed shown as text; a supervisor under the manager, one with nobody on the review,
+the WFM manager and the admin's View as (nothing applied). `test/attupd.cjs` passes with the list's new name.
+
+**Code.** `js/spvupd.js` (the box, the note), `js/team.js` (above the Team page), `js/ui3_body.html`, `js/ui6/83_upd.css`,
+`js/attupd.js` (the list's name).
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the

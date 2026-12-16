@@ -224,6 +224,7 @@ function watchSigs() {
 
 // ---------------------------------------------------------------- the team page
 function renderTeam() {
+  renderSpvUpd();   // a supervisor's or a manager's corrections after the deduction review, above the page (js/spvupd.js)
   const k = wsMonthNow(), r = roleNow(), set = state.settings, spv = r === 'spv', u = Auth.user() || {}, showSR = !srHidden();
   const cur = spv ? u.pid : state.wsSpv;
   // a manager over supervisors (the roster's Supervisor column): everyone under them, each with their supervisor under their name, and a

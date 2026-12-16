@@ -69,7 +69,7 @@ const quiet = () => { try { localStorage.setItem('mc-today-toast:u2', '2026-11-0
   const done = await p.evaluate(() => [...document.querySelectorAll('#wfmUpd .upddone li')].map(li => [...li.children].map(c => c.textContent.trim()).join(' ').replace(/\s+/g, ' ')));
   ok(done.length === 1 && /^Rayan Alexample 27, 28, 29, 31 Oct: SL leave · Noura B\./.test(done[0]), `the list of corrections made from here: ${done[0]}`);
   const fold = await p.evaluate(() => { const d = document.querySelector('#wfmUpd details[data-upddone]'); return d ? `${d.open ? 'open' : 'folded'} · ${d.querySelector('summary').textContent.trim()}` : 'none'; });
-  ok(fold === 'folded · Applied from here for 13 Oct – 12 Nov · 1 person', `the applied corrections are folded away: "${fold}"`);
+  ok(fold === 'folded · Applied after the review for 13 Oct – 12 Nov · 1 person', `the applied corrections are folded away: "${fold}"`);
   ok(await p.evaluate(() => /^Applied: 4 days for 1 person/.test(document.getElementById('toastMsg').textContent) && !document.getElementById('toastAct').hidden), 'the toast says what was applied, with Undo');
   await p.click('#toastAct'); await p.waitForTimeout(300);
   E = await edits(T[0]); R0 = await row(T[0]);

@@ -111,7 +111,7 @@ function renderUpd() {
       <div class="acts updacts"><button class="btn" data-updread${state.updBusy ? ' disabled' : ''}>${state.updBusy ? '<span class="spin" aria-hidden="true"></span>Reading…' : 'Read'}</button><button class="btn ghost" data-updfile>Choose a file</button><span class="hint">or drop the email or the sheet here</span>
       <input type="file" hidden multiple data-updpick accept=".msg,.eml,.xlsx,.xlsm,.xls,.csv,.txt,.png,.jpg,.jpeg"></div></div>
     ${state.updNote ? `<p class="hint warnline">${esc(state.updNote)}</p>` : ''}${prev}
-    ${done.length ? `<details class="upddone" data-upddone${state.updDoneOpen ? ' open' : ''}><summary>Applied from here for ${esc(P.label)} · ${plural(done.length, 'person', 'people')}</summary><ul class="ilist">${done.join('')}</ul></details>` : ''}</section>`;
+    ${done.length ? `<details class="upddone" data-upddone${state.updDoneOpen ? ' open' : ''}><summary>Applied after the review for ${esc(P.label)} · ${plural(done.length, 'person', 'people')}</summary><ul class="ilist">${done.join('')}</ul></details>` : ''}</section>`;
   if (fsel) { const f = host.querySelector(fsel); if (f) f.focus(); }
 }
 /** read what is in the box */

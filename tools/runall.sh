@@ -49,6 +49,7 @@ smartlink|$PAGE|$EX|$OUT
 absgrid|$PAGE|$OUT
 weekly|$PAGE|$OUT
 attupd|$PAGE|$OUT
+spvupd|$PAGE|$OUT
 dedcycle|$PAGE|$OUT
 dedtail|$PAGE|$OUT
 legend|$PAGE|$EX|$OUT

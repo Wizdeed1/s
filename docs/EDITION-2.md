@@ -1210,7 +1210,7 @@ to drop the files again.
 **The same day, after the analyst's answers.** The Schedule of a period often comes as two exports (one for each part): the box took
 only the last file dropped, so half the period had no Sched. Several Schedules or Timelines now count as one, each day from the
 newest file that has it (two halves join, a shift over midnight too, and a file dropped again or corrected never counts twice). And
-the Management Group has no attendance sheet: **Settings › Deduction: no attendance sheet** (MG by default) lists those teams'
+the Management Group has no attendance sheet: **Settings › Deduction: no attendance sheet** (MG by default; WF, the Workforce team, too from 16 December) lists those teams'
 people every month, sheet or not, with every day of the period Attend Sunday to Thursday and OFF Friday and Saturday, the
 corrections made for them on top (a leave typed in Corrections after the review counts), Tardy only from a correction. The day
 check (days filled for others but not for someone) leaves the rule's days out. `test/dedtail.cjs` drops the Schedule as two files

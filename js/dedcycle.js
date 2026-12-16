@@ -176,7 +176,7 @@ function dedTailData(P, D) {
   const num = o => new Map(Object.entries(o || {}).filter(([, v]) => v != null && Number.isFinite(+v)).map(([pid, v]) => [pid, +v]));
   return { att, sch, act, tard: num(B.tard), tcol: num(B.tcol), dropped };
 }
-// ---------------------------------------------------------------- the teams with no attendance sheet (Settings: MG by default)
+// ---------------------------------------------------------------- the teams with no attendance sheet (Settings: MG and WF by default)
 /** a team whose days in the deduction follow the rule: Attend Sunday to Thursday, OFF Friday and Saturday (15 December 2026, as the WFM
     team set it for MG, every month), the corrections made for its people on top */
 const dedRuleTeam = w => (state.settings.dedRuleTeams || []).includes(normSpace(w && w.team));

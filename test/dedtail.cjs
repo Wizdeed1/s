@@ -48,6 +48,7 @@ const PERIOD = [...Array.from({ length: 18 }, (_, i) => [11, 13 + i]), ...Array.
     const R = [...cc, other], names = ['Omar Al Demo', 'Rayan Alexample', 'Lina Sampleton', 'Hadi Testman'];
     R.forEach((q, i) => { q.name = names[i]; q.sys = ''; });
     const mg = S.roster.filter(x => x.team === 'CC' && x.brand === 'Virgin')[5]; mg.name = 'Mona Mgtest'; mg.team = 'MG'; mg.sys = '';   // no sheet, no month: the MG rule
+    const wf = S.roster.filter(x => x.team === 'CC' && x.brand === 'Virgin')[6]; wf.name = 'Walid Wftest'; wf.team = 'WF'; wf.sys = '';   // the Workforce team: the same rule
     // November's own deduction box counted Lina's 4 minutes of 1–12 Nov, not Omar's 12 (typed on his sheet after it)
     mem['dednext/2026-11'] = { k: '2026-11', dm: '2026-11', att: {}, tard: { [R[2]._id]: 4 }, sch: {}, act: {}, files: [], unmatched: [] };
     const work = d => ![5, 6].includes(new Date(Date.UTC(2026, 10, d)).getUTCDay());
@@ -130,6 +131,8 @@ const PERIOD = [...Array.from({ length: 18 }, (_, i) => [11, 13 + i]), ...Array.
   const mgDays = X.dates.map(k => X.day('Mona Mgtest', k)), fs0 = X.dates.filter(k => [5, 6].includes(new Date(k + 'T00:00:00Z').getUTCDay()));
   ok(X.people.includes('Mona Mgtest') && fs0.length === 10 && X.dates.every((k, i) => mgDays[i] === (fs0.includes(k) ? 'OFF' : 'Attend')) && X.cnt('Mona Mgtest', 'Attend') === 20 && X.cnt('Mona Mgtest', 'Tardy') === 0,
     `MG with no sheet: Attend Sunday to Thursday (${X.cnt('Mona Mgtest', 'Attend')} days), OFF Friday and Saturday (${fs0.length}), Tardy ${X.cnt('Mona Mgtest', 'Tardy')}`);
+  ok(X.people.includes('Walid Wftest') && X.dates.every((k, i) => X.day('Walid Wftest', k) === mgDays[i]) && X.cnt('Walid Wftest', 'Attend') === 20,
+    `the Workforce team (WF, also by default) too: ${X.cnt('Walid Wftest', 'Attend')} days Attend, Friday and Saturday OFF`);
   const kept = await p.evaluate(([r, h]) => { const x = window.__mem['dednext/2026-12']; return x ? { v: x.v, tk: x.tail && x.tail.k, from: x.tail && x.tail.from, tt: x.tail && x.tail.tard[r], ht: x.tard[r], hn: ((x.tail && x.tail.att[h]) || []).length, sn: ((x.tail && x.tail.sch[r]) || []).length } : null; }, [T.pids[1], T.pids[3]]);
   ok(kept && kept.v === 2 && kept.tk === '2026-11' && kept.from === 13 && kept.tt === 2 && kept.ht === 5 && kept.hn === 18 && kept.sn === 18,
     `kept with the shared data (dednext/2026-12, version ${kept && kept.v}): the month before's part ${kept && kept.tk} from the ${kept && kept.from}th (Rayan's Tardy ${kept && kept.tt} there and ${kept && kept.ht} in December; ${kept && kept.hn} days of Hadi's)`);

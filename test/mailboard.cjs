@@ -42,7 +42,10 @@ const lanes = p => p.evaluate(() => Object.fromEntries([...document.querySelecto
 const sentOf = (p, k) => p.evaluate(([k, d]) => { const P = window.__mc.state.rbPrefs[k]; return !!(P && P.days && P.days[d] && P.days[d].sent); }, [k, DAY]);
 /** a mouse drag of a card to the middle of a lane; mid runs while the card is held over the lane */
 async function drag(p, key, lane, mid) {
-  const c = await p.$(`#wfmDm .mcard[data-dmtab="${key}"]`), l = await p.$(`#wfmDm .mlane[data-lane="${lane}"]`);
+  // the card and the lane as they are when the drag starts: the board may draw itself again just after it opens (its store's
+  // first answers), and a handle taken before would point at a card no longer on the page
+  const c = p.locator(`#wfmDm .mcard[data-dmtab="${key}"]`), l = p.locator(`#wfmDm .mlane[data-lane="${lane}"]`);
+  await c.waitFor({ state: 'visible' }); await l.waitFor({ state: 'visible' });
   const a = await c.boundingBox(), z = await l.boundingBox(), x0 = a.x + a.width / 2, y0 = a.y + a.height / 2, x1 = z.x + z.width / 2, y1 = z.y + Math.min(z.height - 20, 70);
   await p.mouse.move(x0, y0); await p.mouse.down(); await p.mouse.move(x0 + 12, y0 + 6, { steps: 3 });
   await p.mouse.move((x0 + x1) / 2, (y0 + y1) / 2, { steps: 8 }); await p.mouse.move(x1, y1, { steps: 10 }); await p.waitForTimeout(80);

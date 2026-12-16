@@ -78,19 +78,21 @@ async function later(b) {
   // the More sheet on a phone: a flick, a slow pull with a stop, a slow pull past half
   const q = await as(b, { id: 'u0', name: 'Sara K.', username: 'sara.k', role: 'admin' }, { vp: { width: 390, height: 844 }, touch: true });
   const more = async () => { await q.click('.tabbar button:last-child'); await q.waitForTimeout(400); };
-  // the finger's moves at their own times on the clock (a wait that holds the page, not a timer, which a busy machine stretches, and
-  // the sheet reads the speed from the events' own times): then, once the sheet has come to rest (its GSAP tween over), whether it closed
+  // the finger: each event carries the time it is meant to have, as a real finger's events carry the time the screen read them. The
+  // sheet reads the speed from those times, and an event stamped when it is sent takes the time of a busy machine that paused the
+  // page between two of them (30 to 70 ms apart instead of 16, seen), so a flick read as a slow pull. Then, once the sheet has come
+  // to rest, whether it closed
   const pull = (dy, ms, stop) => q.evaluate(async ([dy, ms, stop]) => {
-    const el = document.getElementById('moreSheet'), r = el.getBoundingClientRect(), x = r.left + r.width / 2, y0 = r.top + 20, wait = t => new Promise(f => setTimeout(f, t));
-    const hold = t => { const end = performance.now() + t; while (performance.now() < end) { /* the finger moving */ } };
-    const fire = (type, y) => el.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true }));
-    fire('pointerdown', y0); const n = Math.max(4, Math.round(ms / 16));
-    for (let i = 1; i <= n; i++) { hold(ms / n); fire('pointermove', y0 + dy * i / n); }
-    if (stop) hold(stop);
-    fire('pointerup', y0 + dy);
-    const t0 = performance.now(); await wait(100);
-    while (window.gsap && window.gsap.isTweening(el) && performance.now() - t0 < 3000) await wait(50);
-    await wait(150); return el.hidden;
+    const el = document.getElementById('moreSheet'), r = el.getBoundingClientRect(), x = r.left + r.width / 2, y0 = r.top + 20, wait = t => new Promise(f => setTimeout(f, t)), T0 = performance.now();
+    const fire = (type, y, t) => { const ev = new PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true }); Object.defineProperty(ev, 'timeStamp', { value: T0 + t }); el.dispatchEvent(ev); };
+    fire('pointerdown', y0, 0); const n = Math.max(4, Math.round(ms / 16));
+    for (let i = 1; i <= n; i++) fire('pointermove', y0 + dy * i / n, ms * i / n);
+    fire('pointerup', y0 + dy, ms + (stop || 0));   // a stop: the finger rests before it lets go
+    // at rest: closed (hidden), or back in place (its transform cleared at the end of the tween back); not gsap.isTweening, which
+    // counts a tween only once it has drawn its first frame, so on a busy machine it could say "done" before the sheet moved
+    const t0 = performance.now();
+    while (!el.hidden && el.style.transform && performance.now() - t0 < 3000) await wait(50);
+    await wait(100); return el.hidden;
   }, [dy, ms, stop]);
   await more(); const h = await q.evaluate(() => document.getElementById('moreSheet').offsetHeight);
   const flick = await pull(60, 80, 0);
@@ -115,12 +117,21 @@ async function later(b) {
   ok(mid && !after, `the dashboard's moment plays as it is first drawn (${mid}) and is over 1.7 s later (${!after})`);
   const playing = () => p.evaluate(() => document.querySelector('#dashBody').classList.contains('intro'));
   await p.evaluate(() => window.__mc.renderWs()); const redraw = await playing();
-  await p.evaluate(() => { window.__mc.setWs('team'); window.__mc.setWs('dash'); }); const replay = await playing();
+  // whether the moment starts with an action: the class seen being added (a watcher set before it), since on a busy machine a read
+  // after the action can come once its 1.5 s are over (dash.js removes the class on a timer)
+  const startsOn = async act => {
+    await p.evaluate(() => {
+      const d = document.querySelector('#dashBody'); if (window.__introMo) window.__introMo.disconnect(); window.__introOn = false;
+      window.__introMo = new MutationObserver(() => { if (d.classList.contains('intro')) window.__introOn = true; }); window.__introMo.observe(d, { attributes: true, attributeFilter: ['class'] });
+    });
+    await act(); return p.evaluate(() => window.__introOn || document.querySelector('#dashBody').classList.contains('intro'));
+  };
+  const replay = await startsOn(() => p.evaluate(() => { window.__mc.setWs('team'); window.__mc.setWs('dash'); }));
   const words = await p.evaluate(() => [...document.querySelectorAll('#dashBody .dhh .dw')].map(w => getComputedStyle(w).animationName));
   ok(!redraw && replay && words.length >= 3 && words.every(n => n === 'wordIn'), `a redraw of the Dashboard stays still (${!redraw}); coming back to it plays the moment again (${replay}), the headline's ${words.length} words out of a blur`);
-  await p.waitForTimeout(1700); const rested = await playing();
-  await p.click('#dashBody .dhtab[aria-pressed="false"]'); const month = await playing();
-  ok(!rested && month, `another month in the headline's tabs plays it again (${month})`);
+  await p.waitForFunction(() => !document.querySelector('#dashBody').classList.contains('intro'), null, { timeout: 3000 }).catch(e => { if (!(e instanceof errors.TimeoutError)) throw e; });
+  const rested = await playing(), month = await startsOn(() => p.click('#dashBody .dhtab[aria-pressed="false"]'));
+  ok(!rested && month, `another month in the headline's tabs plays it again (${month}; the moment before it over: ${!rested})`);
   await p.waitForTimeout(1700);
   // the Team table: sort, filter and page
   await p.evaluate(() => window.__mc.setWs('team'));

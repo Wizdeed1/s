@@ -113,7 +113,12 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '�
   // the CT team has no Genesys adherence (100% in the incentive file's Adherence tab): no day under the target, as the October workbook
   const ct = await ev(n => { const St = window.__mc.state, q = St.roster.find(z => z.name === n), K = q && St.kpi.get(q._id), r = K && K.res.rows.find(z => z.k.id === 'adhd'); return K ? { card: K.card.title, v: r ? r.v : 'none', r: r ? r.r : null } : null; }, CT1.name);
   ok(ct && ct.card === 'Member Care Complaint Team Champion' && ct.v === 0 && ct.r === 5, `${CT1.name} (CT, no Genesys adherence): "Adherence (days under 95%)" is 0 days, ranking 5 · ${JSON.stringify(ct)}`);
-  // the month's rows (as they are saved) keep the days; the incentive data workbook's adherence tabs stay Genesys's
+  // the month's rows (as they are saved) keep the days; the incentive data workbook's adherence tabs stay Genesys's. The row's KPI is
+  // drawn after the KPI card it follows: read once it has the 1 day under (up to 15 s), as a busy machine can be later than the card
+  await p.waitForFunction(x => {
+    const H = window.__mc.histAll().find(h => h.key === '2026-11'), St = window.__mc.state, n = (St.roster.find(q => q._id === x) || {}).name;
+    const z = H && H.rec.rows.find(y => y.n === n), t = z && (z.kpi || []).find(u => /days under/.test(u[0])); return !!t && t[3] === '1';
+  }, t1, { timeout: 15000 }).catch(e => { if (!(e && e.name === 'TimeoutError')) throw e; });
   const rows = await ev(([a, d]) => { const H = window.__mc.histAll().find(x => x.key === '2026-11'), St = window.__mc.state, nm = x => St.roster.find(q => q._id === x).name;
     const r = n => { const z = H && H.rec.rows.find(y => y.n === n); return z ? { adhUnder: z.adhUnder, adhDays: z.adhDays, afp: z.afp, ad: z.ad || null, kpi: (z.kpi || []).find(t => /days under/.test(t[0])) } : null; };
     return { t1: r(nm(a)), d1: r(nm(d)) }; }, [t1, d1]);

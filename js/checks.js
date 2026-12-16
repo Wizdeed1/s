@@ -49,12 +49,14 @@ function renderImpLog() {
 // ---- Import's side: what the workbook needs, the log, and what to drop
 function needItems() {
   const R = rosterRows(), n = nSlots();
+  const G = state.ctx ? figGaps() : new Map(), usesFig = [...state.kpi.values()].some(K => K.card.kpis.some(k => k.fig));
   return [
     { ok: state.rosterReady && R.length > 0, block: true, t: !state.rosterReady ? 'Loading the roster…' : R.length ? `${plural(R.length, 'person', 'people')} on the roster` : 'The roster is empty', go: R.length ? '' : 'people', act: 'Add people' },
     { ok: !state.pending.length, block: true, t: state.pending.length ? `Reading ${plural(state.pending.length, 'file')}…` : 'No file is still being read' },
     { ok: allDets().length > 0 || state.attFiles.length > 0, block: true, t: allDets().length || state.attFiles.length ? 'At least one export or attendance file' : 'No export and no attendance file yet' },
     { ok: n === 4, block: false, t: n === 4 ? 'All four Genesys exports' : `${n} of 4 Genesys exports: ${KINDS.filter(k => !state.slots[k.kind]).map(k => k.title).join(', ')} missing, so ${n ? 'their sheets stay empty' : 'the sheets stay empty'}` },
     { ok: state.attFiles.length > 0 || !!(state.attRes && state.attRes.auto), block: false, t: state.attFiles.length ? `${plural(state.attFiles.length, 'attendance file')}${state.attRes && state.attRes.genesys ? `, and ${plural(state.attRes.genesys, 'person', 'people')} from Genesys` : ''}` : state.attRes && state.attRes.auto ? 'Attendance counted from Genesys' : 'No attendance yet: the Attendance sheet is an empty grid to fill in Excel' },
+    ...(usesFig ? [{ ok: !G.size, block: false, t: G.size ? `Month figures not found: ${[...G.values()].map(g => g.k.name).join(', ')} (${plural(new Set([...G.values()].flatMap(g => g.none)).size, 'person', 'people')} ranked without them)` : "The month's figures are in", go: G.size ? 'kpi' : '', act: 'See them' }] : [])
   ];
 }
 function renderImpSide() {
@@ -120,7 +122,7 @@ function readinessHtml() {
     <p class="cap keep">${ready ? (wr.length || left ? 'The workbook can be built now; the warnings below say what it would leave out.' : 'Nothing is left out.') : esc(buildBlocker()) + '.'}</p>
     <h3>What would block it</h3><ul class="checklist">${items.filter(x => x.block).map(x => `<li><span class="ck ${x.ok ? 'ok' : 'no'}" aria-hidden="true"><svg width="12" height="12"><use href="#${x.ok ? 'i-check' : 'i-dash'}"/></svg></span><span>${esc(x.t)}</span></li>`).join('')}</ul>
     ${wr.length || left ? `<h3>What it would leave out</h3><ul class="checklist">${left ? `<li><span class="ck wa" aria-hidden="true"><svg width="12" height="12"><use href="#i-bang"/></svg></span><span>${plural(left, 'name')} in the exports not on the roster${isBuilder() ? ' <button class="linkbtn" data-go="match">Match names…</button>' : ''}</span></li>` : ''}${wr.map(x => `<li><span class="ck wa" aria-hidden="true"><svg width="12" height="12"><use href="#i-bang"/></svg></span><span>${esc(x.t)}</span></li>`).join('')}</ul>` : ''}
-    <button class="btn primary" data-go="export"${ready ? '' : ' disabled'}>Continue to Export</button>`;
+    <button class="btn primary" data-go="export"${ready ? '' : ' disabled'}>Continue to Build</button>`;
 }
 function renderChecks() {
   const N = checkNotes(), blocking = canBuild() ? 0 : 1, F = state.chkFilter;
@@ -141,16 +143,24 @@ $('checksBody').addEventListener('click', e => {
   const il = e.target.closest('[data-ilink]');
   if (il) { const x = state.issues.find(i => i.key === il.dataset.ilink), p = state.roster.find(q => q._id === il.dataset.to); if (x && p) linkIssue(x, p); return; }
   const lp = e.target.closest('[data-linkp]'); if (lp) { openLink(lp.dataset.linkp, lp); return; }
-  const ad = e.target.closest('[data-iadd]'); if (ad) { const x = state.issues.find(i => i.key === ad.dataset.iadd); if (x) { const id = addPerson({ name: x.name }); toast(`Added ${x.name}. Set the brand, team and ID in People.`, { label: 'Undo', fn: () => removePeople([id]) }); } }
+  const ad = e.target.closest('[data-iadd]'); if (ad) { const x = state.issues.find(i => i.key === ad.dataset.iadd); if (x) { const id = addPerson({ name: x.name }); undoable(`Added ${x.name}. Set the brand, team and ID in People.`, uhAdded(id)); } }
   const g = e.target.closest('[data-gonote]'); if (g) e.stopPropagation();
 });
 $('readyCard').addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (!g) return; if (g.dataset.go === 'match') { e.stopPropagation(); openMatch(null, g); return; } setStep(g.dataset.go); });
 function linkIssue(x, p) {
   const prev = p.sys; updatePerson(p._id, { sys: x.name });
-  toast(`${x.name} linked to ${p.name}`, { label: 'Undo', fn: () => updatePerson(p._id, { sys: prev || '' }) });
+  undoable(`${x.name} linked to ${p.name}`, uhPatch(p._id, { sys: prev || '' }, { sys: x.name }));
 }
-// ---- Link…: a side panel with a search and the likely people
-let linkKey = '';
+// ---- Link…: a side panel with a search and the likely people; after a name is linked, added or skipped, the next one
+let linkKey = '', linkSkip = new Set();
+const linkLeft = () => (state.issues || []).filter(i => i.key !== linkKey && !linkSkip.has(i.key));
+/** the next name not on the roster, in the same panel (each still the person's choice); none left: the panel closes */
+function linkNext(done, skip) {
+  if (skip) linkSkip.add(done);
+  const nx = (state.issues || []).find(i => i.key !== done && !linkSkip.has(i.key));
+  if (!nx) { closeDrawer(); linkSkip = new Set(); setTimeout(() => { const n = document.querySelector('#checksBody [data-linkp], #checksBody .chkhead') || $('t-checks'); if (n) n.focus(); }, 0); return; }
+  linkKey = nx.key; const q = $('linkQ'); if (q) q.value = ''; renderLink(''); if (q) q.focus();
+}
 function linkCands(x, q) {
   const qq = normName(q || ''), R = rosterRows();
   const scored = R.map(p => ({ p, s: Math.max(Core.nameScore(x.name, p.name), normSpace(p.sys) ? Core.nameScore(x.name, p.sys) : 0) }));
@@ -165,13 +175,18 @@ function renderLink(q) {
   const body = $('linkBody');
   if (!body.querySelector('#linkQ')) body.innerHTML = `<div class="field"><label for="linkQ">Search the roster</label><input id="linkQ" type="search" placeholder="Name, Genesys name or National ID" autocomplete="off"></div><div id="linkList"></div><div class="linkfoot"><button class="btn" data-ladd>Add “${esc(x.name)}” as a new person</button></div>`;
   $('linkList').innerHTML = list;
+  const ad = body.querySelector('[data-ladd]'); if (ad) ad.textContent = `Add “${x.name}” as a new person`;
+  const more = linkLeft().length; let sk = body.querySelector('[data-lskip]');
+  if (more && !sk) { sk = document.createElement('button'); sk.className = 'btn ghost'; sk.dataset.lskip = '1'; body.querySelector('.linkfoot').append(sk); }
+  if (sk) { sk.hidden = !more; sk.textContent = `Skip: ${plural(more, 'more name')} not on the roster`; }
 }
-function openLink(key, from) { linkKey = key; $('linkBody').innerHTML = ''; renderLink(''); openDrawer('dLink'); const q = $('linkQ'); if (q) q.focus(); }
+function openLink(key, from) { linkKey = key; linkSkip = new Set(); $('linkBody').innerHTML = ''; renderLink(''); openDrawer('dLink'); const q = $('linkQ'); if (q) q.focus(); }
 $('linkBody').addEventListener('input', e => { if (e.target.id === 'linkQ') renderLink(e.target.value); });
 $('linkBody').addEventListener('click', e => {
   const x = state.issues.find(i => i.key === linkKey); if (!x) return;
-  const c = e.target.closest('[data-lto]'); if (c) { const p = state.roster.find(q => q._id === c.dataset.lto); if (p) { closeDrawer(); linkIssue(x, p); setTimeout(() => { const n = document.querySelector('#checksBody [data-linkp], #checksBody .chkhead') || $('t-checks'); if (n) n.focus(); }, 0); } return; }   // the row is gone: the next check gets the focus
-  if (e.target.closest('[data-ladd]')) { closeDrawer(); const id = addPerson({ name: x.name }); toast(`Added ${x.name}. Set the brand, team and ID in People.`, { label: 'Undo', fn: () => removePeople([id]) }); }
+  const c = e.target.closest('[data-lto]'); if (c) { const p = state.roster.find(q => q._id === c.dataset.lto); if (p) { linkIssue(x, p); linkNext(x.key); } return; }   // the next name, or the panel closes and the next check gets the focus
+  if (e.target.closest('[data-ladd]')) { const id = addPerson({ name: x.name }); undoable(`Added ${x.name}. Set the brand, team and ID in People.`, uhAdded(id)); linkNext(x.key); return; }
+  if (e.target.closest('[data-lskip]')) linkNext(x.key, true);
 });
 
 // ---------------------------------------------------------------- the step bar: the steps-done ring, and the step change moment
@@ -221,7 +236,7 @@ function askBuild(btn) {
   $('buildDlgBody').innerHTML = `<p>This writes <b>${esc(fileNameOut())}</b> on this computer: nine sheets, formula-driven, for ${plural(shown || rosterRows().length, 'person', 'people')} from ${plural(n, 'export')}${state.attFiles.length ? ` and ${plural(state.attFiles.length, 'attendance sheet')}` : ''}.</p>
     <p class="hint">Nothing is sent or uploaded. ${state.built ? (stale ? 'The earlier file stays as it was; this makes a new one with your latest changes.' : 'The earlier file stays as it was; this makes a new one.') : 'Your browser asks where to save it, or saves it to Downloads.'}</p>
     ${state.issues.length ? `<p class="warnline"><svg class="sti" aria-hidden="true"><use href="#i-alert"/></svg>${plural(state.issues.length, 'name')} in the exports ${state.issues.length === 1 ? 'is' : 'are'} not on the roster and will be left out.</p>` : ''}
-    <p class="hint">${state.db ? 'A locked copy is kept with the shared data (Export › Saved workbooks), so you can download it again later.' : 'A copy is kept in this browser (Export › Saved workbooks).'}</p>
+    <p class="hint">${state.db ? 'A locked copy is kept with the shared data (Build › Saved workbooks), so you can download it again later.' : 'A copy is kept in this browser (Build › Saved workbooks).'}</p>
     ${state.db && state.db.folder ? `<label class="check keeprep"><input type="checkbox" id="buildKeep"${lsGet('mc-keep-reports') === '1' ? ' checked' : ''}> Also put a plain copy in <b>${esc(reportsWhere())}</b>, to open in Excel from the folder</label><p class="hint warnline"><svg class="sti" aria-hidden="true"><use href="#i-alert"/></svg>Not locked: anyone who can open the shared folder, agents included, can open it and see every agent's IDs, deductions and absences. The incentive file goes there too.</p>` : ''}`;
   openDlg('dBuild', btn);
 }

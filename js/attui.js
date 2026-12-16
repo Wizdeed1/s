@@ -21,9 +21,9 @@ function tplGroups() {
 /** a supervisor's templates: their own parts; every department's when their account is not linked to any agent yet; none when their
     team is all in the departments that come from Genesys */
 function tplFor(pid) {
-  const G = tplGroups(), own = G.filter(g => g.pid === pid);
+  const G = tplGroups(), own = G.filter(g => g.pid === pid || isUnder(g.pid, pid));   // a manager: their supervisors' parts too
   if (own.length) return { list: own, why: 'own' };
-  return teamOf(pid).some(p => p.status !== 'Inactive') ? { list: [], why: 'genesys' } : { list: G, why: 'unlinked' };
+  return teamAll(pid).some(p => p.status !== 'Inactive') ? { list: [], why: 'genesys' } : { list: G, why: 'unlinked' };
 }
 function tplMonths() {
   const t = new Date(), S = new Set([monthKey(), ...wsMonths()]);

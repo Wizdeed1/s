@@ -120,3 +120,293 @@ li.uxmoreoff { display: none !important; }
 .uxi.uxfld { position: absolute; top: -3px; inset-inline-end: 0; margin: 0; }
 .field > .lbl > .uxi, .cntrow > .lbl > .uxi { margin-inline-start: 4px; vertical-align: -4px; }
 .drawer header h2 > .uxi { vertical-align: -2px; }
+
+/* Undo and Redo (UX round 2): two buttons before Refresh data; in the account menu on a phone, or when the pages no longer fit
+   at the bar's last step (.uxundo-out on the bar) */
+.acctmenu .uxundo { display: none; }
+.appbar.uxundo-out .acctmenu .uxundo:not([hidden]) { display: flex; }
+.appbar.uxundo-out .tools #undoBtn, .appbar.uxundo-out .tools #redoBtn { display: none; }
+@media (max-width: 767.98px) {
+  .acctmenu .uxundo:not([hidden]) { display: flex; }
+  .appbar .tools #undoBtn, .appbar .tools #redoBtn { display: none; }
+}
+.appbar .tools #undoBtn[aria-disabled="true"], .appbar .tools #redoBtn[aria-disabled="true"], .acctmenu .uxundo[aria-disabled="true"] { color: var(--disabled); }
+
+/* Match system names (UX round 2, R16 and R15): the find button beside a name's picker, the finder under the row, the folded
+   list of the people in teams with nobody in the exports */
+.mlist .mpick { display: flex; gap: 4px; align-items: center; min-width: 0; }
+.mlist .mpick select.cell { flex: 1 1 auto; }
+.mlist > li .mfind { grid-column: 1 / -1; display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.mlist > li .mfind .field { margin: 0; }
+.mlist > li .mfind .linklist { margin: 0; max-height: 320px; overflow: auto; }
+.msec .mfold { margin-top: 8px; }
+.msec .mfold > summary { cursor: pointer; font-size: 13px; color: var(--ink-2); padding: 6px 2px; }
+.msec .mfold > .mlist { margin-top: 6px; }
+@media (max-width: 860px) {
+  .mlist > li .mpick { grid-column: 2 / -1; }
+}
+
+/* Fix the roster (People): the sure fixes' bar, then the findings by group, each with its evidence and its choices */
+#rfBody { display: grid; gap: 16px; align-content: start; }
+.rfall { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-card); background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
+.rfall p { margin: 0; flex: 1 1 320px; font-size: 13.5px; }
+.rfgrp { display: grid; gap: 8px; }
+.rfgrp h3 { margin: 0; font-size: 15px; }
+.rfgrp > .hint { margin: 0; }
+.rflist { list-style: none; margin: 0; padding: 0; display: grid; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
+.rfitem { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; align-items: start; padding: 12px 14px; border-top: 1px solid var(--line); }
+.rfitem:first-child { border-top: 0; }
+.rfwhat { display: grid; gap: 4px; min-width: 0; }
+.rfwhat b { font-weight: 600; overflow-wrap: anywhere; }
+.rfwhat small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.rfwhy { margin: 2px 0 0; padding-inline-start: 18px; display: grid; gap: 2px; font-size: 12.5px; color: var(--ink-2); }
+.rfacts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 380px; }
+@media (max-width: 760px) {
+  .rfitem { grid-template-columns: minmax(0, 1fr); }
+  .rfacts { justify-content: flex-start; max-width: none; }
+}
+
+
+/* My work (Edition 2.0): the first thing on every first page, the same list as the bell. Each line: a chip for when (Late red,
+   Today and the next two days amber, a later day blue, Done green, a hand-off New), the title, its context, one action */
+.mywork { margin: 0 0 var(--s5); }
+.mywork .cardhead { padding-bottom: 6px; }
+.mwlist { list-style: none; margin: 0; padding: 0 20px 6px; display: grid; }
+.mwlist > li { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); }
+.mwlist > li:first-child { border-top: 0; }
+.mwlist .tli { display: grid; gap: 2px; min-width: 0; }
+.mwlist .tli b { font-weight: 600; overflow-wrap: anywhere; }
+.mwlist .tli small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.mwlist .tacts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.mwlist > li.mw-done .tli b { font-weight: 500; color: var(--ink-2); }
+.mwchip { display: inline-flex; align-items: center; justify-self: start; max-width: 100%; padding: 2px 9px; border-radius: var(--r-chip); font: 600 11.5px/1.5 var(--text); letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1px solid transparent; }
+.mwchip.late { color: var(--bad); background: var(--bad-bg); border-color: var(--bad-line); }
+.mwchip.soon { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-line); }
+.mwchip.due, .mwchip.todo, .mwchip.new { color: var(--info); background: var(--info-bg); border-color: var(--info-line); }
+.mwchip.info { color: var(--ink-2); background: var(--fill); border-color: var(--line); }
+.mwchip.done { color: var(--good); background: var(--good-bg); border-color: var(--good-line); }
+.tlist .tli b .mwchip { vertical-align: 1px; margin-inline-end: 4px; }
+.mywork .mwmore { margin: 0 20px 14px; }
+@media (max-width: 767.98px) {
+  .mwlist { padding: 0 16px 6px; }
+  .mwlist > li { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .mwlist .tacts { justify-content: flex-start; }
+  .mywork .mwmore { margin: 0 16px 12px; }
+}
+@media (forced-colors: active) { .mwchip { border-color: CanvasText; } }
+
+/* The Daily run (Edition 2.0): Check and send. The day's emails as a list, each with where it stands, its SLA insight typed in
+   place and Mark sent; Download all drafts and Mark all sent above; the board stays as a view */
+.dmhead .dmtitle { flex: 1 1 100%; }
+.dmhead .dmtitle h2 { margin: 0; font-size: 18px; }
+.dmhead .dmtitle .cap { margin: 2px 0 0; }
+.dmhead .dmacts { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.dmhead .dmacts .dmview { margin-inline-end: auto; }
+.mboard.as-list { display: block; }
+.dmlist { list-style: none; margin: 0; padding: 0; display: grid; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
+.dmrow { display: grid; grid-template-columns: minmax(160px, 220px) minmax(0, 1fr) auto auto; gap: 10px 16px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); }
+.dmrow:first-child { border-top: 0; }
+.dmrow .dmopen { display: grid; gap: 2px; justify-items: start; text-align: start; padding: 6px 8px; margin: -6px -8px; border: 0; border-radius: var(--r-ctl); background: none; color: inherit; font: inherit; cursor: pointer; }
+.dmrow span.dmopen { cursor: default; }
+.dmrow .dmopen b { font-weight: 600; }
+.dmrow .dmopen i { font-style: normal; font-size: 12.5px; color: var(--muted); }
+.dmrow button.dmopen[aria-pressed="true"] { background: var(--accent-soft); }
+.dmrow.is-warn .dmopen i { color: var(--warn); }
+.dmrow.is-sent .dmopen i { color: var(--good); }
+.dmrow .dmins { min-width: 0; }
+.dmrow .dmins input { width: 100%; }
+.dmrow .mck { display: flex; gap: 12px; font-variant-numeric: tabular-nums; }
+.dmrow .mck span { display: grid; font-size: 13px; font-weight: 600; }
+.dmrow .mck small { font-size: 11px; font-weight: 500; color: var(--muted); }
+.dmrow .dmrowact { display: flex; justify-content: flex-end; }
+@media (max-width: 860px) {
+  .dmrow { grid-template-columns: minmax(0, 1fr) auto; }
+  .dmrow .dmins { grid-column: 1 / -1; grid-row: 2; }
+  .dmrow .mck { display: none; }
+}
+
+/* The Weekly run (Edition 2.0): one drop for the week's files, what each deck still needs, Make both decks; each deck below */
+.wkhost { margin-bottom: var(--s4); }
+.wkrun { display: grid; gap: 14px; padding-bottom: 6px; }
+.wkrun .cardhead { padding-bottom: 0; }
+.wkrun .wkdrop { margin: 0 20px; }
+.wkdecks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 28px; padding: 4px 20px; }
+.wkdecks h3 { margin: 0 0 8px; font-size: 14px; }
+.wkneed { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.wkneed li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; align-items: start; }
+.wkneed li svg { margin-top: 2px; color: var(--good-mark); }
+.wkneed li.miss svg { color: var(--warn-mark); }
+.wkneed li span { display: grid; gap: 1px; min-width: 0; }
+.wkneed li b { font-weight: 600; font-size: 13.5px; }
+.wkneed li small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.wkacts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 4px 20px 16px; }
+.wkacts .hint { margin: 0; flex: 1 1 280px; }
+.wkseg { margin: 16px 0; }
+@media (max-width: 767.98px) {
+  .wkrun .wkdrop { margin: 0 16px; }
+  .wkdecks { grid-template-columns: minmax(0, 1fr); padding: 4px 16px; }
+  .wkacts { padding: 4px 16px 14px; }
+}
+
+/* ---- Edition 2.0 · Import › Resolve: one queue of every decision, under the drop (phase 3) */
+.rsvcard { margin: 0 0 var(--s5); padding: 16px 20px 14px; }
+.rsvhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rsvhead h2 { margin: 0; }
+.rsvkeys { margin: 0; font-size: 12px; }
+.rsvsure { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 0 0; padding: 10px 12px; border-radius: var(--r-chip); background: var(--good-bg, var(--fill)); border: 1px solid var(--good-line, var(--line)); }
+.rsvsure p { margin: 0; flex: 1 1 260px; overflow-wrap: anywhere; }
+.rsvkinds { margin: 12px 0 0; flex-wrap: wrap; }
+.rsvlist { list-style: none; margin: 10px 0 0; padding: 0; display: grid; }
+.rsvitem { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: start; padding: 11px 8px; border-top: 1px solid var(--line); border-radius: 8px; outline-offset: 2px; }
+.rsvitem:first-child { border-top: 0; }
+.rsvitem:focus { outline: 2px solid var(--focus, currentColor); background: var(--fill); }
+.rsvq { display: grid; gap: 3px; min-width: 0; }
+.rsvq b { font-weight: 600; overflow-wrap: anywhere; }
+.rsvq small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.rsvkind { justify-self: start; font: 600 11px/1.6 var(--text); letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
+.rsvwhy { margin: 2px 0 0; padding-inline-start: 18px; color: var(--ink-2); font-size: 13px; }
+.rsvacts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.rsvacts kbd { min-width: 18px; height: 18px; margin-inline-end: 6px; font-size: 10.5px; }
+.rsvnone { margin: 8px 0 0; }
+@media (max-width: 1023px) { .rsvitem { grid-template-columns: minmax(0, 1fr); } .rsvacts { justify-content: flex-start; } }
+
+/* ---- Edition 2.0 · Build › Build all (phase 3) */
+.buildall { margin: 0 0 var(--s5); padding: 16px 20px; }
+.bahead { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.bahead > div { flex: 1 1 280px; min-width: 0; }
+.bahead h2 { margin: 0; }
+.bahead .hint { margin: 4px 0 0; }
+.bawhat { margin: 10px 0 0; padding-inline-start: 20px; display: grid; gap: 2px; }
+.bawhat li.off { color: var(--muted); }
+
+/* ---- Edition 2.0 · the Month page: lanes, and the senior manager's stages A to E (phase 4) */
+.mongrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: var(--s5); align-items: start; }
+.monmain, .monside { display: grid; gap: var(--s4); min-width: 0; }
+.monlane { padding: 0; }
+.monlane > summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 18px; cursor: pointer; list-style: none; }
+.monlane > summary::-webkit-details-marker { display: none; }
+.monlane .mlt { font-weight: 600; display: inline-flex; gap: 8px; align-items: center; }
+.monlane .mlc { margin-inline-start: auto; color: var(--muted); font-size: 12.5px; }
+.monlane .mlb { padding: 0 18px 14px; }
+.monlane.mine { border-color: var(--line-strong, var(--line)); }
+.monsteps { list-style: none; margin: 0; padding: 0; display: grid; }
+.monstep { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.monstep:first-child { border-top: 0; }
+.monstep .tli { display: grid; gap: 2px; min-width: 0; }
+.monstep .tli b { font-weight: 600; overflow-wrap: anywhere; }
+.monstep .tli small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.monstep.st-done .tli b { font-weight: 500; color: var(--ink-2); }
+.monstages { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.monstage { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 10px; }
+.monstage[aria-current="step"] { border-color: var(--warn-line, var(--line)); box-shadow: 0 0 0 1px var(--warn-line, transparent); }
+.monstage .msh { display: flex; align-items: flex-start; gap: 12px; }
+.monstage .msl { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font: 700 13px/1 var(--text); background: var(--fill); }
+.monstage.st-done .msl { background: var(--good-bg, var(--fill)); color: var(--good, inherit); }
+.monstage .mst { flex: 1 1 auto; min-width: 0; }
+.monstage .mst h3 { margin: 0; font-size: 15px; }
+.monstage .mst .cap { margin: 2px 0 0; overflow-wrap: anywhere; }
+.monstage .msacts { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.monstage .msbody > .card { margin: 0 0 10px; }
+@media (max-width: 1023px) { .mongrid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .monstep { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+
+/* ---- Edition 2.0 · the deduction email in three stages (phase 4) */
+.dedstages { margin: 0 0 var(--s4); padding: 12px 14px; }
+.dedst { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.dedst > li { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.dedst .dsb { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.dedst .dsb > span:nth-child(2) { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.dedst .dsb small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.dedst .dsb .msl { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font: 700 12px/1 var(--text); background: var(--fill); }
+.dedst > li.cur .dsb { border-color: var(--accent, var(--line)); box-shadow: 0 0 0 1px var(--accent, transparent); }
+.dedst > li.done .msl { background: var(--good-bg, var(--fill)); color: var(--good, inherit); }
+.dedst .dscov { margin: 0; font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.dedst .dscov.warn b { color: var(--warn, inherit); }
+@media (max-width: 860px) { .dedst { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- Edition 2.0 · the admin has nine pages with the Month page: in the narrowest bar (icons, the mark without its words) the
+   icons sit a little closer, so nothing is cut off at 1,024 px */
+@media (min-width: 641px) { html .sidebar.compact.mini .sbnav button { padding: 0 9px; } }
+
+/* ---- Edition 2.0 · the supervisor's month strip (phase 5) */
+.spvstrip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 var(--s4); }
+.spvstrip .msx { display: grid; gap: 2px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card, transparent); min-width: 0; }
+.spvstrip .msx .tl { font: 600 11px/1.5 var(--text); letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
+.spvstrip .msx b { font-size: 17px; overflow-wrap: anywhere; }
+.spvstrip .msx small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.spvstrip .msx.bad { border-color: var(--bad-line, var(--line)); } .spvstrip .msx.bad b { color: var(--bad); }
+.spvstrip .msx.warn { border-color: var(--warn-line, var(--line)); }
+.spvstrip .msx.good b { color: var(--good, inherit); }
+@media (max-width: 860px) { .spvstrip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---- Edition 2.0 · the quality page in three stages (phase 6) */
+.qstage { margin: 0 0 var(--s5); }
+.qstage .qsh { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 18px; }
+.qstage .qsh .msl { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font: 700 13px/1 var(--text); background: var(--fill); }
+.qstage.done .qsh .msl { background: var(--good-bg, var(--fill)); color: var(--good, inherit); }
+.qexc .ilist li.warn b { color: var(--warn, inherit); }
+.qexc .ilist li.bad b { color: var(--bad); }
+
+/* ---- Saved uploads folded away on Import: one line (how many files, which month Build holds) that opens the list */
+.upcard .updet > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px; min-height: 28px; border-radius: 8px; }
+.upcard .updet > summary::-webkit-details-marker { display: none; }
+.upcard .updet > summary::before { content: ""; width: 7px; height: 7px; flex: none; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); margin-right: 2px; transition: transform var(--t-base) var(--ease-out); }
+.upcard .updet[open] > summary { margin-bottom: 12px; }
+.upcard .upsum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
+.upcard .upsum > span { font: 600 17px/1.3 var(--display); letter-spacing: -0.012em; }
+.upcard .upsum small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.upcard .updet > summary:focus-visible { outline: 2px solid var(--focus, currentColor); outline-offset: 2px; }
+
+/* ---- Resolve and Fix the roster: "Add as a new person" asks the brand, team and National ID on the card */
+.rsvitem > .rsvform, .rfitem > .rfaddwrap { grid-column: 1 / -1; }
+.rfadd { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; padding: 10px 12px; border-radius: 10px; background: var(--fill); }
+.rfadd label { display: grid; gap: 4px; font: 600 12px/16px var(--text); color: var(--ink-2); }
+.rfadd select, .rfadd input { min-width: 120px; }
+.rfadd input[name="nid"] { width: 150px; }
+.rfadd .rfaddbtns { display: flex; gap: 6px; }
+.rfadd .rfadderr { flex-basis: 100%; margin: 0; color: var(--bad); font-size: 12.5px; }
+.rfadd .hint { flex-basis: 100%; margin: 0; }
+
+/* ---- Results: a month whose numbers do not include all its saved uploads yet (the WFM team) */
+.upstale { align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 0 var(--s4); }
+
+/* ---- WFM team › Leaves: each person's annual leave, the balance typed inline; the agent's Leave card */
+.lvtab { max-height: none; }   /* every person, the page scrolls (the glass look clips a table box) */
+@media (max-width: 1279.98px) { .tablewrap.lvtab { overflow-x: auto; } }   /* narrower screens: the columns scroll sideways instead of being cut */
+.lvtab td { vertical-align: top; }
+.lvtab .lvsub { display: block; font: 500 11.5px/15px var(--text); color: var(--ink-3); white-space: nowrap; }
+.lvtab .lvsub.warn { color: var(--warn); }
+.lvtab .lvflags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.lvtab .lvbal b { font-size: 15px; }
+.lvtab tr.lvneg .lvbal b { color: var(--bad); }
+.lvform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; padding: 10px 12px; border-radius: 10px; background: var(--fill); }
+.lvform label { display: grid; gap: 4px; font: 600 12px/16px var(--text); color: var(--ink-2); }
+.lvform input[name="open"] { width: 110px; }
+.lvform .lvformbtns { display: flex; flex-wrap: wrap; gap: 6px; }
+.lvform .lverr { flex-basis: 100%; margin: 0; color: var(--bad); font-size: 12.5px; }
+.lvform .hint { flex-basis: 100%; margin: 0; }
+.lvpaste .lvtx { width: 100%; min-height: 120px; margin: var(--s3) 0 var(--s2); font: 500 13px/20px var(--mono, ui-monospace, monospace); resize: vertical; }
+.lvpaste .lvform { background: none; padding: 0; }
+.lvcard .lvruns .fst.taken { opacity: .75; }
+.lvcard .lvruns .fst.now { color: var(--good); background: var(--good-bg); }
+.lvcard .lvpast { margin-top: var(--s2); }
+.lvcard .lvpast > summary { cursor: pointer; font: 600 13px/20px var(--text); color: var(--ink-2); }
+
+/* ---- Supervisors › Incentive list › Paste IDs: National IDs pasted, what they are said as they are typed */
+.inclist .incpaste { display: grid; gap: 8px; margin-top: var(--s3); }
+.inclist .incpaste textarea { width: 100%; min-height: 120px; resize: vertical; font: 500 13px/20px var(--text); }
+.inclist .incpaste .hint { margin: 0; }
+
+/* ---- tables: the glass look clips a table's box (98_glass.css), so a table taller than its box (720 px at most) or wider than the
+   page could not be scrolled, and its last rows and columns were out of reach (Results › Every agent). The boxes with a height of
+   their own scroll again, inside, their heads kept on top; the tables that grow with the page stay as they are */
+.tablewrap:not(.formtab):not(.heat):not(.histtab):not(.wcsum):not(.wcout):not(.updtab):not(.prtab):not(.lvtab):not(.howtab):not(.gxtab) { overflow: auto; }
+
+/* ---- Corrections after the review: the applied list folded; Resolve's Deleted list (names not ours) */
+details.upddone > summary { cursor: pointer; font: 600 13px/18px var(--text); color: var(--ink-2); padding: 4px 0; }
+details.upddone[open] > summary { margin-bottom: 6px; }
+.rsvdel { margin-top: var(--s2); }
+.rsvdel .ilist { margin-top: 6px; }
+
+/* ---- Month figures: a figure Cadence worked out from the month's uploads shows as the input's placeholder, set apart from typed ones */
+.kxcard .cell.figauto::placeholder { color: var(--muted); font-style: italic; opacity: 1; }

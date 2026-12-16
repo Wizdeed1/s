@@ -10,3 +10,5 @@ graphify-out/.graphify_*
 !graphify-out/.graphify_build.json
 !graphify-out/.graphify_labels.json
 graphify-out/cache/
+ux-baseline/
+ux-after/

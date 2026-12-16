@@ -98,7 +98,7 @@ const ok = (c, m) => { if (!c) { console.log('✗ ' + m); process.exitCode = 1; 
   // the days % is never rounded: 20 of 22 days at 100% is 909 SR (a rounded 91% would give 910)
   await p.evaluate(w => { const M = window.__mc, r = M.state.history['2026-09'].rows.find(x => String(x.id) === w.id); Object.assign(r, { ka: 20, kat: 20, worked: 20 }); M.state.histVer++; }, who);
   R = await row();
-  ok(R.earned === 909, `20 of 22 days: ${R.earned} SR`);
+  ok(Math.round(R.earned) === 909 && Math.abs(R.earned - 1000 * 20 / 22) < 1e-9, `20 of 22 days: ${R.earned} SR, shown as ${Math.round(R.earned)} (R15: the amount keeps its decimals)`);
 
   // the Build month, as the WFM analyst: the KPI tab and its explanation
   if (exp) {

@@ -4,16 +4,18 @@
    and tickets from the complaints email (complaintsOf(): the Complaint Management team's answer to "Weekly commercial meeting")
    or else the month's tickets export (FRiENDi Pay's from its tickets sheet when the export has none), and the outages the WFM team
    logs. deck(): the 7 slides of the presentation as a PowerPoint (cover, Virgin Mobile, FRiENDi Mobile, FRiENDi Pay,
-   Postpaid, outages, thank you); a number the files do not give shows "–". */
+   Postpaid, outages, thank you), in the team's own template (Beyond One Member Care Review: navy Cambria titles, the brands'
+   colours, framed charts); a number the files do not give shows "–". The slides in the house look (bodeck.js) stay in parts, for
+   the Performance Review deck (prdeck.js). */
 'use strict';
-const WcDeck = ((P, K) => {
+const WcDeck = ((P, K, TG) => {
 const BRANDS = [
   { k: 'virgin', name: 'Virgin Mobile', short: 'Virgin', color: 'E10A0A', bar: 'E10A0A' },
   { k: 'friendi', name: 'FRiENDi Mobile', short: 'FRiENDi', color: '1E9AA3', bar: '1E9AA3' },
   { k: 'fpay', name: 'FRiENDi Pay', short: 'FRiENDi Pay', color: '0B6E78', bar: '0B6E78' },
 ];
 const POSTPAID = { k: 'postpaid', name: 'Cross-Brand Postpaid', short: 'Postpaid', color: '0D76BD', bar: '0D76BD' };
-// the Beyond One template (bodeck.js): the brands in their logos' colours, the rest in the template's ink, greys and Poppins
+// the house look (bodeck.js), for the Performance Review deck: the brands in their logos' colours, the rest in the house ink, greys and Poppins
 const NAVY = K.C.ink, BAR = K.C.bar, INK = K.C.text, MUTED = K.C.grey, SLINE = K.C.ink, HEAD = K.HEAD, FRAME = K.C.line;
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DASH = '–';
@@ -252,13 +254,24 @@ function callout(s, x, y, w, h, color, big, small) { K.stat(s, x, y, w, h, color
 function tile(s, x, y, big, lab, color) { K.figure(s, x, y, 1.37, 0.92, big, lab, color); }
 /** a chart's heading and a table's, in Poppins */
 function label(s, x, y, w, t, size = 12.5) { K.heading(s, x, y, w, t, size - 1.5); }
-/** a table of the top lines: label, count and share (or label and share), in the template's table style */
+/** the rows of a table of the top lines: label, count and share (or label and share), each label cut to its column ("–" when none) */
+const topRows = (top, withCount, w0) => (top && top.list && top.list.length ? top.list : [{ label: DASH, count: null, pct: null }])
+  .map(r => (withCount ? [fit(r.label, w0 * 1.1), int(r.count), pct(r.pct)] : [fit(r.label, w0 * 1.1), pct(r.pct)]));
+/** a table of the top lines, in the house table style */
 function topTable(s, x, y, w, head0, top, withCount, o = {}) {
-  const L = top && top.list && top.list.length ? top.list : null;
   const cols = withCount ? [w - 1.40, 0.75, 0.65] : [w - 0.75, 0.75];
   const rows = [withCount ? [head0, { t: 'Vol.', align: 'center' }, { t: '%', align: 'center' }] : [head0, { t: '%', align: 'center' }]];
-  (L || [{ label: DASH, count: null, pct: null }]).forEach(r => rows.push(withCount ? [fit(r.label, cols[0] * 1.1), int(r.count), pct(r.pct)] : [fit(r.label, cols[0] * 1.1), pct(r.pct)]));
-  s.table(x, y, rows, K.table({ cols, rowH: o.rowH || 0.27, size: 9 }));
+  s.table(x, y, rows.concat(topRows(top, withCount, cols[0])), K.table({ cols, rowH: o.rowH || 0.27, size: 9 }));
+}
+/** the complaints email's month beside its numbers, when it is not the deck's */
+const atOf = B => (B.period ? ` · ${B.period.label}` : '');
+/** a brand's three figures: complaints logged, closed tickets resolved on time and tickets still open (FRiENDi Pay: complaints
+    logged, still open and last month's service level) */
+function tilesOf(B, m) {
+  const v = B.v, t = B.tickets, at = atOf(B);
+  return B.k === 'fpay'
+    ? [[int(t && t.total), `Complaints logged${at}`], [int(t && t.open), `Tickets still open${at}`], [pct(v.prev && v.prev.sl), `Service level — ${m.prev}`]]
+    : [[int(t && t.total), `Complaints logged${at}`], [pct(t && t.onTime), at ? `Resolved on time${at}` : 'Closed tickets resolved on time'], [int(t && t.open), `Tickets still open${at}`]];
 }
 /** columns of calls presented and handled, and the service level as a line on its own axis (0–120%), framed */
 function trendChart(s, x, y, w, h, cats, rows, color, o = {}) {
@@ -278,11 +291,8 @@ function brandSlide(D, m, B, n, o) {
   trendChart(s, 0.43, 2.42, 7.35, 2.27, v.daily.map(r => dShort(r.date)), v.daily, B.bar, { name: 'Daily trend' });
   label(s, 0.45, 4.66, 7.85, o.monthlyLabel || `Monthly Trend — ${(v.trend[0] || { m: m.ym }).m.slice(0, 4)} to Date`);
   trendChart(s, 0.43, 4.91, 7.35, 2.15, v.trend.map(x => x.label), v.trend.map(x => x.v), B.bar, { name: 'Monthly trend' });   // ends above the foot (7.10)
-  const at = B.period ? ` · ${B.period.label}` : '';   // the complaints email's month, when it is not the deck's
-  const tiles = B.k === 'fpay'
-    ? [[int(t && t.total), `Complaints logged${at}`], [int(t && t.open), `Tickets still open${at}`], [pct(v.prev && v.prev.sl), `Service level — ${m.prev}`]]
-    : [[int(t && t.total), `Complaints logged${at}`], [pct(t && t.onTime), at ? `Resolved on time${at}` : 'Closed tickets resolved on time'], [int(t && t.open), `Tickets still open${at}`]];
-  tiles.forEach(([big, lab], i) => tile(s, [8.62, 10.07, 11.53][i], 2.10, big, lab, B.color));
+  const at = atOf(B);   // the complaints email's month, when it is not the deck's
+  tilesOf(B, m).forEach(([big, lab], i) => tile(s, [8.62, 10.07, 11.53][i], 2.10, big, lab, B.color));
   label(s, 8.62, 3.27, 4.28, 'Top Call Reasons', 11.5);
   topTable(s, 8.62, 3.55, 4.28, 'Reason', B.reasons, true, { rowH: 0.25 });
   label(s, 8.62, 5.22, 4.28, `Top Complaint Drivers${at}`, 11.5);
@@ -329,19 +339,159 @@ function thanks(D, o) {
   const s = D.slide({ bg: K.C.ink });
   K.closing(s, { title: 'Thank You', sub: o.thanksSub || 'Member Care Performance Review  —  Weekly Commercial Presentation', who: [o.presenter, o.title, o.org].filter(Boolean).join('  ·  ') });
 }
-/** the PowerPoint, on the Beyond One template: o = { presenter, title (their job title), org (the company), logos (pictures taken
-    from one of the team's decks; the official brand logos built in come first) } */
+// ---------------------------------------------------------------- the team's template (Beyond One Member Care Review)
+// The weekly deck as the team's own template has it (14 December 2026): the title in navy Cambria with the brand and channel in grey
+// italics under it, the presentation and its date at the top right under the brand's logo, the month's service level in a rounded
+// box of the brand's colour, the figures on pale tiles in the brand's colour, navy-headed tables with banded rows, framed charts
+// (grey columns of calls presented, the brand's of calls handled, the service level as a navy line with its values), "Beyond One |
+// Member Care" and the slide's number at the foot; the cover and the last slide navy with the pixel squares. The Performance
+// Review deck (prdeck.js) keeps the house look above.
+const TL = { navy: '1E2761', grey: '6B7280', foot: '9AA3B2', soft: 'F4F6FB', edge: 'E2E6EF', body: '2B2F42', ice: 'CADCFC', mist: '9FB3DE', rule: '5470A8',
+  head: 'Cambria', present: 'D9D9D9', line: '002060', label: '404040', frame: 'BFBFBF', grid: 'D9D9D9', axis: '595959', outHead: '002060' };
+/** each brand as the template colours it: the service level's box and the figures (tile), the columns of calls handled (bar);
+    FRiENDi Pay's monthly trend has a green line and its calls handled labelled, Postpaid's line values are not bold */
+const TB = {
+  virgin: { tile: 'D0021B', bar: 'C00000' }, friendi: { tile: '119DA4', bar: '009999' },
+  fpay: { tile: 'C8860D', bar: '0F9ED5', monthLine: '196B24', monthLabels: true }, postpaid: { tile: '3A5A8C', bar: '0070C0', dayBold: false } };
+/** the pixel squares of the cover and the last slide: their colours and sizes (55% opaque) */
+const TPIX = ['0976BC', '047B94', 'F5ACCC', '8C3A50', 'AD8A2E', '3E7A4E'];
+const pixelsT = (s, L) => L.forEach(([x, y, w, i]) => s.rect(x, y, w, w, { fill: TPIX[i], alpha: 0.55, name: 'Pixel' }));
+/** the template's own logos (tpllogos.js: the brands' logos on white and the Beyond One mark, built in at the analyst's request on
+    14 December 2026), else the official ones */
+const logoT = k => (TG && TG[k]) || (k === 'mark' ? K.logo('mark') : null);
+/** the top of a slide: Beyond One's logo at the top left; at the top right the brand's logo and under it the presentation and its
+    date (the outages slide: the date alone, higher) */
+function topT(s, o, m, B, dateOnly) {
+  K.img(s, K.logo('stackedBlackAnim') || K.logo('stackedBlack'), 0.45, 0.36, 0.30, 0.46, { descr: 'Beyond One', name: 'Logo' });
+  const L = B && (logoT(B.k) || logos(o)[B.k]);
+  if (L && L.png && L.w > 0 && L.h > 0) { const w = Math.min(1.0, 0.40 * L.w / L.h), h = w * L.h / L.w; s.image(12.85 - w, 0.30 + (0.40 - h) / 2, w, h, L.png, { descr: B.name, name: 'Brand' }); }
+  if (dateOnly) tt(s, 8.30, 0.36, 4.55, 0.24, deckDate(m.date), { size: 9.5, color: TL.grey, align: 'right', name: 'Date' });
+  else tt(s, 8.30, 0.74, 4.55, 0.22, `${o.kicker || 'Weekly Commercial Presentation'}  · ${deckDate(m.date)}`, { size: 9.5, color: TL.grey, align: 'right', name: 'Presentation' });
+}
+/** the title and the line under it */
+function titleT(s, t, sub, o = {}) {
+  const y = o.y ?? 1.02, w = o.w || 8.10;
+  tt(s, 0.45, y, w, 0.55, t, { size: o.size || 30, bold: true, font: TL.head, color: TL.navy, name: 'Title' });
+  if (sub) tt(s, 0.45, y + (o.subDy || 0.54), w, o.subH || 0.32, sub, { size: o.subSize || 13.5, italic: true, color: TL.grey, name: 'Subtitle' });
+}
+/** the foot: "Beyond One | Member Care" at the left, the slide's number at the right */
+function footT(s, n) {
+  tt(s, 0.45, 7.14, 4.00, 0.28, 'Beyond One  |  Member Care', { size: 8.5, color: TL.foot, name: 'Footer' });
+  tt(s, 12.43, 7.14, 0.45, 0.28, String(n), { size: 8.5, color: TL.foot, align: 'right', name: 'Slide number' });
+}
+/** the key number in a rounded box of colour, with a soft shadow (the outages' count: navy, no shadow) */
+function statT(s, x, y, w, h, fill, big, small, o = {}) {
+  s.rect(x, y, w, h, { fill, radius: o.radius || 0.08, shadow: o.shadow !== false, name: 'Callout' });
+  tt(s, x, y + 0.03, w, h - 0.06, [[{ t: big, size: o.bigSize || 30, bold: true, color: 'FFFFFF' }], [{ t: small, size: o.smallSize || 10, color: o.smallColor || 'FFFFFF' }]], { align: 'center', name: 'Callout text' });
+}
+/** a figure on a pale rounded tile: the number in Cambria in the brand's colour, what it is under it */
+function tileT(s, x, y, big, lab, color) {
+  s.rect(x, y, 1.37, 0.92, { fill: TL.soft, radius: 0.065, name: 'Figure' });
+  s.rect(x, y, 0.06, 0.92, { fill: 'FFFFFF', radius: 0.1667, name: 'Figure edge' });
+  tt(s, x, y + 0.08, 1.37, 0.51, big, { size: 19, bold: true, font: TL.head, color, align: 'center', name: 'Figure value' });
+  tt(s, x + 0.05, y + 0.55, 1.27, 0.35, lab, { size: 8.5, color: TL.grey, align: 'center', valign: 'top', insetX: 0.03, name: 'Figure label' });   // narrow margins: "Service level — Sep '26" on one line
+}
+/** a heading over a chart (12.5 pt) or a table (11.5 pt) */
+const headT = (s, x, y, w, t, size = 12.5) => tt(s, x, y, w, size > 12 ? 0.28 : 0.25, t, { size, bold: true, color: TL.navy, name: 'Heading' });
+/** a table: a navy heading (the first column left, the others centred), banded rows, pale lines */
+function tableT(s, x, y, cols, head0, rows, rowH, name) {
+  s.table(x, y, [head0.map((t, i) => ({ t, align: i ? 'center' : 'left' })), ...rows], { cols, rowH, size: 9, head: { fill: TL.navy, color: 'FFFFFF' }, border: TL.edge, ink: TL.body, font: 'Calibri', zebra: TL.soft, name });
+}
+/** columns of calls presented (grey) and handled (the brand's), the service level as a line with its values on an axis from 0
+    (0-120% for the days, 0-100% for the months, as the template shows them), in a frame; the days' labels turn when they would not fit */
+function chartT(s, x, y, w, h, cats, rows, C, o = {}) {
+  const turn = (w - 1.0) / Math.max(1, cats.length) < 0.36;
+  s.chart(x, y, w, h, {
+    cats, gap: 219, overlap: 0, catRot: turn ? -45 : undefined, catSize: turn ? 800 : 900, axisSize: 900, axisColor: TL.axis, gridColor: TL.grid, legendSize: 900, border: TL.frame, fill: 'FFFFFF',
+    bars: [{ name: 'Calls Presented', values: rows.map(r => (r ? r.presented : null)), color: TL.present },
+      { name: 'Calls Handled', values: rows.map(r => (r ? r.handled : null)), color: C.bar, labels: !!o.barLabels, labelSize: 900, labelColor: TL.label }],
+    line: { name: 'Service Level', values: rows.map(r => (r ? r.sl : null)), color: o.line || TL.line, w: 2.25, fmt: '0%', min: 0, max: o.max || 1.2, labelSize: 900, labelBold: o.bold !== false, labelColor: TL.label },
+  }, { name: o.name || 'Chart' });
+}
+function brandSlideT(D, m, B, n, o) {
+  const s = D.slide({ bg: 'FFFFFF' }), v = B.v, t = B.tickets, C = TB[B.k] || TB.virgin, at = atOf(B);
+  topT(s, o, m, B);
+  titleT(s, 'Performance Insights', `${B.name} — Contact Centre Voice Channel`);
+  statT(s, 10.85, 0.95, 2.03, 1.12, C.tile, pct(v.mtd && v.mtd.sl), `Service Level · ${m.month}`);
+  headT(s, 0.45, 2.10, 7.85, `Daily Trend — ${m.month}`);
+  headT(s, 0.45, 4.66, 7.85, `Monthly Trend — ${(v.trend[0] || { m: m.ym }).m.slice(0, 4)} to Date`);
+  tilesOf(B, m).forEach(([big, lab], i) => tileT(s, [8.62, 10.07, 11.53][i], 2.10, big, lab, C.tile));
+  headT(s, 8.62, 3.27, 4.28, 'Top Call Reasons', 11.5);
+  tableT(s, 8.62, 3.55, [2.88, 0.75, 0.65], ['Reason', 'Vol.', '%'], topRows(B.reasons, true, 2.88), 0.27, 'Top call reasons');
+  headT(s, 8.62, 5.37, 4.28, `Top Complaint Drivers${at}`, 11.5);
+  tableT(s, 8.62, 5.65, [3.48, 0.80], ['Complaint Type', '%'], topRows(t && t.drivers, false, 3.48), 0.237, 'Top complaint drivers');
+  footT(s, n);   // the monthly trend runs over its left part, as in the template
+  chartT(s, 0.43, 2.38, 7.35, 2.28, v.daily.map(r => dShort(r.date)), v.daily, C, { name: 'Daily trend' });
+  chartT(s, 0.43, 4.94, 7.35, 2.48, v.trend.map(x => x.label), v.trend.map(x => x.v), C, { name: 'Monthly trend', max: 1, bold: false, line: C.monthLine, barLabels: C.monthLabels });
+}
+function postpaidSlideT(D, m, n, o) {
+  const s = D.slide({ bg: 'FFFFFF' }), B = m.postpaid, v = B.v, C = TB.postpaid;
+  topT(s, o, m, null);
+  titleT(s, 'Postpaid Insights', `${B.name} — Contact Centre Voice Channel`);
+  statT(s, 10.85, 0.95, 2.03, 1.12, C.tile, pct(v.mtd && v.mtd.sl), `Service Level · ${m.month}`);
+  headT(s, 0.45, 2.23, 12.43, `Daily Trend — ${m.month}`);
+  headT(s, 0.45, 5.44, 6.05, 'Top 5 Call Reasons', 11.5);
+  tableT(s, 0.45, 5.72, [4.55, 0.80, 0.70], ['Reason', 'Vol.', '%'], topRows(B.reasons, true, 4.55), 0.225, 'Top call reasons');
+  headT(s, 6.83, 5.44, 6.05, 'Top 5 Tickets', 11.5);
+  tableT(s, 6.83, 5.72, [4.55, 0.80, 0.70], ['Ticket Type', 'Vol.', '%'], topRows(B.tickets, true, 4.55), 0.225, 'Top tickets');
+  footT(s, n);
+  chartT(s, 0.45, 2.51, 12.40, 2.82, v.daily.map(r => dShort(r.date)), v.daily, C, { name: 'Daily trend', bold: C.dayBold });
+}
+function outageSlidesT(D, m, n0, o) {
+  const O = m.outages, L = O.list, pages = Math.max(1, Math.ceil(L.length / OUT_ROWS));
+  for (let p = 0; p < pages; p++) {
+    const s = D.slide({ bg: 'FFFFFF' });
+    topT(s, o, m, null, true);
+    titleT(s, p ? 'Outages Insights (continued)' : 'Outages Insights', `Service Incidents Logged — Last 3 Months (${O.span})`, { y: 0.92, w: 8.00, size: 28, subDy: 0.52, subH: 0.30, subSize: 13 });
+    statT(s, 10.10, 0.90, 2.78, 0.92, TL.navy, String(L.length), `Incidents logged, ${O.brands === 1 ? '1 brand' : O.brands + ' brands'}`, { radius: 0.098, shadow: false, bigSize: 26, smallSize: 9.5, smallColor: TL.ice });
+    const part = L.slice(p * OUT_ROWS, (p + 1) * OUT_ROWS), cols = [1.60, 2.31, 1.35, 5.96];
+    if (!part.length) tt(s, 1.06, 3.14, 11.22, 0.40, `No outages logged in ${O.span}.`, { size: 12, color: TL.grey, italic: true, align: 'center' });
+    else {
+      const head0 = ['Date', 'Outage and Issue', 'Affected Brand', 'Description'].map(t => ({ t, size: 11 }));
+      const rows = part.map(x => [dShort(x.date), fit(x.title, cols[1]), fit((Array.isArray(x.brands) ? x.brands : []).map(k => BRAND_NAME[k] || k).join(', '), cols[2]), fit(x.desc, cols[3])]);
+      s.table(1.06, 3.14, [head0, ...rows], { cols, rowH: 0.20, size: 8, head: { fill: TL.outHead, color: 'FFFFFF' }, border: TL.edge, ink: '000000', font: 'Calibri', align: ['center', 'center', 'center', 'center'], name: 'Outages' });
+    }
+    footT(s, n0 + p);
+  }
+  return pages;
+}
+function coverT(D, m, o) {
+  const s = D.slide({ bg: TL.navy });
+  pixelsT(s, [[11.30, 5.60, 0.80, 0], [12.08, 5.55, 0.55, 1], [11.92, 6.28, 0.62, 2], [10.75, 6.10, 0.42, 3], [12.58, 6.02, 0.40, 4], [11.45, 4.92, 0.36, 5]]);
+  K.img(s, logoT('mark'), 0.55, 0.50, 0.48, 0.48, { descr: 'Beyond One', name: 'Logo' });
+  tt(s, 1.13, 0.63, 3.00, 0.40, 'BEYOND ONE', { size: 17, bold: true, font: TL.head, color: 'FFFFFF', spc: 2, name: 'Company' });
+  tt(s, 0.55, 2.65, 11.50, 0.90, 'Member Care Performance Review', { size: 40, bold: true, font: TL.head, color: 'FFFFFF', name: 'Title' });
+  tt(s, 0.55, 3.55, 10.50, 0.45, o.coverSub || 'Virgin Mobile  ·  FRiENDi Mobile  ·  FRiENDi Pay  —  Weekly Commercial Presentation', { size: 16, color: TL.ice, name: 'Subtitle' });
+  s.line(0.58, 4.25, 2.78, 4.25, { color: TL.rule, w: 1, name: 'Rule' });
+  tt(s, 0.55, 4.42, 4.00, 0.35, deckDate(m.date), { size: 13, color: TL.mist, name: 'Date' });
+  const job = [o.title, o.org].filter(Boolean).join(' — '), who = [o.presenter ? [{ t: o.presenter, size: 12.5, bold: true, color: 'FFFFFF' }] : null, job ? [{ t: job, size: 11.5, color: TL.mist }] : null].filter(Boolean);
+  if (who.length) tt(s, 0.55, 6.55, 6.00, 0.60, who, { name: 'Presenter' });
+}
+function thanksT(D, o) {
+  const s = D.slide({ bg: TL.navy });
+  // the squares at the top left run off the slide, as in the template
+  pixelsT(s, [[-0.60, -0.60, 0.80, 0], [0.18, -0.65, 0.55, 1], [0.02, 0.08, 0.62, 2], [-1.15, -0.10, 0.42, 3], [0.68, -0.18, 0.40, 4], [-0.45, -1.28, 0.36, 5],
+    [11.50, 5.90, 0.68, 0], [12.16, 5.86, 0.47, 1], [12.03, 6.48, 0.53, 2], [11.03, 6.33, 0.36, 3], [12.59, 6.26, 0.34, 4], [11.63, 5.32, 0.31, 5]]);
+  K.img(s, logoT('mark'), 6.39, 2.15, 0.56, 0.56, { descr: 'Beyond One', name: 'Logo' });
+  tt(s, 0, 3.05, 13.333, 1.00, 'Thank You', { size: 44, bold: true, font: TL.head, color: 'FFFFFF', align: 'center', name: 'Title' });
+  tt(s, 0, 3.95, 13.333, 0.40, o.thanksSub || 'Member Care Performance Review  —  Weekly Commercial Presentation', { size: 14, color: TL.ice, align: 'center', name: 'Subtitle' });
+  const who = [o.presenter, o.title, o.org].filter(Boolean).join('  ·  ');
+  if (who) tt(s, 0, 6.85, 13.333, 0.35, who, { size: 11, color: TL.mist, align: 'center', name: 'Presenter' });
+}
+/** the PowerPoint, on the team's template (Beyond One Member Care Review): o = { presenter, title (their job title), org (the
+    company), logos (pictures taken from one of the team's decks; the template's logos built in come first, then the official ones) } */
 function deck(m, o = {}) {
-  const D = P.create({ headFont: K.HEAD, bodyFont: K.BODY });
-  cover(D, m, o);
-  m.brands.forEach((B, i) => brandSlide(D, m, B, i + 2, o));
-  postpaidSlide(D, m, 5, o);
-  outageSlides(D, m, 6, o);
-  thanks(D, o);
+  const D = P.create({ headFont: TL.head, bodyFont: 'Calibri' });
+  coverT(D, m, o);
+  m.brands.forEach((B, i) => brandSlideT(D, m, B, i + 2, o));
+  postpaidSlideT(D, m, 5, o);
+  outageSlidesT(D, m, 6, o);
+  thanksT(D, o);
   return D;
 }
 const fileName = date => `Beyond_One_Member_Care_Review - ${longDate(date)}.pptx`;
 return { model, deck, fileName, brandVoice, ticketBrand, complaintsOf, longDate, dShort, BRANDS, POSTPAID,
   parts: { cover, thanks, brandSlide, postpaidSlide, logoTop, pic, tt, foot, callout, label, fit, int, pct, deckDate, logos, NAVY, MUTED, INK, HEAD, FRAME, MON, K } };   // for the Performance Review deck (prdeck.js)
-})(typeof Pptx !== 'undefined' ? Pptx : require('./pptx.js'), typeof BoDeck !== 'undefined' ? BoDeck : require('./bodeck.js'));
+})(typeof Pptx !== 'undefined' ? Pptx : require('./pptx.js'), typeof BoDeck !== 'undefined' ? BoDeck : require('./bodeck.js'),
+  typeof TplLogos !== 'undefined' ? TplLogos : typeof require !== 'undefined' ? require('./tpllogos.js') : null);
 if (typeof module !== 'undefined') module.exports = WcDeck;

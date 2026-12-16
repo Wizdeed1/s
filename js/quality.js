@@ -91,6 +91,8 @@ function qSaved() {
   return { links, no };
 }
 const qKey = n => normSpace(String(n || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, ''));
+/** the month's quality record holds the Final EVAL (its file, or rows typed by hand), not only the DRC-CSAT */
+const qHasEval = Q => !!(Q && (Q.src || Object.keys(Q.rows || {}).length || Object.keys(Q.leaders || {}).length));
 const qBrand = sheet => (/virgin/i.test(sheet || '') ? 'Virgin' : /fr[i]?endi/i.test(sheet || '') ? 'Friendi' : '');
 const qTeam = sec => { const m = /^\s*(CC|SM|CT|QA|WF)\b/i.exec(sec || ''); return m ? m[1].toUpperCase() : ''; };
 /** names in the EVAL -> roster people: the tool links every name it is sure of, links the likely ones for a glance,
@@ -133,7 +135,7 @@ async function relinkLeft(k, quiet) {
     if (!quiet) toast('Nobody in the roster fits these names yet. Add them to the roster, or link them by hand.');
     return 0;
   }
-  await qEdit(k, Q2 => {
+  await qEdit(k, Q2 => {   // on its own (quiet): not kept in the history
     const keep = new Set();
     for (const x of got) {
       if ((Q2.rows || {})[x.pid] || (Q2.leaders || {})[x.pid]) continue;
@@ -144,7 +146,7 @@ async function relinkLeft(k, quiet) {
     }
     Q2.unmatched = (Q2.unmatched || []).filter(u => !keep.has(qKey(u.name))).map(u => ({ ...u, alts: alts.get(qKey(u.name)) || u.alts || [] }));
     Q2.rsig = rosterSig();
-  }, `The tool linked ${plural(got.length, 'more name')}`);
+  }, `The tool linked ${plural(got.length, 'more name')}`, { nohist: !!quiet });
   if (!quiet) toast(`${plural(got.length, 'more name')} linked.`);
   return got.length;
 }
@@ -162,7 +164,7 @@ function qualityHtml(pid, k) {
 }
 /** the quality numbers of a month moved to another month (the EVAL counts for that month's incentive instead) */
 let qMoveTo = '';
-async function qMove(from, to, sure) {
+async function qMove(from, to, sure, nohist) {
   if (!to || from === to || !canQuality()) return;
   if (monthLocked(from) || monthLocked(to)) { toast('A final month cannot change.'); return; }
   const Q = await qFresh(from); if (!Q) return;
@@ -174,6 +176,14 @@ async function qMove(from, to, sure) {
   delete state.quality[from]; state.qualityVer++; state.qMonth = to; qMoveTo = '';
   markFresh('quality', `${ymLabel(to)} (moved from ${ymLabel(from)})`);
   toast(`The Final EVAL now counts for ${ymLabel(to)}.`); renderWs();
+  if (!nohist) uhRecord({ label: `Final EVAL moved from ${ymLabel(from)} to ${ymLabel(to)}`, keys: ['quality/' + from, 'quality/' + to], month: from, can: () => canQuality(),
+    undo: async () => {   // back to its month; the month it replaced gets its own numbers back
+      if (monthLocked(to)) throw uhNo(`${ymLabel(to)} is final`);
+      await qWrite(from, Q);
+      if (T) await qWrite(to, T); else { await queueWrite('quality/' + to, () => state.db.doc('quality/' + to).delete()); delete state.quality[to]; state.qualityVer++; }
+      state.qMonth = from; renderWs();
+    },
+    redo: () => qMove(from, to, true, true) });
 }
 const canQuality = () => hasRole('quality', 'admin', 'user');
 /** read a dropped workbook as the Final EVAL; true when it was one */
@@ -182,19 +192,21 @@ async function tryEvalFile(it, notes, kForce) {
   const ev = parseEval(sheets, it.name); if (!ev) return false;
   if (!canQuality()) { notes && notes.push({ bad: true }); toast('This is the quality team\'s Final EVAL. The quality team (or an analyst) drops it.'); return true; }
   const k = (ev.month ? ymKey(ev.month.y, ev.month.m) : '') || kForce || (state.ws === 'quality' ? qMonthNow() : monthKey());   // the month in the file's name wins
-  await importEval(ev, k, it.name);
+  await importEval(ev, k, it.name, Kpi.readFigs(sheets));
   state.qMonth = k;
   if (notes) notes.push({ evalK: k, routed: it.name, text: `${it.name}: the Final EVAL for ${ymLabel(k)} → Quality` });
   return true;
 }
-async function importEval(ev, k, fileName) {
+async function importEval(ev, k, fileName, F) {
   if (monthLocked(k)) { toast(`${ymLabel(k)} is final; the quality numbers cannot change any more.`); return; }
   const cur = await qFresh(k), { links: saved, no } = qSaved(), M = matchEval(ev, saved, no);
   const rows = { ...((cur && cur.rows) || {}) }, links = { ...((cur && cur.links) || {}) };
   for (const r of M.rows) { rows[r.pid] = qRowOf(r, rows[r.pid]); links[qKey(r.name)] = r.pid; }
   const leaders = { ...((cur && cur.leaders) || {}) };
   for (const l of M.leaders) { leaders[l.pid] = { n: l.name, items: l.items, how: l.how }; links[qKey(l.name)] = l.pid; }
-  const body = { k, src: fileName, at: new Date().toISOString(), by: whoNow(), rows, leaders, links, no: (cur && cur.no) || {}, check: M.check, unmatched: M.unmatched.map(qLeft), rsig: rosterSig(), log: (cur && cur.log) || [] };
+  const keep = {}; for (const f of ['csat', 'csatRows', 'csatLeft', 'csatSrc', 'csatLinks', 'figs', 'figsSrc']) if (cur && cur[f] != null) keep[f] = cur[f];   // the DRC-CSAT and the month figures stay with a newer EVAL
+  if (F) { keep.figs = F.figs; keep.figsSrc = fileName; }   // the EVAL's own Month figures table wins
+  const body = { k, src: fileName, at: new Date().toISOString(), by: whoNow(), rows, leaders, links, no: (cur && cur.no) || {}, check: M.check, unmatched: M.unmatched.map(qLeft), rsig: rosterSig(), log: (cur && cur.log) || [], ...keep };
   await qWrite(k, body);
   const n = M.rows.length + M.leaders.length;
   markFresh('quality', `${ymLabel(k)}, ${plural(M.rows.length, 'agent')}${M.leaders.length ? `, ${plural(M.leaders.length, 'team lead')}` : ''}`);
@@ -209,30 +221,129 @@ async function qWrite(k, body) {
   if (state.ws !== 'build') renderWs(); else render();
 }
 /** one change by hand: re-read, change, write (so two people editing different agents do not undo each other) */
-async function qEdit(k, fn, what) {
+async function qEdit(k, fn, what, o = {}) {
   if (!canQuality()) return;
   if (monthLocked(k)) { toast(`${ymLabel(k)} is final.`); return; }
   const cur = (await qFresh(k)) || { k, rows: {}, leaders: {}, links: {}, unmatched: [] };
   const next = JSON.parse(JSON.stringify(cur));
   for (const pid of Object.keys(next.rows || {})) next.rows[pid] = qUp(next.rows[pid], k);   // rows saved before Call QA counted are written the way they count now
+  const base = o.nohist ? null : JSON.parse(JSON.stringify(next));
   fn(next);
   next.log = [...(next.log || []), { at: new Date().toISOString(), by: whoNow(), what }].slice(-300);
   next.at = new Date().toISOString(); next.by = whoNow();
   await qWrite(k, next);
+  if (base) {   // one entry: only the values this change touched are put back
+    const D = uhDiff(base, next).filter(d => !['log', 'at', 'by'].includes(d.path[0]));
+    if (D.length) uhRecord({ label: what, keys: ['quality/' + k], month: k, can: () => canQuality(), undo: () => qEdit(k, Q => uhApply(Q, D, 'before'), `Undone: ${what}`, { nohist: true }), redo: () => qEdit(k, Q => uhApply(Q, D, 'after'), what, { nohist: true }) });
+  }
 }
 function qMonths() { const s = new Set([...wsMonths(), ...Object.keys(state.quality), monthKey()]); return [...s].filter(Boolean).sort(); }
 function qMonthNow() { const L = qMonths(); if (!L.includes(state.qMonth)) { const w = wsMonthNow(); state.qMonth = w && L.includes(w) ? w : L[L.length - 1] || monthKey(); } return state.qMonth; }
 /** the KPIs the quality team owns somewhere in the scorecards: [{id, name}] */
 function qualityKpis() { const m = new Map(); for (const c of [...Object.values(curCards().teams), ...allTeamCards()]) for (const k of c.kpis) if (k.src === 'file' && ownerOf(k) === 'quality' && !m.has(k.id)) m.set(k.id, k.name); return [...m].map(([id, name]) => ({ id, name })); }
+// ---------------------------------------------------------------- DRC-CSAT by agent: the CSAT results workbook
+// The DRC's "CSAT" sheet (#, Name, Count Of Response, CSAT): each agent's own DRC-CSAT for the month, dropped with the Final EVAL
+// (one drop takes both) or alone. An agent's own CSAT counts for them; the month's score typed in the box counts for everyone the
+// file does not have. Names are linked as the EVAL's are (a name linked before keeps its link); the others are chosen by hand.
+const CSAT_V = /^(drc[\s-]*)?c[\s-]*sat(\s*%|\s*score)?$/i, CSAT_N = /count\s*of\s*respon|^responses?$|^surveys?$/i;
+/** the CSAT sheet's rows -> [{ name, v (0 to 1), c (responses) }], or null when the sheet is not that layout */
+function parseCsat(rows) {
+  const R = rows || [], t = v => normSpace(String(v ?? ''));
+  const h = R.findIndex(r => r && r.some(v => /^name$/i.test(t(v))) && r.some(v => CSAT_V.test(t(v))) && r.some(v => CSAT_N.test(t(v))));
+  if (h < 0) return null;
+  const H = R[h].map(t), cN = H.findIndex(v => /^name$/i.test(v)), cV = H.findIndex(v => CSAT_V.test(v)), cC = H.findIndex(v => CSAT_N.test(v)), out = [];
+  for (const r of R.slice(h + 1)) {
+    const name = t(r && r[cN]); if (!name || /^(total|grand total|overall|average)$/i.test(name)) continue;
+    const raw = r[cV]; let v = typeof raw === 'number' ? raw : parseFloat(String(raw ?? '').replace('%', ''));
+    if (!Number.isFinite(v)) continue;
+    if (typeof raw === 'string' && /%/.test(raw)) v /= 100; else if (v > 1.0001 && v <= 100) v /= 100;   // 91.3 or "91.3%" is 0.913
+    if (v < 0 || v > 1.0001) continue;
+    const c = cC >= 0 ? Number(r[cC]) : NaN;
+    out.push({ name, v: Math.round(Math.min(1, v) * 10000) / 10000, c: Number.isFinite(c) ? c : null });
+  }
+  return out.length ? out : null;
+}
+/** the month a CSAT file's name says ("CSAT Results - November": the latest November up to now), or '' */
+function csatMonthOf(fileName) {
+  const s = String(fileName || '').toLowerCase(), F = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+  const m = s.match(/(?:^|[^a-z])(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)(?![a-z])/); if (!m) return '';   // "CSAT_Results___November": underscores part the words too
+  const mi = F.findIndex(x => x.startsWith(m[1].slice(0, 3))) + 1, y0 = s.match(/(?:^|\D)(20\d\d)(?!\d)/), now = new Date();
+  return ymKey(y0 ? +y0[1] : mi <= now.getMonth() + 1 ? now.getFullYear() : now.getFullYear() - 1, mi);
+}
+/** a CSAT name -> the roster person: a link made before (the EVAL's or a CSAT name chosen by hand), the same name or system name,
+    or one clear spelling (nobody else almost as close); '' when it is to be chosen by hand */
+function csatWho(name, Q) {
+  const key = qKey(name), pid = ((Q && Q.links) || {})[key] || ((Q && Q.csatLinks) || {})[key] || qSaved().links[key];
+  if (pid && state.roster.some(p => p._id === pid)) return pid;
+  const R = rosterRows(), n = normName(name), ex = R.filter(p => [p.name, p.sys, ...akaOf(p)].some(x => x && normName(x) === n));
+  if (ex.length === 1) return ex[0]._id;
+  let best = null, bs = 0, sec = 0;
+  for (const p of R) { const sc = Math.max(0, ...[p.name, p.sys].filter(x => normSpace(x)).map(x => Core.nameScore(name, x))); if (sc > bs) { sec = bs; bs = sc; best = p; } else if (sc > sec) sec = sc; }
+  return best && bs >= 0.86 && bs - sec >= 0.08 ? best._id : '';
+}
+/** a file whose only part the tool reads is a Month figures table (Floor QoS / Empowerment, the resolution times…): kept with the
+    month's quality record (Q.figs), so the month's figures need no typing */
+async function tryFigsFile(it, kForce) {
+  let sheets; try { sheets = await parseRaw(it.name, await it.file.arrayBuffer()); } catch (e) { return false; }
+  const F = Kpi.readFigs(sheets); if (!F) return false;
+  if (!canQuality()) { toast('These are the month\'s figures. The quality team (or an analyst) drops them on the Quality page.'); return true; }
+  const k = csatMonthOf(it.name) || kForce || qMonthNow();
+  await qEdit(k, Q => { Q.figs = F.figs; Q.figsSrc = it.name; }, `Month figures from ${it.name}: ${qFigsText(F.figs)}`);
+  toast(`Month figures for ${ymLabel(k)}: ${qFigsText(F.figs)}.`); state.qMonth = k; renderWs();
+  return true;
+}
+/** the month figures read from a quality sheet, in words: 'Floor QoS: Virgin 93.1%, FRiENDi 91%; Complaints Resolution Time 89%' */
+function qFigsText(F) {
+  const NM = { fqos: 'Floor QoS / Empowerment', aht: 'AHT', sl: 'Service Level', radh: 'Resources Adherence', util: 'Utilization', cresp: 'Complaints Resolution Time', dres: 'Digital Team Resolution Time', csat: 'DRC-CSAT' };
+  const BL = { Virgin: 'Virgin', Friendi: 'FRiENDi', 'Friendi Pay': 'FRiENDi Pay', all: 'all brands' }, UN = { aht: 'sec', dres: 'sec' };
+  return Object.entries(F || {}).map(([id, row]) => `${NM[id] || id}: ${Object.entries(row || {}).map(([b, v]) => `${BL[b] || b} ${UN[id] ? mss(v) : pct(v, 1)}`).join(', ')}`).join('; ');
+}
+async function tryCsatFile(it, kForce) {
+  let sheets; try { sheets = await parseRaw(it.name, await it.file.arrayBuffer()); } catch (e) { return false; }
+  let L = null; for (const S of sheets || []) { const x = parseCsat(S.rows); if (x && (!L || x.length > L.length)) L = x; }
+  if (!L) return false;
+  if (!canQuality()) { toast('This is the DRC-CSAT results. The quality team (or an analyst) drops it on the Quality page.'); return true; }
+  const k = csatMonthOf(it.name) || kForce || qMonthNow();
+  await importCsat(L, k, it.name); state.qMonth = k; renderWs();
+  return true;
+}
+async function importCsat(L, k, fileName) {
+  if (monthLocked(k)) { toast(`${ymLabel(k)} is final; its DRC-CSAT cannot change any more.`); return; }
+  const cur = await qFresh(k), rows = {}, left = [], used = new Set();
+  for (const r of L) {
+    const pid = csatWho(r.name, cur), x = { n: r.name, v: r.v, ...(r.c != null ? { c: r.c } : {}) };
+    if (pid && !used.has(pid)) { used.add(pid); rows[pid] = x; } else left.push(x);
+  }
+  const src = { file: fileName, at: new Date().toISOString(), by: whoNow(), n: L.length }, n = Object.keys(rows).length;
+  await qEdit(k, Q => { Q.csatRows = rows; Q.csatLeft = left; Q.csatSrc = src; }, `DRC-CSAT by agent from ${fileName}: ${plural(n, 'agent')}${left.length ? `, ${left.length} to choose` : ''}`);
+  toast(`DRC-CSAT for ${ymLabel(k)}: ${plural(n, 'agent')} linked${left.length ? `, ${left.length} to choose by hand` : ''}. Each agent's own CSAT counts for them.`);
+}
+/** a CSAT name chosen by hand: its value goes to that person, and the link is kept for the next months */
+function csatPick(k, i, pid) {
+  const Q = state.quality[k], x = Q && (Q.csatLeft || [])[i]; if (!x || !pid) return;
+  const p = state.roster.find(q => q._id === pid); if (!p) return;
+  qEdit(k, Q2 => { const left = Q2.csatLeft || [], j = left.findIndex(y => y.n === x.n); if (j < 0) return; const [y] = left.splice(j, 1); Q2.csatRows = { ...(Q2.csatRows || {}), [pid]: y }; Q2.csatLinks = { ...(Q2.csatLinks || {}), [qKey(y.n)]: pid }; },
+    `DRC-CSAT: "${x.n}" is ${gname(effP(pid) || p) || p.name}`);
+}
+/** the CSAT file's part of the DRC-CSAT step: where it came from, the response-weighted overall, the names to choose */
+function csatFileHtml(k) {
+  const Q = state.quality[k], S = Q && Q.csatSrc; if (!S) return '';
+  const R = Object.values(Q.csatRows || {}), left = Q.csatLeft || [], can = canQuality() && !monthLocked(k);
+  const all = [...R, ...left], w = all.reduce((a, x) => a + (x.c || 0), 0), ov = w ? all.reduce((a, x) => a + x.v * (x.c || 0), 0) / w : null;
+  const opts = rosterRows().filter(p => p.status !== 'Inactive').sort((a, b) => (gname(a) || a.name).localeCompare(gname(b) || b.name)).map(p => `<option value="${esc(p._id)}">${esc(gname(effP(p._id) || p) || p.name)} · ${esc(unitOf(p))}</option>`).join('');
+  return `<div class="csatfile"><p class="hint"><b>${esc(S.file)}</b>: ${plural(R.length, 'agent')} with their own DRC-CSAT${left.length ? `, <span class="bad">${left.length} to choose</span>` : ''}${ov != null ? ` · overall ${pct(ov, 1)} over ${w.toLocaleString('en-US')} responses` : ''} · ${esc(S.by || '')} ${esc(S.at ? fmtWhen(S.at) : '')}</p>
+    ${left.length ? `<ul class="ilist csatleft">${left.map((x, i) => `<li><span class="nm" dir="auto">${esc(x.n)}</span><span class="sg">${pct(x.v, 1)}${x.c != null ? ` · ${plural(x.c, 'response')}` : ''}</span><span class="sp"></span>${can ? `<span class="acts"><select class="cell" data-csatpick="${i}" aria-label="Who ${esc(x.n)} is"><option value="">Choose who it is…</option>${opts}</select></span>` : ''}</li>`).join('')}</ul>` : ''}</div>`;
+}
+
 // ---------------------------------------------------------------- DRC-CSAT: one score for every agent, typed once a month
 /** the scorecards of a month that have DRC-CSAT ('CC, CT, QA') */
 function csatTeams(k) { const C = curCards(k); return Object.entries((C && C.teams) || {}).filter(([, c]) => (c.kpis || []).some(x => x.id === 'csat')).map(([t]) => t); }
 function csatBoxHtml(k, ctx) {
   const T = k ? csatTeams(k) : []; if (!T.length) return '';
-  const v = csatAll(k), can = canQuality() && !monthLocked(k), id = 'csat-' + ctx;
-  return `<div class="csatbox${v == null ? ' empty' : ''}"><label for="${id}"><b>DRC-CSAT</b><span>${esc(ymLabel(k))} · every agent</span></label>
+  const v = csatAll(k), can = canQuality() && !monthLocked(k), id = 'csat-' + ctx, Qf = state.quality[k], hasF = !!(Qf && Qf.csatSrc);
+  return `<div class="csatbox${v == null ? ' empty' : ''}"><label for="${id}"><b>DRC-CSAT</b><span>${esc(ymLabel(k))} · ${hasF ? 'everyone the CSAT file does not have' : 'every agent'}</span></label>
     ${can ? `<span class="csatin"><input id="${id}" class="cell" data-csat="${esc(k)}" value="${v == null ? '' : +(v * 100).toFixed(2)}" inputmode="decimal" placeholder="–" aria-describedby="${id}-h"><span aria-hidden="true">%</span></span>` : `<b class="num">${v == null ? '–' : esc(pct(v, 1))}</b>`}
-    <small id="${id}-h" class="uxhelp">${v == null ? `One score for the month: type it once and it counts for every agent in ${esc(T.join(', '))}. Empty: DRC-CSAT has no value this month.` : `Counts for every agent in ${esc(T.join(', '))}.`}</small></div>`;
+    <small id="${id}-h" class="uxhelp">${hasF ? (v == null ? `Each agent in the CSAT file has their own. One score typed here counts for everyone in ${esc(T.join(', '))} the file does not have. Empty: they have no DRC-CSAT this month.` : `Counts for everyone in ${esc(T.join(', '))} the CSAT file does not have; each agent in it has their own.`) : v == null ? `One score for the month: type it once and it counts for every agent in ${esc(T.join(', '))}. Empty: DRC-CSAT has no value this month. Or drop the CSAT results file: each agent gets their own.` : `Counts for every agent in ${esc(T.join(', '))}.`}</small></div>`;
 }
 /** the box on WFM team › Import and Review › KPI results, for the month being built; never redrawn under the cursor */
 function renderCsat() {
@@ -248,9 +359,10 @@ document.addEventListener('change', e => {
   const k = t.dataset.csat, raw = normSpace(t.value), v = raw === '' ? null : qPct(raw), prev = csatAll(k);
   if (raw !== '' && (v == null || v < 0 || v > 1.0001)) { toast('Type the DRC-CSAT as a percentage, like 87 or 87%.'); t.value = prev == null ? '' : +(prev * 100).toFixed(2); return; }
   const nv = v == null ? null : Math.round(v * 10000) / 10000; if (nv === prev) return;
-  qEdit(k, Q => { if (nv == null) delete Q.csat; else Q.csat = nv; }, `DRC-CSAT for every agent: ${nv == null ? 'empty (each agent\'s own value)' : pct(nv, 1)}`).then(() => {
-    toast(nv == null ? 'DRC-CSAT cleared: each agent\'s own value counts again.' : `DRC-CSAT ${pct(nv, 1)} counts for every agent in ${ymLabel(k)}.`,
-      { label: 'Undo', fn: () => qEdit(k, Q => { if (prev == null) delete Q.csat; else Q.csat = prev; }, `DRC-CSAT back to ${prev == null ? 'empty' : pct(prev, 1)}`) });
+  qEdit(k, Q => { if (nv == null) delete Q.csat; else Q.csat = nv; }, `DRC-CSAT for every agent: ${nv == null ? 'empty (each agent\'s own value)' : pct(nv, 1)}`, { nohist: true }).then(() => {
+    undoable(nv == null ? 'DRC-CSAT cleared: each agent\'s own value counts again.' : `DRC-CSAT ${pct(nv, 1)} counts for every agent in ${ymLabel(k)}.`,
+      { undo: () => qEdit(k, Q => { if (prev == null) delete Q.csat; else Q.csat = prev; }, `DRC-CSAT back to ${prev == null ? 'empty' : pct(prev, 1)}`, { nohist: true }),
+        redo: () => qEdit(k, Q => { if (nv == null) delete Q.csat; else Q.csat = nv; }, `DRC-CSAT for every agent: ${nv == null ? 'empty (each agent\'s own value)' : pct(nv, 1)}`, { nohist: true }), keys: ['quality/' + k], month: k });
   });
 });
 /** the quality team's table, as in their Final EVAL: one table per team; CT has the Evaluation score instead of Call QA, Ticket QA
@@ -286,30 +398,39 @@ function qTablesHtml(people, k, can, fixed, map) {
 function renderQuality() {
   const k = qMonthNow(), Q = state.quality[k] || null, locked = monthLocked(k), can = canQuality() && !locked, KP = qualityKpis();
   $('qualityBar').innerHTML = `<label class="wsfield"><span>Month</span><select class="cell" data-qmonth aria-label="Month">${qMonths().slice().reverse().map(x => `<option value="${x}"${x === k ? ' selected' : ''}>${esc(ymLabel(x))}${monthLocked(x) ? ' · final' : ''}</option>`).join('')}</select></label>
-    <div class="wsacts"><button class="btn sm" data-x="quality"${Q ? '' : ' disabled'}><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Excel</button></div>`;
+    <div class="wsacts"><button class="btn sm" data-x="quality"${Q || (monthData(k) || { rows: [] }).rows.length ? '' : ' disabled'} title="Quality results: a sheet per department, everyone with a quality KPI"><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Excel</button></div>`;
   const body = $('qualityBody');
-  const head = Q ? `<div class="wsstatus ${locked ? 'final' : 'draft'}"><span class="dot"></span><div><b>${locked ? 'Final' : 'Open'}</b> · Final EVAL <b>${esc(Q.src || 'typed by hand')}</b>, ${esc(Q.by || '')} ${esc(Q.at ? fmtWhen(Q.at) : '')}.${locked ? ` ${esc(ymLabel(k))} was ${esc(finalBy(k))}; nothing here can change.` : ' Changes count straight away in every scorecard.'}</div></div>`
+  const head = qHasEval(Q) ? `<div class="wsstatus ${locked ? 'final' : 'draft'}"><span class="dot"></span><div><b>${locked ? 'Final' : 'Open'}</b> · Final EVAL <b>${esc(Q.src || 'typed by hand')}</b>, ${esc(Q.by || '')} ${esc(Q.at ? fmtWhen(Q.at) : '')}.${locked ? ` ${esc(ymLabel(k))} was ${esc(finalBy(k))}; nothing here can change.` : ' Changes count straight away in every scorecard.'}</div></div>`
     + (qFixed(k) ? `<div class="banner info">${esc(ymLabel(k))}'s results came from the incentive file, so its scorecards are fixed: these numbers show on each agent's page but do not change the final %.${can ? ` If this EVAL is for another month, choose it: <select class="cell" data-qmove aria-label="Count it for">${qMonths().filter(x => x !== k && !monthLocked(x)).reverse().map(x => `<option value="${x}"${x === qMoveTo ? ' selected' : ''}>${esc(ymLabel(x))}${qFixed(x) ? '' : ' · built by the tool'}</option>`).join('')}</select> <button class="btn sm" data-qmovego>Count it for that month</button>` : ''}</div>` : '')
     : '';
   // the month's quality work, in the order it is done: the template, the Final EVAL, the names, the DRC-CSAT, the check, the objections
   const qSteps = o => {
-    const ofx = safeHtml(objFixHtml, 'quality'), csat = csatAll(k) != null, U0 = Q ? (Q.unmatched || []) : [];
+    const ofx = safeHtml(objFixHtml, 'quality'), csatF = !!(Q && Q.csatSrc), csat = csatAll(k) != null || (csatF && !(Q.csatLeft || []).length), U0 = Q ? (Q.unmatched || []) : [];
+    const EV = qHasEval(Q);   // a record that holds only the DRC-CSAT is not an EVAL yet
     const L = [
-      { id: 'qs-tpl', short: 'EVAL template', title: 'Get the EVAL template', done: !!Q, cap: 'An EVAL workbook with every agent\'s national ID: filled in and dropped back, every row links by its ID.',
+      { id: 'qs-tpl', short: 'EVAL template', title: 'Get the EVAL template', done: EV, cap: 'An EVAL workbook with every agent\'s national ID: filled in and dropped back, every row links by its ID.',
         acts: canQuality() ? '<button class="btn sm" data-qtpl><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>EVAL template with IDs</button>' : '' },
-      { id: 'qs-drop', short: 'Final EVAL', title: 'Drop the Final EVAL', done: !!Q, note: Q ? `${Q.src || 'typed by hand'} · ${Q.by || ''} ${Q.at ? fmtWhen(Q.at) : ''}` : '',
-        cap: 'The month\'s Final EVAL workbook (Virgin, FRiENDi and Leaders sheets). Names are matched to the roster; anything left over is linked in the next step.',
-        acts: can ? `<button class="btn sm${Q ? '' : ' primary'}" data-qdrop><svg width="14" height="14" aria-hidden="true"><use href="#i-up"/></svg>${Q ? 'Drop a newer EVAL' : 'Drop the Final EVAL'}</button>` : '',
-        body: Q ? '' : can ? '<div class="card qdrop" data-qdropzone><svg width="22" height="22" aria-hidden="true"><use href="#i-up"/></svg><b>Drop the Final EVAL here</b><span>or use the button above</span></div>' : `<div class="card empty"><b>No quality results for ${esc(ymLabel(k))} yet</b>The quality team has not added them yet.</div>` },
+      { id: 'qs-drop', short: 'Final EVAL', title: 'Drop the Final EVAL and the DRC-CSAT', done: EV, note: EV ? `${Q.src || 'typed by hand'} · ${Q.by || ''} ${Q.at ? fmtWhen(Q.at) : ''}${csatF ? ` · CSAT: ${Q.csatSrc.file}` : ''}` : csatF ? `CSAT: ${Q.csatSrc.file}; the Final EVAL still to come` : '',
+        cap: 'The month\'s Final EVAL workbook (Virgin, FRiENDi and Leaders sheets) and the DRC\'s CSAT results (each agent\'s CSAT): drop both at once, or one at a time. Names are matched to the roster; anything left over is linked in the next steps.',
+        acts: can ? `<button class="btn sm${EV ? '' : ' primary'}" data-qdrop><svg width="14" height="14" aria-hidden="true"><use href="#i-up"/></svg>${EV ? 'Drop newer files' : 'Drop the files'}</button>` : '',
+        body: (Q && Q.figs ? `<p class="hint" data-qfigs>Month figures from ${esc(Q.figsSrc || 'the quality sheet')}: ${esc(qFigsText(Q.figs))}.</p>` : '') + (EV ? '' : can ? '<div class="card qdrop" data-qdropzone><svg width="22" height="22" aria-hidden="true"><use href="#i-up"/></svg><b>Drop the Final EVAL and the CSAT results here</b><span>both at once, or one at a time · or use the button above</span></div>' : `<div class="card empty"><b>No quality results for ${esc(ymLabel(k))} yet</b>The quality team has not added them yet.</div>`) },
       { id: 'qs-names', short: 'Names', title: 'Link every name', done: !!Q && !U0.length, note: Q ? (U0.length ? `${plural(U0.length, 'name')} need you` : 'every name linked') : '',
         cap: Q ? '' : 'The names the tool could not match to the roster show here, to link by hand.', body: o.unm || '' },
-      { id: 'qs-csat', short: 'DRC-CSAT', title: 'Type the month\'s DRC-CSAT', done: csat, body: csatBoxHtml(k, 'q') },   // only when a scorecard has DRC-CSAT
+      { id: 'qs-csat', short: 'DRC-CSAT', title: csatF ? 'The month\'s DRC-CSAT' : 'Type the month\'s DRC-CSAT', done: csat, note: csatF ? `${plural(Object.keys(Q.csatRows || {}).length, 'agent')} from the CSAT file${(Q.csatLeft || []).length ? `, ${(Q.csatLeft || []).length} to choose` : ''}` : '',
+        acts: can ? `<button class="btn sm" data-qdrop><svg width="14" height="14" aria-hidden="true"><use href="#i-up"/></svg>${csatF ? 'Drop a newer CSAT file' : 'Drop the CSAT file'}</button>` : '',
+        body: (csatBoxHtml(k, 'q') ? `${safeHtml(csatFileHtml, k)}${csatBoxHtml(k, 'q')}` : '') },   // only when a scorecard has DRC-CSAT
       { id: 'qs-check', short: 'Check and correct', title: 'Check and correct the quality KPIs', done: locked, note: locked ? 'the month is final' : '',
         cap: 'Each team\'s table and the team leads\' items. A change counts straight away in every scorecard, until the senior manager finalizes the month.', body: `${o.tab || ''}${o.lead || ''}` },
       { id: 'qs-obj', short: 'Objections', title: 'Fix the accepted objections', done: !ofx, note: ofx ? '' : 'none to fix', cap: 'Objections on a quality KPI the supervisors accepted: correct the value, then mark it fixed.', body: ofx },
     ].filter(x => x.id !== 'qs-csat' || x.body);
     const sts = stepStates(L.map(x => x.done));
-    return `<div class="flow">${L.map((x, i) => stepHtml(i + 1, { ...x, st: sts[i] })).join('')}</div>`;
+    // Edition 2.0 (4.6): the six steps in three stages: 1 Prepare, 2 Load and link, 3 Check and close
+    const ST = [['Prepare', ['qs-tpl']], ['Load and link', ['qs-drop', 'qs-names', 'qs-csat']], ['Check and close', ['qs-check', 'qs-obj']]];
+    return ST.map(([name, ids], si) => {
+      const it = L.map((x, i) => ({ x, i })).filter(o => ids.includes(o.x.id)); if (!it.length) return '';
+      const done = it.every(o => sts[o.i] === 'done'), now = it.some(o => sts[o.i] === 'next');
+      return `<section class="qstage${done ? ' done' : now ? ' cur' : ''}" data-qstage="${si + 1}" aria-labelledby="qst-${si + 1}"><h2 class="qsh" id="qst-${si + 1}"><span class="msl" aria-hidden="true">${si + 1}</span>${esc(name)} <span class="mwchip ${done ? 'good' : now ? 'warn' : ''}">${done ? 'Done' : now ? 'Now' : 'Later'}</span></h2><div class="flow">${it.map(o => stepHtml(o.i + 1, { ...o.x, st: sts[o.i] })).join('')}</div></section>`;
+    }).join('');
   };
   if (!Q) { body.innerHTML = head + qSteps({}); return; }
   const R = rosterRows(), U = Q.unmatched || [], linked = new Set([...Object.keys(Q.rows || {}), ...Object.keys(Q.leaders || {})]);
@@ -335,7 +456,7 @@ function renderQuality() {
   const people = Object.entries(Q.rows || {}).map(([pid, x]) => ({ pid, x: qUp(x, k), p: R.find(p => p._id === pid) })).filter(o => o.p && (!q || normName(`${o.x.n} ${o.p.name}`).includes(q)))
     .sort((a, b) => unitRank(unitOf(a.p)) - unitRank(unitOf(b.p)) || String(a.x.n).localeCompare(String(b.x.n)));
   const fixed = qFixed(k), map = rowsByPid(k);
-  const tab = qTablesHtml(people, k, can, fixed, map);
+  const tab = qExceptionsHtml(k, Q, R) + qTablesHtml(people, k, can, fixed, map);   // Edition 2.0: the exceptions first, then the grid
   const L = Object.entries(Q.leaders || {}).map(([pid, x]) => ({ pid, x, p: R.find(p => p._id === pid) })).filter(o => o.p);
   const lead = L.length || can ? `<div class="card"><h2>Team leads · quality items</h2><p class="cap">From the Leaders sheet: each item is the part of its weight the lead earned (5% of 5% is full marks). They count in the supervisors' scorecards.</p>
     <div class="tablewrap restab"><table><thead><tr><th>Team lead</th>${LEADER_ITEMS.map(([, l, w]) => `<th class="r">${esc(l)} <small>${pct(w, 0)}</small></th>`).join('')}<th class="r">Total</th></tr></thead><tbody>
@@ -346,6 +467,26 @@ function renderQuality() {
   body.innerHTML = head + qSteps({ unm, tab, lead }) + (log ? phaseHtml('To look things up') + log : '');
   if (keep != null) { const i = body.querySelector('[data-qq]'); if (i) { i.focus(); i.setSelectionRange(keep, keep); } }
   reveal(body);
+}
+/** Edition 2.0 (4.6): the check starts with the exceptions: scores out of range, agents of the EVAL's teams with no evaluation, and
+    critical errors (an attitude one stops the incentive), each with the agent to open; then the full grid */
+function qExceptionsHtml(k, Q, R) {
+  const rows = Object.entries(Q.rows || {}).map(([pid, x]) => ({ pid, x: qUp(x, k), p: R.find(p => p._id === pid) })).filter(o => o.p);
+  const nm = o => gname(effP(o.pid) || o.p) || o.x.n || o.p.name, out = [], crit = [];
+  for (const o of rows) {
+    if (o.x.status) continue;
+    for (const [f, l] of Q_TPL[qTplOf(o.p, k)] || []) { const v = qVal(o.x, f); if (v != null && Number.isFinite(+v) && (+v < 0 || +v > 1)) out.push({ o, l, v }); }
+    if ((o.x.crit || []).length) crit.push({ o, att: (o.x.crit || []).some(c => ATTITUDE.test(c.type || '')), t: (o.x.crit || []).map(c => c.type).join('; ') });
+  }
+  const units = new Set(rows.map(o => unitOf(o.p))), has = new Set(rows.map(o => o.pid)), inMonth = rowsByPid(k);   // the month's own agents only
+  const none = R.filter(p => p.status !== 'Inactive' && inMonth.has(p._id) && units.has(unitOf(p)) && !has.has(p._id) && !spvList().some(s => s.pid === p._id));
+  const who = (pid, n) => `<button class="linkbtn nm" data-open="${esc(pid)}" data-agent="${esc(pid)}" dir="auto">${esc(n)}</button>`;
+  const L = [
+    out.length ? `<li class="warn"><b>${plural(out.length, 'score')} out of range</b> (under 0% or over 100%): ${out.slice(0, 8).map(e => `${who(e.o.pid, nm(e.o))} · ${esc(e.l)} ${esc(qPctTxt(e.v))}`).join(', ')}${out.length > 8 ? '…' : ''}</li>` : '',
+    none.length ? `<li class="warn"><b>${plural(none.length, 'agent')} with no evaluation</b> in the EVAL's teams: ${none.slice(0, 8).map(p => who(p._id, gname(effP(p._id) || p) || p.name)).join(', ')}${none.length > 8 ? '…' : ''}</li>` : '',
+    crit.length ? `<li class="${crit.some(c => c.att) ? 'bad' : 'warn'}"><b>${plural(crit.length, 'agent')} with a critical error</b>${crit.some(c => c.att) ? ' (an attitude one stops the incentive)' : ''}: ${crit.slice(0, 8).map(c => `${who(c.o.pid, nm(c.o))} · ${esc(c.t)}`).join(', ')}${crit.length > 8 ? '…' : ''}</li>` : '',
+  ].filter(Boolean);
+  return `<div class="card qexc"><h2>Check these first</h2>${L.length ? `<ul class="ilist">${L.join('')}</ul>` : '<p class="hint">Nothing out of the ordinary: every score is between 0% and 100%, every agent of these teams has an evaluation, and nobody has a critical error.</p>'}</div>`;
 }
 /** the Final EVAL as a workbook to fill in, with every agent's national ID (Virgin and FRiENDi sheets, a section per team, the
     columns the tool reads). Filled in and dropped back, each row links by its ID: no names to guess. */
@@ -371,23 +512,80 @@ async function evalTemplate(k) {
   for (const sh of ['Virgin', 'FRiENDi']) sheetOf(sh, R.filter(p => !isCt(p) && (normBrand(p.brand) === 'Virgin' ? 'Virgin' : 'FRiENDi') === sh), MAIN, subM);
   sheetOf('CT', R.filter(isCt), CTC, 'Type the Evaluation score (95 or 95%). Keep the National ID column. A blank Final Score is the Evaluation score.');
   if (!sheets.length) { toast('Nobody in the roster yet.'); return; }
+  // the month's figures of the whole floor that only the quality team has (Kpi.readFigs reads them back; the rest Cadence works out)
+  sheets.push({ name: 'Month figures', title: `Month figures - ${ymLabel(k)}`, freezeCol: 1,
+    sub: 'The figures of the whole floor for the month (85 or 85%). Cadence works the others out itself: Resources Adherence and the Digital manager\'s Utilization from the Genesys adherence, each brand\'s AHT and Service Level from the Daily run, DRC-CSAT from the CSAT file. A figure left empty is not used.',
+    cols: [{ h: 'Figure', t: 'text', w: 44 }, ...['Virgin', 'FRiENDi', 'FRiENDi Pay', 'All brands'].map(h => ({ h, t: 'text', w: 13 }))],
+    rows: [['Floor Quality of Service / Empowerment (%)', '', '', '', ''], ['DRC-CSAT of the floor (%), when not the CSAT file\'s overall', '', '', '', ''], ['Complaints Resolution Time (%)', '', '', '', ''], ['Digital Team Resolution Time (minutes)', '', '', '', '']] });
   const [y, m] = k.split('-').map(Number);
   await xlBook(`Final EVAL - ${MONTH_LONG[m - 1]} ${y} - with IDs.xlsx`, sheets);
 }
+/** who the Quality results workbook lists for a month: everyone of the month whose scorecard has a KPI the quality team owns
+    (Quality Observations, Empowerment Utilization, Call Reason & FCR Accuracy, QA Evaluation, DRC-CSAT), and everyone in the Final
+    EVAL, each with their department (the roster's team) */
+function qExportPeople(k) {
+  const Q = state.quality[k] || {}, R = rosterRows(), by = new Map(R.map(p => [p._id, p]));
+  const hasQ = p => { const c = cardOf(p, k); return !!(c && (c.kpis || []).some(x => x.src === 'file' && ownerOf(x) === 'quality')); };   // a KPI the quality team owns on that card
+  const month = k ? rowsByPid(k) : new Map(), pids = new Set();
+  for (const pid of month.keys()) { const p = by.get(pid); if (p && !Core.notAPerson(p.name) && hasQ(p)) pids.add(pid); }
+  for (const pid of Object.keys(Q.rows || {})) if (by.has(pid)) pids.add(pid);
+  return [...pids].map(pid => { const p = by.get(pid); return { pid, p, dep: normSpace(p.team).toUpperCase() || '–', x: (Q.rows || {})[pid] ? qUp(Q.rows[pid], k) : null, q: hasQ(p) }; });
+}
+/** The Quality results workbook (Quality › Excel): one sheet per department, in the departments' usual order, listing every
+    employee of the month whose scorecard has a quality KPI and everyone the Final EVAL has. Each row: the EVAL's scores as the
+    quality team's template has them and every quality KPI on that department's scorecards as it counts; someone the EVAL does not
+    have is listed too, with "No evaluation", so a missing evaluation shows. The team leads' quality items keep their own sheet. */
 async function exportQuality() {
-  const k = qMonthNow(), Q = state.quality[k]; if (!Q) return; const KP = qualityKpis(), R = rosterRows();
-  const rows = Object.entries(Q.rows || {}).map(([pid, x0]) => { const x = qUp(x0, k), p = R.find(y => y._id === pid) || {}; return [gname(effP(pid) || p) || x.n, Core.cleanId((effP(pid) || p).nid) || '', p.brand || '', p.team || '', x.eval ? x.eval.callqa : null, x.eval ? x.eval.ticketqa : null, x.eval ? x.eval.cr : null, x.eval ? x.eval.final ?? null : null, ...KP.map(kk => (x.kpi ? x.kpi[kk.id] ?? null : null)), (x.crit || []).map(c => c.type).join('; '), x.status || '']; });
-  await xlBook(`Quality results - ${ymLabel(k)}.xlsx`, [
-    { name: 'Agents', title: `Quality results - ${ymLabel(k)}`, sub: `${Q.src || ''} · ${stamp(k)}`, cols: [{ h: 'Agent', t: 'text', w: 30 }, { h: 'National ID', t: 'text', w: 13 }, { h: 'Brand', t: 'text', w: 11 }, { h: 'Team', t: 'text', w: 8 }, { h: 'Call QA', t: 'pct' }, { h: 'Ticket QA', t: 'pct' }, { h: 'CR', t: 'pct' }, { h: 'Final Score', t: 'pct' }, ...KP.map(x => ({ h: x.name, t: 'pct' })), { h: 'Critical errors', t: 'text', w: 30 }, { h: 'Note', t: 'text', w: 12 }], rows },
-    { name: 'Team leads', title: `Team leads - ${ymLabel(k)}`, sub: stamp(k), cols: [{ h: 'Team lead', t: 'text', w: 30 }, ...LEADER_ITEMS.map(([, l]) => ({ h: l, t: 'pct' })), { h: 'Total', t: 'pct' }],
-      rows: Object.entries(Q.leaders || {}).map(([pid, x]) => [supName(pid) || x.n, ...LEADER_ITEMS.map(([id]) => x.items[id] ?? null), sum(Object.values(x.items || {}))]) }]);
+  const k = qMonthNow(), Q = state.quality[k] || {}; if (!k) return;
+  const P = qExportPeople(k); if (!P.length && !Object.keys(Q.leaders || {}).length) { toast(`Nobody in ${ymLabel(k)} has a quality KPI yet.`); return; }
+  const KP = qualityKpis(), leads = new Set(supervisors().map(s => s.pid));
+  const nm = o => gname(effP(o.pid) || o.p) || (o.x && o.x.n) || o.p.name;
+  const kpiIds = L => new Set(L.flatMap(o => ((cardOf(o.p, k) || {}).kpis || []).map(x => x.id)));
+  const brandRank = b => ['Virgin', 'Friendi', 'Friendi Pay'].indexOf(normBrand(b)) + 1 || 9;
+  const deps = [...new Set(P.map(o => o.dep))].sort((a, b) => (DEP_ORDER.indexOf(a) + 1 || 99) - (DEP_ORDER.indexOf(b) + 1 || 99) || a.localeCompare(b));
+  const used = new Set(['Team leads']), sheetName = d => { let s = d.replace(/[\\/?*[\]:]/g, ' ').slice(0, 28) || 'Other', n = s, i = 2; while (used.has(n)) n = `${s} ${i++}`; used.add(n); return n; };
+  const sheets = deps.map(d => {
+    const L = P.filter(o => o.dep === d).sort((a, b) => brandRank(a.p.brand) - brandRank(b.p.brand) || nm(a).localeCompare(nm(b)));
+    const ids = kpiIds(L), ct = L.some(o => qTplOf(o.p, k) === 'ct'), main = L.some(o => qTplOf(o.p, k) !== 'ct');
+    // the quality team's template, as on the page (CT scores an Evaluation score), with the values as corrected by hand; then any
+    // other quality KPI the department's scorecards have, and DRC-CSAT (one score for the month) when they have it
+    const C = [...(main ? Q_TPL.main.filter(([f]) => f !== 'final') : []), ...(ct ? Q_TPL.ct.filter(([f]) => f !== 'final') : []), ['final', ct && !main ? 'Final Score' : 'Final Score (Average of Call QA, Ticket QA & CR)'],
+      ...KP.filter(x => !['qobs', 'emp', 'fcr', 'qa', 'csat'].includes(x.id) && ids.has(x.id)).map(x => [x.id, x.name]), ...(ids.has('csat') ? [['csat', 'DRC-CSAT']] : [])];
+    const cols = [{ h: 'Employee', t: 'text', w: 30 }, { h: 'National ID', t: 'text', w: 13 }, { h: 'Brand', t: 'text', w: 11 }, { h: 'Team', t: 'text', w: 8 }, { h: 'Supervisor', t: 'text', w: 22 },
+      ...C.map(([, l]) => ({ h: l, t: 'pct', w: Math.min(24, Math.max(11, Math.round(l.length * 0.6))) })), { h: 'Critical errors', t: 'text', w: 30 }, { h: 'Number of critical errors', t: 'int', w: 12 }, { h: 'Note', t: 'text', w: 24 }];
+    const rows = L.map(o => {
+      const x = o.x, mine = new Set(((cardOf(o.p, k) || {}).kpis || []).map(z => z.id)), tpl = qTplOf(o.p, k);
+      const own = f => (f === 'callqa' || f === 'emp' || f === 'fcr' ? tpl !== 'ct' : f === 'qa' ? tpl === 'ct' : f === 'final' ? true : mine.has(f));   // a column that is not this person's stays empty
+      const val = f => { if (!own(f) || (x && x.status)) return null; const v = x ? qVal(x, f) : null; return v != null ? v : f === 'csat' && mine.has('csat') ? csatOwn(k, o.p) ?? (c => (c === Kpi.NA ? null : c))(csatFor(k, cardOf(o.p, k), o.p, null)) : null; };   // their own CSAT (the CSAT file), else as it counts for them (csatFor; N/A empty)
+      const note = x && x.status ? x.status : x ? '' : leads.has(o.pid) ? 'Team lead: items on the Team leads sheet' : [...mine].some(id => ['qobs', 'emp', 'fcr', 'qa'].includes(id)) ? 'No evaluation' : '';
+      const n = ((x && x.crit) || []).reduce((a, c) => a + (+c.n || 1), 0);
+      return [nm(o), Core.cleanId((effP(o.pid) || o.p).nid) || '', o.p.brand || '', o.p.team || '', spvOf(o.pid).map(a => a.name).join(', '),
+        ...C.map(([f]) => val(f)), ((x && x.crit) || []).map(c => c.type).join('; '), n || null, note];
+    });
+    return { name: sheetName(d), title: `Quality results - ${d}${DEP_NAMES[d] ? ` · ${DEP_NAMES[d]}` : ''} - ${ymLabel(k)}`, sub: `${Q.src ? `${Q.src} · ` : ''}${plural(L.length, 'employee')} · ${stamp(k)}`, cols, rows };
+  });
+  sheets.push({ name: 'Team leads', title: `Team leads - ${ymLabel(k)}`, sub: stamp(k), cols: [{ h: 'Team lead', t: 'text', w: 30 }, ...LEADER_ITEMS.map(([, l]) => ({ h: l, t: 'pct' })), { h: 'Total', t: 'pct' }],
+    rows: Object.entries(Q.leaders || {}).map(([pid, x]) => [supName(pid) || x.n, ...LEADER_ITEMS.map(([id]) => x.items[id] ?? null), sum(Object.values(x.items || {}))]) });
+  await xlBook(`Quality results - ${ymLabel(k)}.xlsx`, sheets);
 }
 // events
 $('qualityBar').addEventListener('change', e => { if (e.target.matches('[data-qmonth]')) { state.qMonth = e.target.value; renderWs(); } });
-$('qualityBody').addEventListener('change', e => { if (e.target.matches('[data-qmove]')) qMoveTo = e.target.value; });
+$('qualityBody').addEventListener('change', e => { if (e.target.matches('[data-qmove]')) qMoveTo = e.target.value; if (e.target.matches('[data-csatpick]') && e.target.value) csatPick(qMonthNow(), +e.target.dataset.csatpick, e.target.value); });
 $('qualityBody').addEventListener('click', e => { if (e.target.closest('[data-qmovego]')) { const s = $('qualityBody').querySelector('[data-qmove]'); qMove(qMonthNow(), (s && s.value) || qMoveTo); } });
-const qPicker = Object.assign(document.createElement('input'), { type: 'file', accept: '.xlsx,.xlsm,.xlsb', hidden: true, id: 'qPicker' }); document.body.appendChild(qPicker);
-qPicker.addEventListener('change', async () => { const f = qPicker.files[0]; qPicker.value = ''; if (!f) return; const ok = await tryEvalFile({ name: f.name, file: f }, null, qMonthNow()); if (!ok) toast(`${f.name} does not look like the Final EVAL (no "Agent Name" with Call QA or Final Score).`); });
+const qPicker = Object.assign(document.createElement('input'), { type: 'file', accept: '.xlsx,.xlsm,.xlsb', multiple: true, hidden: true, id: 'qPicker' }); document.body.appendChild(qPicker);
+/** files for the Quality page, one drop or one choice: each is the Final EVAL or the DRC-CSAT results; anything else is said */
+async function qFiles(list) {
+  const no = [];
+  for (const f of [...list]) {
+    const it = { name: f.name, file: f };
+    if (await tryEvalFile(it, null, qMonthNow())) continue;
+    if (await tryCsatFile(it, qMonthNow())) continue;
+    if (await tryFigsFile(it, qMonthNow())) continue;
+    no.push(f.name);
+  }
+  if (no.length) toast(`${no.join(', ')}: not the Final EVAL (no "Agent Name" with Call QA or Final Score), not the CSAT results (no Name, Count Of Response and CSAT) and no Month figures table.`);
+}
+qPicker.addEventListener('change', async () => { const L = [...qPicker.files]; qPicker.value = ''; if (L.length) await qFiles(L); });
 $('v-quality').addEventListener('click', e => {
   if (e.target.closest('[data-qdrop], [data-qdropzone]')) { qPicker.click(); return; }
   if (e.target.closest('[data-x="quality"]')) { exportQuality(); return; }

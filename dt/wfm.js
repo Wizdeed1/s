@@ -2422,11 +2422,24 @@ function renderSlots(){
   el.querySelectorAll('[data-move]').forEach(b => b.onclick = () => {
     const from = b.dataset.move, to = b.dataset.to;
     const a = state.files[from], other = state.files[to];
-    if(other){ state.files[from] = other; other._brandHow = 'hand'; } else delete state.files[from];
-    state.files[to] = a; a._brandHow = 'hand';
-    try{ localStorage.removeItem('wfm.agentTeams.v1'); }catch(e){}
-    markDirty(); changed(true);
+    let tm = null; try{ tm = localStorage.getItem('wfm.agentTeams.v1'); }catch(e){}
+    const how = { a: a._brandHow, o: other ? other._brandHow : undefined };
+    const move = () => {
+      if(other){ state.files[from] = other; other._brandHow = 'hand'; } else delete state.files[from];
+      state.files[to] = a; a._brandHow = 'hand';
+      try{ localStorage.removeItem('wfm.agentTeams.v1'); }catch(e){}
+      markDirty(); changed(true);
+    };
+    move();
     toast(teamName(cfg, to.slice(-1)) + ' now reads ' + a.fileName + '.');
+    if(typeof window.__mcUndoRecord === 'function') window.__mcUndoRecord({ label: 'Report builder: ' + teamName(cfg, to.slice(-1)) + ' reads ' + a.fileName, keys: [],
+      undo: () => {   // the files back in their places, with how each was placed and the agents' brands it had learnt
+        if(state.files[to] !== a) throw Object.assign(new Error('the files have moved since'), { uhRefuse: true });
+        state.files[from] = a; a._brandHow = how.a; if(other){ state.files[to] = other; other._brandHow = how.o; } else delete state.files[to];
+        if(tm != null){ try{ localStorage.setItem('wfm.agentTeams.v1', tm); }catch(e){} }
+        markDirty(); changed(true);
+      },
+      redo: () => { if(state.files[from] !== a) throw Object.assign(new Error('the files have moved since'), { uhRefuse: true }); move(); } });
   });
 }
 
@@ -2466,16 +2479,36 @@ function changed(rebuildNow){
   if(H.onChange) H.onChange();
 }
 
+/** a setting put back by Cadence's Undo or Redo: saved in this browser, shown in its box, the report built again */
+function putSet(key, v){
+  SET[key] = v; saveSettings(); markDirty();
+  const el = host && host.querySelector(`[data-set="${key}"]`);
+  if(el){ if(el.type === 'checkbox') el.checked = !!v; else el.value = v; }
+  changed(true);
+}
+/** the words of a setting's box, for Cadence's Undo and Redo */
+function setWords(el){
+  const l = (el.labels && el.labels[0]) || el.closest('label');
+  const t = el.getAttribute('aria-label') || (l ? l.textContent : '') || el.title || el.dataset.set;
+  return String(t).replace(/\s+/g, ' ').trim().slice(0, 60);
+}
 function wire(){
   host.querySelectorAll('[data-set]').forEach(el => {
     const key = el.dataset.set;
+    let was = SET[key];   // the value when the box got the focus: what one edit is undone to
     const apply = () => {
       SET[key] = el.type === 'checkbox' ? el.checked : el.value;
       saveSettings(); markDirty();
       clearTimeout(previewTimer);
       previewTimer = setTimeout(() => changed(true), el.type === 'checkbox' || el.tagName === 'SELECT' ? 0 : 450);
     };
+    el.addEventListener('focus', () => { was = SET[key]; });
     el.addEventListener(el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input', apply);
+    el.addEventListener('change', () => {   // one edit: kept in Cadence's history (Undo and Redo, Ctrl Z and Ctrl Y)
+      const b = was, now = SET[key]; was = now;
+      if(b === now || typeof window.__mcUndoRecord !== 'function') return;
+      window.__mcUndoRecord({ label: 'Report builder: ' + setWords(el), keys: [], undo: () => putSet(key, b), redo: () => putSet(key, now) });
+    });
   });
   const d = host.querySelector('#wfmDate');
   d.onchange = () => { if(d.value){ state.date = d.value; state.userDate = true; markDirty(); panel(host, H); } };

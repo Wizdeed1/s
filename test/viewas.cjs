@@ -180,7 +180,7 @@ const URL = 'http://localhost:8765/mc.html', html = fs.readFileSync(path.resolve
   const chipsNow = () => p.evaluate(() => [...document.querySelectorAll('#freshBar .fc b')].map(x => x.textContent).join(','));
   await freshDaily(); await p.evaluate(() => { const M = window.__mc; M.state.wfmTab = 'emails'; M.setWs('wfm'); }); await p.waitForTimeout(300);
   const realTabs = await wfmTabs(), realChips = await chipsNow();
-  ok(/\bdaily\b/.test(realTabs) && /\bbuilder\b/.test(realTabs) && /Daily data/.test(realChips) && /Daily emails/.test(realChips), `the admin's own page: Daily and Report builder (${realTabs}); Last data: ${realChips}`);
+  ok(/\bdaily\b/.test(realTabs) && /\brun\b/.test(realTabs) && /Daily data/.test(realChips) && /Daily emails/.test(realChips), `the admin's own page: Daily and the Daily run (${realTabs}); Last data: ${realChips}`);
   for (const [r, label] of [['wfm', 'WFM manager'], ['user', 'WFM analyst']]) {
     await p.evaluate(() => window.__mc.setWs('show')); await p.waitForSelector(`#showBody [data-vago="${r}"]`);
     await p.click(`#showBody .shroles [data-vago="${r}"]`); await p.waitForFunction(() => window.__mc.viewing(), null, { timeout: 10000 }); await p.waitForTimeout(250);
@@ -189,7 +189,7 @@ const URL = 'http://localhost:8765/mc.html', html = fs.readFileSync(path.resolve
     await p.evaluate(() => { const M = window.__mc; M.state.wfmTab = 'emails'; M.setWs('wfm'); }); await p.waitForTimeout(300);
     const v = await p.evaluate(() => ({ groups: [...document.querySelectorAll('#wfmTabs .wfmgrp small')].map(x => x.textContent).join(','), sub: document.querySelectorAll('#wfmBar [data-mailsub]').length, lead: document.getElementById('wfmLead').textContent, badge: !!document.querySelector('#wfmTabs [data-wt="emails"] .cnt') }));
     const tabs = await wfmTabs(), chips = await chipsNow();
-    ok(!/\bdaily\b|\bbuilder\b|\bweekly\b|\bperf\b/.test(tabs) && !/every day|every week/i.test(v.groups) && !v.sub && /^The month's deduction and absences emails/.test(v.lead) && !/Daily|Agents' days/.test(chips) && /Quality EVAL/.test(chips) && !v.badge && !acts.some(a => /Report builder|Daily data|Daily brand/.test(a)),
+    ok(!/\bdaily\b|\bbuilder\b|\bweekly\b|\bperf\b|\brun\b|\bwrun\b/.test(tabs) && !/every day|every week/i.test(v.groups) && !v.sub && /^The month's deduction and absences emails/.test(v.lead) && !/Daily|Agents' days/.test(chips) && /Quality EVAL/.test(chips) && !v.badge && !acts.some(a => /Report builder|Daily data|Daily brand|Daily run/.test(a)),
       `View as ${label}: no Daily, Report builder, Weekly commercial or Performance Review tab (${tabs}); Emails is the deduction and absences only; Last data without the daily (${chips}); shortcuts: ${acts.map(a => a.split(' ')[0]).join(', ')}`);
     await p.click('#helpBtn'); await p.waitForSelector('#dHelp:not([hidden]) #deptBody li');
     const how = await p.evaluate(() => document.getElementById('deptBody').textContent);

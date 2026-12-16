@@ -6,9 +6,23 @@ Object.assign(state, { quality: {}, qualityVer: 0, kfig: {}, khand: {}, ksrc: {}
 function supName(pid) { const p = state.roster.find(x => x._id === pid); return p ? gname(effP(p._id) || p) || p.name : ''; }
 function supOfP(p) { return p && p.spv ? state.roster.find(x => x._id === p.spv) || null : null; }
 function teamOf(spvPid) { return rosterRows().filter(p => p.spv === spvPid); }
+/** everyone under a supervisor on the roster's Supervisor column: the people they lead, the people those lead, and so on. A manager
+    over supervisors sees and handles the whole department under them (Team Performance averages it the same way, teamUnder); their
+    own to-dos (Finish my team, the one-to-ones due, the reminders) stay with the people they lead themselves (teamOf) */
+function teamAll(spvPid) { if (!spvPid) return []; const ids = new Set(teamUnder(spvPid)); return rosterRows().filter(p => ids.has(p._id)); }
+/** a roster person (or their id) is under this supervisor: led by them, or by someone they lead, and so on */
+function isUnder(x, spvPid) {
+  const p = typeof x === 'string' ? state.roster.find(q => q._id === x) : x;
+  if (!p || !spvPid || p._id === spvPid) return false;
+  for (let s = p.spv, seen = new Set(); s && !seen.has(s);) { if (s === spvPid) return true; seen.add(s); const q = state.roster.find(z => z._id === s); s = q ? q.spv : ''; }
+  return false;
+}
+/** the supervisors under a manager (people under them who lead someone themselves), with how many people are under each */
+const spvsUnder = pid => (pid ? supervisors().filter(s => isUnder(s.pid, pid)) : []);
+/** the people who lead someone on the roster; size: the active people under them (their supervisors' teams too) */
 function supervisors() {
-  const n = new Map(); for (const p of rosterRows()) if (p.spv && p.status !== 'Inactive') n.set(p.spv, (n.get(p.spv) || 0) + 1);
-  return [...n].map(([pid, size]) => ({ pid, name: supName(pid), size })).filter(x => x.name).sort((a, b) => a.name.localeCompare(b.name));
+  const lead = new Set(); for (const p of rosterRows()) if (p.spv && p.status !== 'Inactive') lead.add(p.spv);
+  return [...lead].map(pid => ({ pid, name: supName(pid), size: teamAll(pid).filter(p => p.status !== 'Inactive').length })).filter(x => x.name).sort((a, b) => a.name.localeCompare(b.name));
 }
 let supSig = '';
 /** the supervisors' names, readable before sign-in (agents pick theirs when they make an account) */
@@ -114,12 +128,38 @@ function ksrcRowK(k, p, r) {
   }
   return null;
 }
+/** a person's own DRC-CSAT for a month, from the CSAT results file (null when the file does not have them) */
+function csatOwn(k, p) { const Q = k && p ? state.quality[k] : null, x = Q && Q.csatRows ? Q.csatRows[p._id] : null; return x && typeof x.v === 'number' && Number.isFinite(x.v) ? x.v : null; }
 /** DRC-CSAT is the same for every agent: one number per month, typed once (null when nobody typed it) */
 function csatAll(k) { const Q = k ? state.quality[k] : null, v = Q ? Q.csat : null; return typeof v === 'number' && Number.isFinite(v) ? v : null; }
+/** the CSAT file's overall for a month: every agent's score weighted by their responses (the plain average when it has no counts) */
+function csatOverall(k) {
+  const Q = k ? state.quality[k] : null; if (!Q || !Q.csatSrc) return null;
+  const L = [...Object.values(Q.csatRows || {}), ...(Q.csatLeft || [])].filter(x => x && typeof x.v === 'number' && Number.isFinite(x.v)); if (!L.length) return null;
+  const w = L.reduce((a, x) => a + (+x.c > 0 ? +x.c : 0), 0);
+  return w ? L.reduce((a, x) => a + x.v * (+x.c > 0 ? +x.c : 0), 0) / w : L.reduce((a, x) => a + x.v, 0) / L.length;
+}
+/** DRC-CSAT for someone the CSAT file does not have (9 December 2026). On the Champions' card it is the agent's own: with the month's
+    CSAT file in, a FRiENDi or FRiENDi Pay agent is not counted yet (NA; the file has the FRiENDi agents who took Virgin's Urdu calls),
+    anyone else takes the month's one score typed on Quality. On the other cards (Complaint team, the Quality and Digital people, the
+    managers) it is the floor's: the one score typed on Quality, else the quality sheet's figure (the person's brand's on a card of their
+    brand), else the CSAT file's overall */
+function csatFor(k, card, p, r) {
+  const Q = k ? state.quality[k] : null, typed = csatAll(k), brand = normBrand((p && p.brand) || (r && r.brand)), ck = p ? cardKeyOf(p, k) : normSpace(r && r.team);
+  if (ck === 'CC') return Q && Q.csatSrc && /^Friendi/.test(brand) ? Kpi.NA : typed;
+  if (typed != null) return typed;
+  const A = autoFigs(k).csat, num = v => typeof v === 'number' && Number.isFinite(v);
+  if (A) {
+    if (card && card.scope === 'brand' && num(A[brand])) return A[brand];
+    if (num(A.all)) return A.all;
+    const L = ['Virgin', 'Friendi', 'Friendi Pay'].map(b => A[b]).filter(num); if (L.length) return L.reduce((a, v) => a + v, 0) / L.length;
+  }
+  return csatOverall(k);
+}
 function fileValues(card, k, p, r) {
-  const fr = kpiFileRowK(k, p, r), q = p ? qRow(k, p._id) : null, out = {}, csat = csatAll(k);
+  const fr = kpiFileRowK(k, p, r), q = p ? qRow(k, p._id) : null, out = {};
   for (const kk of card.kpis) if (kk.src === 'file') {
-    if (kk.id === 'csat' && csat != null) { out.csat = csat; continue; }
+    if (kk.id === 'csat') { const own = csatOwn(k, p); if (own != null) { out.csat = own; continue; } const v = csatFor(k, card, p, r); if (v != null) { out.csat = v; continue; } }   // their own CSAT (the CSAT file), else csatFor
     const fromQ = q && q.kpi ? q.kpi[kk.id] : null, fromF = Kpi.fileValue(kk, fr && fr.cols);
     out[kk.id] = ownerOf(kk) === 'quality' ? (fromQ != null ? fromQ : fromF) : (fromF != null ? fromF : fromQ);
     if (out[kk.id] == null) { const xr = ksrcRowK(k, p, r); out[kk.id] = Kpi.fileValue(kk, xr && xr.cols); }   // what the KPI file has not: a team's own workbook (the CT file's Utilization)
@@ -131,28 +171,94 @@ function fileValues(card, k, p, r) {
 // whole floor (Service Level, Floor QoS, AHT of the brand…), typed once a month. khand/<month>: { pid: { kpiId: value | 'NA' } } —
 // a value typed for one person (Staff Satisfaction, Digital projects, Team Performance…), which wins over every other source.
 const FIG_COLS = ['Virgin', 'Friendi', 'Friendi Pay', 'all'];
+// ---------------------------------------------------------------- the month's figures Cadence works out itself (9 December 2026)
+// The incentive workbook's brand table, from the month's uploads, so nobody has to type it: Resources Adherence = each brand's CC
+// agents' average adherence (Genesys); the Digital manager's Utilization = the SM team's average adherence (Genesys); each brand's
+// AHT and Service Level = the brands' history of the Daily run (the month's row, else the average of its days, as the brand emails
+// count a month; AHT for Virgin and FRiENDi, as the workbook averages it); Floor QoS / Empowerment, the resolution times and any figure
+// written there = the Month figures table of the quality sheet (Quality: Q.figs), which wins over the others. A figure typed in Review ›
+// KPI results › Month figures wins over all of them.
+const FIG_DAILY = [['virgin', 'Virgin'], ['friendi', 'Friendi'], ['fpay', 'Friendi Pay']];
+let figAutoMemo = null;
+/** the month's people with their adherence and scorecard: the month being built (its exports), else the month's saved rows */
+function figPeople(k) {
+  if (state.model && k === monthKey()) return state.model.filter(m => m.shown).map(m => ({ adh: m.avg, brand: normBrand(m.p.brand), ck: cardKeyOf(m.p, k) }));
+  const D = monthData(k); if (!D || D.final) return [];
+  const byId = new Map(), byName = new Map(); for (const p of rosterRows()) { const id = Core.cleanId((effP(p._id) || p).nid); if (id) byId.set(id, p); byName.set(normName(p.name), p); }
+  return (D.rows || []).map(r => { const p = (r.id && byId.get(String(r.id))) || byName.get(normName(r.n)) || null; return { adh: r.adh, brand: normBrand((p && p.brand) || r.brand), ck: p ? cardKeyOf(p, k) : cardFor(r.team, k) ? normSpace(r.team) : '' }; });
+}
+/** the month's figures worked out from its uploads: { kpiId: { Virgin, Friendi, 'Friendi Pay', all, why: { column: where from } } } */
+function autoFigs(k) {
+  const sig = [k, state.ver, state.histVer, state.finVer, state.rulesVer, state.qualityVer, state.dailyVer, state.roster.length, state.model ? state.model.length : 0, typeof RB !== 'undefined' && RB.lastSaved ? +RB.lastSaved.at : 0].join('|');
+  if (figAutoMemo && figAutoMemo.sig === sig && figAutoMemo.model === state.model) return figAutoMemo.out;   // new exports make a new model
+  const out = {}, num = v => typeof v === 'number' && Number.isFinite(v), avg = L => L.reduce((a, v) => a + v, 0) / L.length;
+  const put = (id, col, v, why) => { if (!num(v)) return; const o = out[id] = out[id] || { why: {} }; o[col] = v; o.why[col] = why; };
+  // Genesys: the CC agents' adherence of each brand, the SM team's
+  const P = k ? figPeople(k) : [];
+  for (const b of ['Virgin', 'Friendi', 'Friendi Pay']) { const L = P.filter(x => x.ck === 'CC' && x.brand === b && num(x.adh)).map(x => x.adh); if (L.length) put('radh', b, avg(L), `the average adherence of ${plural(L.length, `${b === 'Friendi' ? 'FRiENDi' : b === 'Friendi Pay' ? 'FRiENDi Pay' : b} CC agent`)} (Genesys)`); }
+  const sm = P.filter(x => x.ck === 'SM' && num(x.adh)).map(x => x.adh); if (sm.length) put('util', 'all', avg(sm), `the SM team's average adherence (${plural(sm.length, 'agent')}, Genesys)`);
+  // the Daily run: each brand's month
+  let H = null; try { H = typeof rbHist === 'function' ? rbHist() : state.dhist; } catch (e) { H = state.dhist; }
+  for (const [key, b] of k ? FIG_DAILY : []) {
+    const V = ((H || {})[key] || {}).voice || {}, mrow = (V.monthly || []).find(r => r && r.date === k + '-01'), days = (V.daily || []).filter(r => r && typeof r.date === 'string' && r.date.startsWith(k + '-'));
+    const lab = b === 'Friendi' ? 'FRiENDi' : b === 'Friendi Pay' ? 'FRiENDi Pay' : b;
+    for (const f of ['sl', 'aht']) {
+      if (f === 'aht' && b === 'Friendi Pay') continue;
+      if (mrow && num(mrow[f])) { put(f, b, mrow[f], `${lab}'s month in the brands' history (Daily run)`); continue; }
+      const L = days.map(r => r[f]).filter(num); if (L.length) put(f, b, avg(L), `the average of ${plural(L.length, 'day')} of ${lab} in the Daily run`);
+    }
+  }
+  // the quality sheet's Month figures table: written, so it wins
+  const Q = k ? state.quality[k] : null, QF = Q && Q.figs && typeof Q.figs === 'object' ? Q.figs : null;
+  if (QF) for (const [id, row] of Object.entries(QF)) for (const [col, v] of Object.entries(row || {})) if (FIG_COLS.includes(col)) put(id, col, v, `the quality sheet${Q.figsSrc ? ` (${Q.figsSrc})` : ''}`);
+  figAutoMemo = { sig, out, model: state.model }; return out;
+}
+/** a figure's row for a month: each column typed in Month figures, else worked out (autoFigs) */
+function figRow(k, id) {
+  const T = (state.kfig[k] || {})[id] || null, A = autoFigs(k)[id] || null; if (!T && !A) return null;
+  const out = {}; for (const c of FIG_COLS) { const t = T ? T[c] : undefined; if (t === Kpi.NA || (typeof t === 'number' && Number.isFinite(t))) out[c] = t; else if (A && typeof A[c] === 'number') out[c] = A[c]; }
+  return Object.keys(out).length ? out : null;
+}
 /** the figure a KPI of a card takes for a person: their brand's (scope 'brand'), else all brands (typed, or the brands' average) */
 function figValue(kk, card, k, p, r) {
-  const F = state.kfig[k], f = F && F[kk.id]; if (!f) return null;
+  const f = figRow(k, kk.id); if (!f) return null;
   const num = v => (v === Kpi.NA || (typeof v === 'number' && Number.isFinite(v)) ? v : null);
   if (card && card.scope === 'brand') { const v = num(f[normBrand((p && p.brand) || (r && r.brand))]); if (v != null) return v; }
   if (num(f.all) != null) return f.all;
   const L = FIG_COLS.slice(0, 3).map(b => f[b]).filter(v => typeof v === 'number' && Number.isFinite(v));
   return L.length ? L.reduce((a, v) => a + v, 0) / L.length : null;
 }
-/** the values that win over a KPI's own source for one person: typed by hand, then the month's figure (for KPIs that take one) */
+/** the values that win over a KPI's own source for one person: typed by hand, then the month's figure (for the KPIs that take one).
+    The month's final incentive workbook is never one of them: Cadence works the month out itself (AHT, adherence, attendance and
+    tardiness from the systems, Team Performance from the team, the ranks from the bands); the workbook is the check (Results ›
+    Reconcile), and as a KPI file it gives only the KPIs typed per person that no system has (Staff Satisfaction…) */
 function kpiOver(card, k, p, r) {
-  const H = p && state.khand[k] ? state.khand[k][p._id] : null, over = {}, from = {};
+  const H = p && state.khand[k] ? state.khand[k][p._id] : null, over = {}, from = {}, EM = p ? new Set(emailKpis(p._id, k)) : null, email = [];
   for (const kk of card.kpis) {
     const h = H ? H[kk.id] : null;
     if (h === Kpi.NA || (typeof h === 'number' && Number.isFinite(h))) { over[kk.id] = h; from[kk.id] = 'hand'; continue; }
+    if (EM && EM.has(kk.id)) { email.push(kk.id); continue; }   // it comes by email for them (the rules): typed by hand, or no value yet
     if (kk.fig) { const f = figValue(kk, card, k, p, r); if (f != null) { over[kk.id] = f; from[kk.id] = 'fig'; } }
   }
-  return { over, from };
+  return { over, from, ...(email.length ? { email } : {}) };
 }
-/** Team Performance: the average final % of the people someone supervises (the roster's Supervisor column) who have one */
-function teamPerf(pid, finOf) {
-  const L = state.roster.filter(x => x.spv === pid && x._id !== pid).map(x => finOf(x._id)).filter(v => typeof v === 'number' && Number.isFinite(v));
+/** everyone under a person on the roster's Supervisor column: the people they supervise, the people those supervise, and so on (a
+    senior manager's team is the whole department under them, as the incentive workbook averages it) */
+function teamUnder(pid) {
+  const kids = new Map(); for (const x of state.roster) if (x.spv && x._id !== x.spv) { if (!kids.has(x.spv)) kids.set(x.spv, []); kids.get(x.spv).push(x._id); }
+  const out = [], seen = new Set([pid]), todo = [...(kids.get(pid) || [])];
+  while (todo.length) { const id = todo.shift(); if (seen.has(id)) continue; seen.add(id); out.push(id); todo.push(...(kids.get(id) || [])); }
+  return out;
+}
+/** the people whose final % make someone's Team Performance in month k: everyone in the departments the rules name for them (a leader
+    of a whole call center, 14 December 2026), else everyone under them on the roster's Supervisor column (teamUnder) */
+function teamPerfIds(pid, k) {
+  const U = k ? tperfUnits(pid, k) : null;
+  return U ? rosterRows().filter(p => p._id !== pid && U.includes(unitOf(p))).map(p => p._id) : teamUnder(pid);
+}
+/** Team Performance: the average final % of those people (teamPerfIds) who have one */
+function teamPerf(pid, finOf, k) {
+  const L = teamPerfIds(pid, k).map(id => finOf(id)).filter(v => typeof v === 'number' && Number.isFinite(v));
   return L.length ? L.reduce((a, v) => a + v, 0) / L.length : null;
 }
 const hasTeamKpi = card => !!(card && card.kpis.some(kk => kk.src === 'team'));
@@ -161,7 +267,8 @@ const hasTeamKpi = card => !!(card && card.kpis.some(kk => kk.src === 'team'));
     the month's rules count other codes than the row was counted with */
 function scoreLive(r, p, k, team) {
   const card = p ? cardOf(p, k) || cardFor(r.team, k) : cardFor(r.team, k); if (!card) return null;
-  const cfg = countFor(k), vals = { adh: r.adh ?? null, adhUnder: r.adhUnder ?? null, aht: r.aht ?? null, tardy: r.tardy ?? null, team: team ?? null, file: fileValues(card, k, p, r), ...kpiOver(card, k, p, r) };
+  const fp = p ? fpAdh(p, +k.slice(0, 4), +k.slice(5)) : null;   // Tele Sales and Digital Experience: the fingerprint report's days, when it is in
+  const cfg = countFor(k), vals = { adh: r.adh ?? null, adhUnder: fp ? fp.under : r.adhUnder ?? (fullAdh(p || { team: r.team }) ? 0 : null), aht: r.aht ?? null, tardy: r.tardy ?? null, team: team ?? null, file: fileValues(card, k, p, r), ...kpiOver(card, k, p, r) };
   // kat = days attended (ka on rows saved before the counting rules), kab = absences as the rules count them (when a long late
   // day counts as one), kr = runs of absent days. Kpi.score takes the absence penalty off, so it is never taken twice.
   let att = r.ks != null ? { sched: r.ks, attended: r.kat ?? r.ka, absent: r.kab ?? r.absent, runs: r.kr } : null, again = false;
@@ -244,6 +351,59 @@ let autoMemo = null;
  * Signed on = Attend (or the late minutes, as the sheets had them), no sign-on = Absent, a leave activity = that leave,
  * no shift = OFF. Days after the last day in the timeline stay empty. The supervisor's corrections go on top.
  */
+// ---------------------------------------------------------------- the fingerprint reports (the SM team's attendance)
+let punchMemo = null;
+/** the month's punches by person: { byPid: Map(pid -> Map(day -> first punch time)), spans: Map(pid -> Map(day -> { a: first punch,
+    b: last punch })), byFile: Map(file -> { people, matched, punches }), first, last (the days of the month the reports cover),
+    left: [names not on the roster] } */
+function punchIndex(Y, M) {
+  const D = punchDets(), key = D.map(d => d._uid).join(',') + '|' + Y + '-' + M + '|' + state.roster.length + '|' + state.ver + '|' + state.memoVer;
+  if (punchMemo && punchMemo.key === key) return punchMemo.out;
+  const byPid = new Map(), spans = new Map(), byFile = new Map(), left = new Set(), who = punchWho(rosterRows()); let first = 0, last = 0;
+  for (const d of D) {
+    const F = byFile.get(d.file) || { people: new Set(), matched: new Set(), punches: 0 }; byFile.set(d.file, F);
+    for (const x of d.data.punches) {
+      const t = new Date(x.t); if (t.getUTCFullYear() !== Y || t.getUTCMonth() + 1 !== M) continue;
+      const day = t.getUTCDate(); F.punches++; F.people.add(x.name); if (!first || day < first) first = day; if (day > last) last = day;
+      const pid = who(x.name); if (!pid) { left.add(x.name); continue; }
+      F.matched.add(x.name); if (!byPid.has(pid)) byPid.set(pid, new Map());
+      const m = byPid.get(pid); if (!m.has(day) || x.t < m.get(day)) m.set(day, x.t);   // the day's first punch: when they came
+      if (!spans.has(pid)) spans.set(pid, new Map());
+      const s = spans.get(pid), o = s.get(day); if (!o) s.set(day, { a: x.t, b: x.t }); else { if (x.t < o.a) o.a = x.t; if (x.t > o.b) o.b = x.t; }   // and the last: when they left
+    }
+  }
+  const out = { byPid, spans, byFile: new Map([...byFile].map(([f, v]) => [f, { people: v.people.size, matched: v.matched.size, punches: v.punches }])), first, last, left: [...left] };
+  punchMemo = { key, out }; return out;
+}
+/** a fingerprint name -> the roster person: an attendance link made before, the same name (or system name, or a name they go by),
+    or one clear spelling; '' for nobody */
+function punchWho(R) {
+  const ex = new Map(); for (const p of R) for (const n of [p.name, p.sys, ...akaOf(p)]) { const k = normName(n); if (k) ex.set(k, ex.has(k) && ex.get(k) !== p._id ? '' : p._id); }
+  const memo = new Map();
+  return name => {
+    const k = normName(name); if (memo.has(k)) return memo.get(k);
+    let pid = (state.attLinks && state.attLinks.get(k)) || ex.get(k) || '';
+    if (!pid) { let best = null, bs = 0, sec = 0; for (const p of R) { const sc = Math.max(0, ...[p.name, p.sys].filter(x => normSpace(x)).map(x => Core.nameScore(name, x))); if (sc > bs) { sec = bs; bs = sc; best = p; } else if (sc > sec) sec = sc; } if (best && bs >= 0.86 && bs - sec >= 0.08) pid = best._id; }
+    memo.set(k, pid); return pid;
+  };
+}
+// the team whose late minutes come from the fingerprint report, and its shifts: the SM team works 06:00–14:00 or 14:00–22:00. A day
+// with a punch is late from the scheduled start (Genesys), or with no schedule from the start nearest the first punch, in whole
+// minutes; on a day the report covers, a Genesys sign-on is never late. The October 2026 workbook counts the SM team's lateness this
+// way (8 of the 9 SM agents in October's fingerprint report give its Tardiness exactly)
+const PUNCH_SHIFTS = { SM: [6 * 60, 14 * 60] };
+// a Genesys sign-on up to 2 minutes late is on time for the attendance count, as the WFM team's October 2026 attendance sheets count
+// it: past that, every minute counts (rounded), less the minutes of an exception that opens the shift (Core.judgeDay)
+const LATE_GRACE = 2;
+const punchStarts = p => { const t = normSpace(p && p.team).toUpperCase(); return PUNCH_SHIFTS[t === 'SOCIAL MEDIA' ? 'SM' : t] || null; };
+/** a day with a punch and no schedule: the late minutes, or 'Attend'. The shift is inferred, so a first punch three hours or more past
+    the nearest start is not taken as a late start (it is a punch out alone, most likely): attended, as with no shifts at all */
+function punchDay(day, t, starts, TH) {
+  if (!starts) return 'Attend';
+  const d = new Date(t), mins = d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60, s = starts.reduce((a, b) => (Math.abs(b - mins) < Math.abs(a - mins) ? b : a));
+  const j = Core.judgeDay({ day, sched: 480, start: Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), Math.floor(s / 60), s % 60), punch: t }, null, TH);
+  return !j.absent && j.late ? j.late : 'Attend';
+}
 function autoAttendance(ctx) {
   const S = state.slots.schedule, TL = state.slots.timeline; if (!S || !TL || !ctx) return null;
   const Y = state.y, M = state.m, ND = Core.daysIn(Y, M);
@@ -253,30 +413,74 @@ function autoAttendance(ctx) {
     for (const d of TL.dets) for (const x of d.data.segs) { const t = new Date(x.s); if (t.getUTCFullYear() === Y && t.getUTCMonth() + 1 === M) last = Math.max(last, t.getUTCDate()); }
     autoMemo = { key, R: Core.computeDayReview(S.dets, TL.dets, Y, M), last };
   }
-  const { R, last } = autoMemo, TH = WF_T(), raw = new Map(ctx.rawAdh.map(x => [normName(x.name), x.days]));
-  const byPerson = new Map(), edits = attEditsOf(ymKey(Y, M)) || new Map();
-  let people = 0;
+  const { R, last } = autoMemo, TH = { ...WF_T(), lateGrace: LATE_GRACE }, raw = new Map(ctx.rawAdh.map(x => [normName(x.name), x.days]));
+  const byPerson = new Map(), edits = attEditsOf(ymKey(Y, M)) || new Map(), PI = punchIndex(Y, M);
+  let people = 0, noSched = 0;
   for (const p of ctx.roster) {
-    const exp = normSpace(normSpace(p.sys) ? p.sys : p.name), ek = normName(exp), rv = R.get(ek), ed = edits.get(p._id);
-    if (!rv && !ed) continue;
-    const days = new Array(ND).fill(null), auto = new Array(ND).fill(null);
+    const exp = normSpace(normSpace(p.sys) ? p.sys : p.name), ek = normName(exp), rv = R.get(ek), ed = edits.get(p._id), pp = PI.byPid.get(p._id);
+    if (!rv && !ed && !pp) continue;
+    const days = new Array(ND).fill(null), auto = new Array(ND).fill(null); let noSch = false;
     if (rv) {
-      const ad = raw.get(ek);
+      // a fingerprint report, for the team whose late minutes come from it (the SM team): a scheduled day with a punch is attended
+      // (late from the first punch); a day the timeline does not reach yet is the report's: no punch on a scheduled day it covers is
+      // Absent. Everyone else in the Genesys schedule is counted from Genesys, punches or not (the building's whole report has them
+      // all: a CC agent's late minutes are their Genesys sign-on's)
+      const fpTeam = !!punchStarts(p), pq = fpTeam ? pp : null, ad = raw.get(ek), upto = pq ? Math.max(last, PI.last) : last;
       for (const o of rv.days) {
-        if (o.day > last) continue;
-        const j = Core.judgeDay(o, ad ? ad[o.day - 1] ?? null : null, TH);
-        auto[o.day - 1] = j.leave ? leaveCode(j.leave) : j.none ? 'OFF' : j.absent ? 'Absent' : j.late ? j.late : 'Attend';
+        if (o.day > upto) continue;
+        const pt = pq ? pq.get(o.day) : undefined;
+        if (o.day > last && pt == null) { auto[o.day - 1] = o.leave ? leaveCode(o.leave) : !(o.sched > 0) ? 'OFF' : o.day >= PI.first ? 'Absent' : null; continue; }
+        const j = Core.judgeDay(pt != null ? { ...o, punch: pt } : o, ad ? ad[o.day - 1] ?? null : null, TH);
+        // the SM team's late minutes come from the fingerprint report, against the scheduled shift: on a day the report covers, a
+        // sign-on late in Genesys with no punch is not late
+        const fpOnly = fpTeam && pt == null && PI.first && o.day >= PI.first && o.day <= PI.last;
+        auto[o.day - 1] = j.leave ? leaveCode(j.leave) : j.none ? 'OFF' : j.absent ? 'Absent' : j.late && !fpOnly ? j.late : 'Attend';
       }
-      for (let i = 0; i < last; i++) if (auto[i] == null) auto[i] = 'OFF';
-    }
+      for (let i = 0; i < upto; i++) if (auto[i] == null) auto[i] = 'OFF';
+    } else if (pp) { const st = punchStarts(p); if (st) { noSched++; noSch = true; } for (const [day, t] of pp) auto[day - 1] = punchDay(day, t, st, TH); }   // no schedule for them: the days they came (late from their team's shift)
     for (let i = 0; i < ND; i++) days[i] = auto[i];
     if (ed && ed.days) for (const [d, e] of Object.entries(ed.days)) { const i = +d - 1; if (i >= 0 && i < ND) days[i] = editedDay(days[i], e); }
     const t = days.reduce((a, v) => a + (typeof v === 'number' ? v : 0), 0);
-    byPerson.set(p._id, { days, auto, tardyFile: null, dayTardy: t, srcs: ['Genesys'], filled: days.filter(v => v != null).length, edited: ed ? Object.keys(ed.days || {}).length : 0 });
+    byPerson.set(p._id, { days, auto, tardyFile: null, dayTardy: t, srcs: rv ? (pp && punchStarts(p) ? ['Genesys', 'Fingerprint'] : ['Genesys']) : pp ? ['Fingerprint'] : ['Genesys'], filled: days.filter(v => v != null).length, edited: ed ? Object.keys(ed.days || {}).length : 0, ...(noSch ? { noSched: true } : {}) });
     people++;
   }
   return { byPerson, files: [], unmatched: [], clashes: [], missing: [], partial: [], cross: [], idFills: [], fixes: [], warns: [], auto: true, last,
-    stats: { files: 0, people, tardy: [...byPerson.values()].reduce((s, a) => s + (a.dayTardy || 0), 0) } };
+    stats: { files: 0, people, noSched, tardy: [...byPerson.values()].reduce((s, a) => s + (a.dayTardy || 0), 0) } };
+}
+// ---------------------------------------------------------------- adherence from the fingerprint report (Tele Sales, Digital Experience)
+// Tele Sales and the Digital Experience champions take no Genesys calls: their manager counts their adherence from the fingerprint
+// report, and so does Cadence when the month's report is in. A day's adherence is the time from its first punch to its last against
+// an 8-hour day, with an exception's minutes (or its whole day) counted as worked, never over 100%. As with Genesys's days, a day under
+// the NA cut-off (Settings; a punch alone, when the other was forgotten) is NA and not counted, and the days under the adherence
+// target make the scorecard's "Adherence (days under 95%)". A day the supervisor corrected to a leave, OFF or Absent is not a working
+// day. On these teams the fingerprint report comes before Genesys; with no punch in the month, Genesys's days (if any) count.
+const FP_ADH_TEAMS = ['TS', 'DE'], FP_DAY_MIN = 8 * 60;
+const fpAdhTeam = p => FP_ADH_TEAMS.includes(normSpace(p && p.team).toUpperCase());
+/** a person's daily adherence from the month's fingerprint report: { days: [0-1, or null: no punch, or not a working day], span:
+    [{ a, b } the first and last punch, or null], counted, under, low: [[day, value]] }; null when they are not on those teams or
+    punched no day */
+function fpAdh(p, Y, M) {
+  if (!p || !fpAdhTeam(p)) return null;
+  const sp = punchIndex(Y, M).spans.get(p._id); if (!sp || !sp.size) return null;
+  const set = state.settings, ND = Core.daysIn(Y, M), E = attEditsOf(ymKey(Y, M)), ed = E ? E.get(p._id) : null, X = ed ? excOfEdits(ed, M) : null;
+  const days = new Array(ND).fill(null), span = new Array(ND).fill(null);
+  for (const [day, s] of sp) {
+    if (day < 1 || day > ND) continue;
+    const v = editedDay('Attend', ed && ed.days ? ed.days[day] : null); span[day - 1] = s;
+    if (v !== 'Attend' && typeof v !== 'number') continue;   // corrected to a leave, OFF or Absent: not a working day
+    const exc = X ? X.exc[day - 1] : null, mins = (s.b - s.a) / 60000 + (exc != null && exc !== 'day' ? Math.max(0, +exc || 0) : 0);
+    days[day - 1] = exc === 'day' ? 1 : Math.round(Math.min(1, mins / FP_DAY_MIN) * 1e4) / 1e4;
+  }
+  const L = days.map((v, i) => [i + 1, v]).filter(([, v]) => v != null && v >= set.floor), low = L.filter(([, v]) => v < set.target);
+  return { days, span, counted: L.length, under: low.length, low };
+}
+/** the days under the adherence target a person's scorecard takes: the fingerprint report's on those teams, else Genesys's daily
+    adherence; a team with no Genesys adherence (Settings, the CT team: 100% in the incentive file's Adherence tab) has none, as the
+    October 2026 workbook has it; null for none of these */
+const fullAdh = p => !!p && (state.settings.incFullAdhTeams || []).includes(normSpace(p.team));
+function adhUnderOf(m, Y, M) {
+  const fp = m ? fpAdh(m.p, Y, M) : null;
+  return { fp, under: fp ? fp.under : m && m.adh ? m.adh.filter(v => v != null && v < state.settings.target).length : m && fullAdh(m.p) ? 0 : null };
 }
 /** the supervisors' corrections, kept live for each month that is looked at (once per month) */
 const attEditsOf = k => state.attEditsBy[k] || null;
@@ -316,6 +520,13 @@ function attNewer(meta, k) {
   if (meta.edits != null && meta.made >= 2) return meta.edits !== now ? 'changed' : '';
   return now ? 'old' : '';
 }
+/** when the month's last correction was made (its newest day), or '' */
+function attLastAt(k) { const E = attEditsOf(k); let t = ''; if (E) for (const v of E.values()) for (const d of Object.values((v && v.days) || {})) if (d && d.at && String(d.at) > t) t = String(d.at); return t; }
+/** the newest incentive file kept for a month (Build › Saved workbooks), and whether it is older than the month's last correction */
+function incKept(k) {
+  const kept = REP.loaded ? REP.list.filter(x => x && x.k === k && x.kind === 'incentive').sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0] || null : null;
+  return { kept, old: kept ? attNewer(kept, k) === 'changed' : false, last: kept ? attLastAt(k) : '' };
+}
 /** the corrections on top of the supervisors' sheets, when sheets are used */
 function overlayAttEdits(byPerson) {
   const k = monthKey(); watchAttEdits(k);
@@ -330,14 +541,15 @@ function overlayAttEdits(byPerson) {
 }
 const attPubT = {};
 /** a supervisor (only) changes one day for one agent */
-function editAttDay(pid, k, day, v, note) {
+function editAttDay(pid, k, day, v, note, put) {
   const p = state.roster.find(x => x._id === pid), u = Auth.user();
   if (!p || !state.db) return false;
-  const mine = roleNow() === 'spv' && u && u.pid && p.spv === u.pid;
-  if (!mine) { toast('Only the agent\'s supervisor can change attendance.'); return false; }
+  const mine = roleNow() === 'spv' && u && u.pid && isUnder(p, u.pid);
+  if (!mine) { toast('Only the agent\'s supervisor, or a manager above them, can change attendance.'); return false; }
   if (monthLocked(k)) { toast(`${ymLabel(k)} is final.`); return false; }
   watchAttEdits(k); const E = attEditsOf(k), cur = E ? E.get(pid) : null, days = { ...((cur && cur.days) || {}) };
-  if (v == null) delete days[day]; else days[day] = { v, note: normSpace(note || ''), by: whoNow(), at: new Date().toISOString() };
+  if (put !== undefined) { if (put) days[day] = put; else delete days[day]; }   // Undo and Redo: the day exactly as it was
+  else if (v == null) delete days[day]; else days[day] = { v, note: normSpace(note || ''), by: whoNow(), at: new Date().toISOString() };
   const body = { days, n: supName(pid) || p.name };
   if (E) { E.set(pid, body); state.attEditsVer++; }
   queueWrite(`att/${k}/edits/${pid}`, () => state.db.doc(`att/${k}/edits/${pid}`).set(body));
@@ -394,14 +606,18 @@ function addrOf(pid) { const p = state.roster.find(x => x._id === pid); if (!p |
  *  because Outlook adds the company signature to every new email.
  *  hint: what is missing (an address not filled in yet) and where it is filled in, said with the "Saved" message; fix: a button
  *  for the toast ({ label, fn }) that goes there. With nobody in To and no hint, the message still says the To line is empty. */
-async function saveEml(name, { to, cc, subject, html, text, files, hint, fix }) {
+/** an Outlook draft's bytes and its file name, exactly as saveEml saves it (a draft set puts several in one download) */
+function emlOf(name, { to, cc, subject, html, text, files }) {
   const logo = null, fn = name.replace(/[\\/:*?"<>|]/g, '') + '.eml';
-  const bytes = enc8.encode(emlFile({ to: to || [], cc: cc || [], subject, text: text || htmlText(html), html: wrapMail(html, !!logo), attach: files || [], logo }));
+  return { name: fn, data: enc8.encode(emlFile({ to: to || [], cc: cc || [], subject, text: text || htmlText(html), html: wrapMail(html, !!logo), attach: files || [], logo })) };
+}
+async function saveEml(name, { to, cc, subject, html, text, files, hint, fix }) {
+  const { name: fn, data: bytes } = emlOf(name, { to, cc, subject, html, text, files });
   const note = hint || ((to || []).length ? '' : 'Its To line is empty: add the address in Outlook before sending.');
   const say = m => (note ? toast(`${m} ${note}`, fix || null, 12000) : toast(m));   // long enough to read
   let c = await saveRaw(fn, new Blob([bytes], { type: 'message/rfc822' }));
   if (c === 'rejected_extension' || c === 'extension_not_enabled') { const zn = fn.replace(/\.eml$/, '.zip'); c = await saveRaw(zn, new Blob([await Core.writeZip([{ name: fn, data: bytes }])], { type: 'application/zip' })); if (c === 'ok') { say(`Saved ${zn}: the .eml is inside the zip.`); return true; } }
-  if (c === 'ok') say(`Saved ${fn}. Open it for a ready-to-send Outlook draft.`); else toast(saveMsg(c, fn));
+  if (c === 'ok') { if (!SAVESET) say(`Saved ${fn}. Open it for a ready-to-send Outlook draft.`); } else toast(saveMsg(c, fn));   // a draft set (the Month page's final emails) says it once
   return c === 'ok';
 }
 const htmlText = h => String(h || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|tr|li|h\d)>/gi, '\n').replace(/<\/t[dh]>/gi, '\t').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n{3,}/g, '\n\n').trim();
@@ -450,8 +666,10 @@ function distributionPairs(input) {
     for (const r of input.slice(hi + 1)) { const n = normSpace(r && r[ni]), t = normSpace(r && r[ti]); if (n && t) out.push([n, t]); }
     return out;
   }
-  const lines = String(input).split(/\r?\n/).map(l => normSpace(l.replace(/[​-‍﻿]/g, ''))).filter(Boolean);
-  if (lines.some(l => l.includes('\t'))) { for (const l of lines) { const [a, b] = l.split('\t').map(normSpace); if (a && b && !/^name$/i.test(a)) out.push([a, b]); } return out; }
+  // a table pasted from Excel keeps its tabs (they are looked for before the spaces are tidied, which would turn them into spaces)
+  const raw = String(input).split(/\r?\n/).map(l => l.replace(/[​-‍﻿]/g, ''));
+  if (raw.some(l => l.includes('\t'))) { for (const l of raw) { const [a, b] = l.split('\t').map(normSpace); if (a && b && !/^(name|agent( name)?|employee)$/i.test(a)) out.push([a, b]); } return out; }
+  const lines = raw.map(normSpace).filter(Boolean);
   const i0 = lines.findIndex((l, i) => /^name$/i.test(l) && /^(team|supervisor|team lead)$/i.test(lines[i + 1] || ''));
   if (i0 < 0) return out;
   for (let i = i0 + 2; i + 1 < lines.length; i += 2) {
@@ -499,9 +717,11 @@ function planDistribution(pairs) {
   }
   return { plan, unmatched, leads: [...leads].map(([t, p]) => ({ t, pid: p ? p._id : '', name: p ? gname(p) || p.name : '' })) };
 }
+/** the changes made, as { id, before, after } for one Undo (uhPatches) */
 function applyDistribution(plan) {
-  let n = 0; for (const x of plan) { if (x.was === x.spv) continue; updatePerson(x.pid, { spv: x.spv }, { quiet: true }); n++; }
-  refresh(); markFresh('roster', `supervisors for ${plural(plan.length, 'person', 'people')}`); return n;
+  const L = plan.filter(x => x.was !== x.spv).map(x => ({ id: x.pid, before: { spv: x.was || '' }, after: { spv: x.spv } }));
+  for (const x of L) updatePerson(x.id, x.after, { quiet: true });
+  refresh(); markFresh('roster', `supervisors for ${plural(plan.length, 'person', 'people')}`); return L;
 }
 
 // ---------------------------------------------------------------- what an agent may see: copies in the agent's own (locked) place
@@ -512,6 +732,9 @@ async function publishAgent(pid, k, opts = {}) {
   const pp = effP(pid) || p, sp = supOfP(p);
   const prof = { name: gname(pp) || p.name, nid: Core.cleanId(pp.nid) || '', brand: p.brand || '', team: p.team || '', teamName: DEP_NAMES[p.team] || '', email: normSpace(p.email || ''),
     spv: sp ? sp._id : '', spvName: sp ? gname(sp) || sp.name : '', spvEmail: sp ? normSpace(sp.email || '') : '', at: new Date().toISOString() };
+  // their annual leave (leavesui.js), which their page counts each day; before the balances are in here, what the agent has stays
+  if (lvReady()) { const lv = safeHtml(lvAgentCopy, pid); if (lv) prof.leave = lv; }
+  else { try { const cur = await state.db.doc(`agent/${pid}`).get(); const L = cur.exists ? (cur.data() || {}).leave : null; if (L) prof.leave = L; } catch (e) { /* none kept */ } }
   try {
     await state.db.doc(`agent/${pid}`).set(prof);
     if (k) {

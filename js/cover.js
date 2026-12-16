@@ -19,7 +19,7 @@ function coverPeople() {
   const r = roleNow(), want = r === 'admin' ? ['user', 'wfm'] : COVER_OF[r] ? [COVER_OF[r]] : [], me = meId();
   return (state.people || []).filter(a => a && a.id && a.id !== me && want.includes(a.role) && !a.disabled).sort((a, b) => String(a.name || a.username || '').localeCompare(String(b.name || b.username || '')));
 }
-const COVER_GETS = { user: 'Import, Review, Export and Report builder, with the analysts\' permissions', wfm: 'Results and adding the interactions, with the manager\'s permissions' };
+const COVER_GETS = { user: 'Import, Review, Export and the Daily run\'s drop, with the analysts\' permissions', wfm: 'Results and adding the interactions, with the manager\'s permissions' };
 function renderCoverNote() {
   const el = $('coverNote'); if (!el) return;
   const A = state.cover.away || {}, mine = A[meId()], L = coverPeople(), r = roleNow(), cov = coverRoleFor(r);

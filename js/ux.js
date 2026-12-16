@@ -166,7 +166,7 @@ function uxKeysHtml() {
   const kb = s => s.split(' ').map(k => `<kbd>${esc(k)}</kbd>`).join(' ');
   const gos = UX_GO.filter(([, w]) => (w === 'import' || w === 'export' ? typeof isBuilder === 'function' && isBuilder() : navList().includes(w)));
   const row = (k, t) => `<li><span>${esc(t)}</span><span class="keys">${kb(k)}</span></li>`;
-  return `<section class="uxkeys"><h3>Anywhere</h3><ul>${row('Ctrl K', 'Search: a person, a measure, a page')}${row('/', 'Search, too')}${row('?', 'This sheet')}${row('Shift H', 'Show or hide the guidance on the pages')}${periodList().length > 1 ? row('[', 'The month before') + row(']', 'The month after') : ''}${row('Esc', 'Close a panel, a menu or an ⓘ')}</ul></section>
+  return `<section class="uxkeys"><h3>Anywhere</h3><ul>${row('Ctrl K', 'Search: a person, a measure, a page')}${row('/', 'Search, too')}${row('?', 'This sheet')}${row('Shift H', 'Show or hide the guidance on the pages')}${periodList().length > 1 ? row('[', 'The month before') + row(']', 'The month after') : ''}${typeof uhOn === 'function' && uhOn() ? row(uhKeyU(), 'Undo your last change') + row(uhKeyR(), 'Redo what you undid') : ''}${row('Esc', 'Close a panel, a menu or an ⓘ')}</ul></section>
     ${gos.length ? `<section class="uxkeys"><h3>Go to a page: g, then a letter</h3><ul>${gos.map(([k, , t]) => row(`g ${k}`, t)).join('')}</ul></section>` : ''}
     <section class="uxkeys"><h3>In a table</h3><ul>${row('Enter', 'Save a typed value and go down one row')}${row('↑ ↓', 'Up or down a row in a column of boxes')}${row('Esc', 'Put a typed value back')}${row('Ctrl V', 'Paste a column from Excel down the boxes')}</ul></section>
     <div class="uxguiderow"><span><b>Guidance on the pages</b><small>What each page and step is for, shown under its title instead of behind ⓘ.</small></span><button type="button" class="btn sm" data-uxguide aria-pressed="${uxGuide()}">${uxGuide() ? 'Hide guidance' : 'Show guidance'}</button></div>`;
@@ -228,6 +228,14 @@ function uxFlowBars() {
       ${nx ? `<div class="fbnext"><span>Next: <b>${esc(nx.dataset.n)} · ${esc(nx.dataset.short)}</b></span><button type="button" class="btn sm" data-flowgo="${esc(nx.id)}">Go to step</button></div>` : done === S.length ? '<div class="fbnext"><span class="good">Every step is done.</span></div>' : ''}
       ${det.length > 1 ? `<button type="button" class="linkbtn fball" data-flowall="${allOpen ? 'close' : 'open'}">${allOpen ? 'Close all' : 'Open all'}</button>` : ''}`;
   }
+}
+/** a step of a flow (Supervisors' month close), opened, shown and given the focus: the links of the month close land here */
+function uxStepGo(id) {
+  const st = $(id); if (!st) return false;
+  if (st.classList.contains('shut')) uxStepSet(st, true, false);
+  st.scrollIntoView({ block: 'start', behavior: RM() ? 'auto' : 'smooth' });
+  const h = st.querySelector('h2'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
+  return true;
 }
 document.addEventListener('click', e => {
   const g = e.target.closest && e.target.closest('[data-flowgo]');

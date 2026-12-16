@@ -2,10 +2,11 @@
 // Everyone works on one set of data: the shared folder next to the HTML (or the online page's database). The month being built
 // is saved as the analyst works; supervisors, the senior manager, the WFM manager, the quality team and the agents read the
 // same history, final results and one-to-ones, live. A month the senior manager finalizes is frozen in `final/<month>`.
-const WS_VIEWS = ['dash', 'team', 'results', 'cycle', 'wfm', 'quality', 'me', 'show', 'wait', 'blocked'];
+const WS_VIEWS = ['dash', 'month', 'team', 'results', 'cycle', 'wfm', 'quality', 'me', 'show', 'wait', 'blocked'];
 // each role's pages in the order the month is done: the build (the WFM team page), the quality EVAL, the senior manager's month
 // close (Supervisors), the one-to-ones (Team), the final results; the dashboard first, the role's own first page
-const WS_OF = { admin: ['dash', 'build', 'wfm', 'quality', 'cycle', 'team', 'results', 'show'], user: ['dash', 'build', 'wfm', 'team'], senior: ['dash', 'cycle', 'team', 'results', 'wfm'], wfm: ['dash', 'wfm', 'results', 'team'], spv: ['team'], quality: ['quality'], agent: ['me'], pending: [] };
+// Edition 2.0: the Month page for the four roles that run the month (the admin, the WFM analysts and manager, the senior manager)
+const WS_OF = { admin: ['dash', 'month', 'build', 'wfm', 'quality', 'cycle', 'team', 'results', 'show'], user: ['dash', 'month', 'build', 'wfm', 'team'], senior: ['dash', 'month', 'cycle', 'team', 'results', 'wfm'], wfm: ['dash', 'month', 'wfm', 'results', 'team'], spv: ['team'], quality: ['quality'], agent: ['me'], pending: [] };
 Object.assign(state, { resShow: '', resSel: new Set(), resSelK: '' });
 Object.assign(state, { ws: 'build', finals: {}, finVer: 0, frozen: {}, people: [], wsMonth: '', wsSpv: '', wsUnit: '', wsQ: '', resSort: 'name', resDir: 'asc', resUnit: '', resSpv: '', resQ: '',
   wfmMetric: 'adh', wfmGroup: 'unit', wfmUnit: '', teamMetric: 'adh', autoAt: 0, autoNote: '', boardAll: {}, wfmTab: 'analytics', spvDone: {}, spvDoneVer: 0, cycleLog: {} });
@@ -25,6 +26,18 @@ function srHidden() { return rolesNow().every(r => ['spv', 'user'].includes(r));
 function canCycle() { return hasRole('senior', 'admin'); }
 function whoNow() { const u = Auth.user(); return u ? (u.name || u.username || u.email || '') : ''; }
 const unitOf = p => `${p.brand || '–'} · ${p.team || '–'}`;
+/** a team filter's choice: a team of one brand ('Virgin · CC'), or a department across the brands ('dep:CC') */
+const unitMatch = (unit, U) => !U || (U.startsWith('dep:') ? String(unit).split(' · ').slice(1).join(' · ').toUpperCase() === U.slice(4) : unit === U);
+const unitLabel = U => (U.startsWith('dep:') ? `${U.slice(4)} · all brands` : U);
+/** the team filter's options: All teams; each department that more than one brand has, its brands together (CC · all brands:
+    Virgin, FRiENDi and FRiENDi Pay); then each brand's team */
+function unitOptsHtml(units, cur) {
+  const dep = u => String(u).split(' · ').slice(1).join(' · ').toUpperCase(), D = new Map();
+  for (const u of units) { const d = dep(u); if (d && d !== '–') D.set(d, [...(D.get(d) || []), u]); }
+  const deps = [...D.entries()].filter(([, L]) => L.length > 1).map(([d]) => d);
+  const o = (v, l) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`;
+  return o('', 'All teams') + (deps.length ? `<optgroup label="A department, every brand">${deps.map(d => o('dep:' + d, `${d} · all brands`)).join('')}</optgroup><optgroup label="One brand's team">${units.map(u => o(u, u)).join('')}</optgroup>` : units.map(u => o(u, u)).join(''));
+}
 const unitRank = u => { const [b, t] = u.split(' · '); return (['Virgin', 'Friendi', 'Friendi Pay'].indexOf(b) + 1 || 9) * 100 + (DEP_ORDER.indexOf(t) + 1 || 99); };
 const sortUnits = (a, b) => unitRank(a) - unitRank(b) || a.localeCompare(b);
 const byExp = (a, b) => String(a.exp || a.n || '').localeCompare(String(b.exp || b.n || ''));
@@ -83,6 +96,9 @@ function watchShared(db) {
   live('quality', sn => { const q = {}; sn.docs.forEach(d => { q[d.id] = d.data(); }); state.quality = q; state.qualityVer++; state.incModelCache = null; if (state.ctx) state.kpi = computeKpi(); });
   live('fresh', sn => { const f = {}; sn.docs.forEach(d => { f[d.id] = d.data(); }); state.fresh = f; renderFresh(); });
   live('cycle', sn => { const c = {}; sn.docs.forEach(d => { c[d.id] = d.data(); }); state.cycles = c; });
+  // annual leave: the balances the WFM team typed, and the schedule's annual leave kept by month (leavesui.js)
+  live('leaves', sn => { const o = {}; sn.docs.forEach(d => { const x = d.data(); if (x && typeof x === 'object') o[d.id] = x; }); state.lvBal = o; state.lvGot |= 1; state.lvVer++; });
+  live('leaveplan', sn => { const o = {}; sn.docs.forEach(d => { const x = d.data(); if (x && typeof x === 'object' && /^\d{4}-\d{2}$/.test(d.id)) o[d.id] = x; }); state.lvPlan = o; state.lvGot |= 2; state.lvVer++; });
   live('kpi', sn => { sn.docs.forEach(d => { const x = d.data(); if (x && Array.isArray(x.rows)) state.kpiFiles[d.id] = x; }); });
   // the month's figures and the values typed by hand (Review › KPI results): every month is scored again with them
   const kx = (c, f) => live(c, sn => { const o = {}; sn.docs.forEach(d => { const x = d.data(); if (x && typeof x === 'object' && /^\d{4}-\d{2}$/.test(d.id)) o[d.id] = x; }); state[f] = o; state.kxVer++; if (state.ctx) state.kpi = computeKpi(); });
@@ -95,6 +111,7 @@ function watchShared(db) {
   watchDaily(db); watchInter(db);
   try { db.doc('config/contacts').get().then(s => { if (s.exists) { state.contacts = s.data(); if (state.ws === 'cycle') renderWs(); } }).catch(() => {}); } catch (e) { /* none: the drafts open with nobody in To */ }
   try { db.doc('config/inclist').get().then(s => { if (s.exists) { const d = s.data(); if (d && Array.isArray(d.items)) { state.incList = d; if (state.ws === 'cycle') renderWs(); } } }).catch(() => {}); } catch (e) { /* the usual list */ }
+  try { db.doc('config/notours').get().then(s => { if (s.exists) { const d = s.data(); if (d && Array.isArray(d.items)) { state.notOurs = d; state.notOursVer++; state.issues = computeIssues(); render(); } } }).catch(() => {}); } catch (e) { /* nobody deleted */ }
   try { db.doc('config/spvcard').get().then(s => { if (s.exists) state.spvCard = s.data(); }).catch(() => {}); } catch (e) { /* none */ }
   try { db.doc('config/calendar').get().then(s => { if (s.exists) { state.calCfg = s.data(); if (state.ws !== 'build') renderWs(); } }).catch(() => {}); } catch (e) { /* none */ }
   loadPeople();
@@ -127,8 +144,9 @@ const spvList = () => supervisors().map(s => ({ pid: s.pid, name: s.name, size: 
 /** the agent's supervisor, shown under their name */
 function spvLine(pid) { const s = spvOf(pid).map(a => a.name).join(', '); return `<small class="spvl${s ? '' : ' none'}" dir="auto"><svg width="11" height="11" aria-hidden="true"><use href="#i-user"/></svg>${s ? esc(s) : 'No supervisor yet'}</small>`; }
 function spvOf(pid) { const p = state.roster.find(x => x._id === pid), s = p ? supOfP(p) : null; return s ? [{ pid: s._id, name: gname(effP(s._id) || s) || s.name }] : []; }
-/** the signed-in supervisor's own team (older accounts kept a list of teams instead) */
-function myTeam() { const u = Auth.user() || {}; return u.pid ? teamOf(u.pid) : rosterRows().filter(p => inScope(p, u.scope)); }
+/** the signed-in supervisor's people: everyone under them on the roster, so a manager over supervisors has the whole department
+    (older accounts kept a list of teams instead) */
+function myTeam() { const u = Auth.user() || {}; return u.pid ? teamAll(u.pid) : rosterRows().filter(p => inScope(p, u.scope)); }
 
 // ---------------------------------------------------------------- the month being built is saved by itself
 let autoTimer = 0, autoSig = '';
@@ -137,14 +155,17 @@ function scheduleAutoSave() {
   clearTimeout(autoTimer); autoTimer = setTimeout(autoSaveMonth, 2500);
 }
 function autoSaveMonth(force) {
-  if (!state.db || !isBuilder() || !state.ctx) return;
+  if (!state.db || !isBuilder() || !state.ctx || upLoading()) return;   // not while Build is between two months
   const key = ymKey(state.y, state.m), old = state.history[key];
   state.autoKeep = false;
   if (monthLocked(key)) { state.autoNote = `${ymLabel(key)} is final (${finalBy(key)}), so changes here are not saved to the history.`; renderAutoNote(); return; }
-  if (old && !old.auto && !old.tool && !old.daily && !force) { state.autoKeep = true; state.autoNote = `${ymLabel(key)} in the history comes from ${old.src || 'a file'}, so it is kept as it is.`; renderAutoNote(); return; }
-  const md = incModel(); if (!md || !md.att.length) return;
-  const rec = enrichRec({ ...History.fromModel(md, state.attRes ? state.attRes.byPerson : null), src: 'Saved by the tool as the month was built', auto: true, tool: true, by: whoNow(), at: new Date().toISOString() });
-  const sig = JSON.stringify(rec.rows); if (sig === autoSig && old) return;
+  // a month from an incentive file is kept as it is; one that only Genesys exports of another month filled (adherence, AHT) is the
+  // month half counted, so the tool's count of the month takes its place (keepGenesys keeps what those exports added)
+  if (old && !old.auto && !old.tool && !old.daily && old.src !== 'Genesys exports' && !force) { state.autoKeep = true; state.autoNote = `${ymLabel(key)} in the history comes from ${old.src || 'a file'}, so it is kept as it is.`; renderAutoNote(); return; }
+  const md = incModel(); if (!md || !md.att.length || md.y !== state.y || md.m !== state.m) return;   // a model of another month: nothing saved
+  const ups = upHolds(key) ? upSig(key) : '';   // the saved uploads it was counted from: a month chosen later is not counted again for nothing
+  const rec = enrichRec({ ...History.fromModel(md, state.attRes ? state.attRes.byPerson : null), src: 'Saved by the tool as the month was built', auto: true, tool: true, by: whoNow(), at: new Date().toISOString(), ...(ups ? { ups } : {}) });
+  const sig = JSON.stringify(rec.rows) + '|' + ups; if (sig === autoSig && old) return;
   autoSig = sig; putHistory(rec); state.autoAt = Date.now(); state.autoNote = ''; renderAutoNote();
   const got = [['adhGenesys', 'adherence'], ['aht', 'AHT'], ['schedule', 'schedule'], ['timeline', 'status timeline'], ['perf', 'performance']].filter(([k2]) => state.slots[k2]).map(([, l]) => l);
   const fk = `${ymLabel(key)}: ${got.join(', ')}`; if (!state.fresh.month || state.fresh.month.what !== fk || Date.now() - new Date(state.fresh.month.at).getTime() > 3600000) markFresh('month', fk);
@@ -157,7 +178,7 @@ function renderAutoNote() {
     + (state.autoKeep ? ' <button class="linkbtn" data-autoreplace>Replace it with this page\'s numbers</button>' : '');
 }
 /** everything a month record carries for the workspaces: deduction, performance, the daily review, daily adherence and the KPI scorecard */
-function enrichRec(rec) { return addModelKpi(addModelDaily(addModelWf(addModelPerf(addModelDed(rec))))); }
+function enrichRec(rec) { return addModelKpi(addModelFp(addModelDaily(addModelWf(addModelPerf(addModelDed(rec)))))); }
 function rowFinder(rec) {
   const byId = new Map(), byName = new Map(); rec.rows.forEach(r => { if (r.id) byId.set(r.id, r); byName.set(normName(r.n), r); });
   return m => { const id = Core.cleanId((effP(m.p._id) || m.p).nid); return (id && byId.get(id)) || byName.get(normName(m.p.name)) || byName.get(m.ek) || null; };
@@ -166,6 +187,14 @@ function addModelDaily(rec) {
   if (!state.model || rec.y !== state.y || rec.m !== state.m) return rec;
   const find = rowFinder(rec);
   for (const m of state.model) { if (!m.adh) continue; const r = find(m); if (r) r.ad = m.adh.map(v => (v == null ? '' : Math.round(v * 10000))).join(','); }
+  return rec;
+}
+/** Tele Sales and Digital Experience: the days under the adherence target from the fingerprint report (fpAdh) on the month's rows,
+    marked afp (the days counted in adhDays); their daily adherence is not Genesys's, so the rows keep no ad */
+function addModelFp(rec) {
+  if (!state.model || rec.y !== state.y || rec.m !== state.m) return rec;
+  const find = rowFinder(rec);
+  for (const m of state.model) { const fp = fpAdh(m.p, state.y, state.m); if (!fp) continue; const r = find(m); if (r) Object.assign(r, { adhUnder: fp.under, adhDays: fp.counted, afp: 1 }); }
   return rec;
 }
 function addModelKpi(rec) {
@@ -202,7 +231,7 @@ function countKept(res, x, k) {
 
 // ---------------------------------------------------------------- months, final results and who matches whom
 function wsMonths() { return [...new Set([...Object.keys(state.history), ...Object.keys(state.finals).filter(monthLocked)])].sort(); }
-function wsMonthNow() { const L = wsMonths(); if (!L.length) return ''; if (!L.includes(state.wsMonth)) state.wsMonth = wsDefaultMonth(L); return state.wsMonth; }
+function wsMonthNow() { const L = wsMonths(); if (!L.length && !upMonths().includes(state.wsMonth)) return ''; if (!L.includes(state.wsMonth) && !upMonths().includes(state.wsMonth)) state.wsMonth = wsDefaultMonth(L); return state.wsMonth; }   // a month with saved uploads but no record yet stays chosen (it is being counted)
 /** the month the pages open on: the month being closed while it is not final (the daily data adds the running month to the
  *  history from its first day; it stays one click away), else the newest */
 function wsDefaultMonth(L) { const c = closeMonthNow(), last = L[L.length - 1]; return last > c && L.includes(c) && !monthLocked(c) ? c : last; }
@@ -269,7 +298,7 @@ function rowsByPid(k) {
     // Team Performance: the supervisors' cards rank their team's average final %, so they are scored again once their team is
     // (three rounds: a senior manager over SPVs over agents)
     const lead = [...raw.keys()].filter(pid => { const r = out.get(pid); return r && r.kc && hasTeamKpi(cardOf(P(pid), k)); });
-    for (let i = 0; i < 3 && lead.length; i++) for (const pid of lead) out.set(pid, liveRow(raw.get(pid), P(pid), k, D.rec, teamPerf(pid, x => { const r = out.get(x); return r && r.kc ? r.fin : null; })));
+    for (let i = 0; i < 3 && lead.length; i++) for (const pid of lead) out.set(pid, liveRow(raw.get(pid), P(pid), k, D.rec, teamPerf(pid, x => { const r = out.get(x); return r && r.kc ? r.fin : null; }, k)));
   }
   matchMemo.set(k, { sig, map: out }); return out;
 }
@@ -283,7 +312,7 @@ function liveRows(k) {
 function wsPeople() {
   const r = roleNow(), all = rosterRows();
   if (r === 'spv') return myTeam();
-  if (state.ws === 'team' && state.wsSpv) return teamOf(state.wsSpv);
+  if (state.ws === 'team' && state.wsSpv) return teamAll(state.wsSpv);
   return all;
 }
 const rowOf = (pid, k) => rowsByPid(k).get(pid) || null;
@@ -326,7 +355,7 @@ function formDefaultsHist(kind, pid, k) {
     if (one) Object.assign(base, { heldOn: one.date, oneRef: one.ref, supervisor: one.supervisor || base.supervisor, results: one.results, details: one.details, agentComments: one.agentComments || '', reviewDate: one.reviewDate || '' });
     base.findings = base.results.filter(x => x.on !== false && x.metric).map(x => `${x.metric}: ${x.result}${x.target ? ` (target ${x.target})` : ''}`).join('. ') + (base.results.length ? '.' : '');
   }
-  return base;
+  return oneStartWritten(base);   // Edition 2.0: a one-to-one starts written
 }
 /** after the month is final, the senior manager's changes also go to the frozen copy, with a line in the log */
 function saveFinalFormCopy(f) {
@@ -358,8 +387,9 @@ async function finalizeMonth(k) {
     await queueWrite('final/' + k, () => state.db.doc('final/' + k).set(body));
     for (const f of forms) queueWrite(`final/${k}/forms/${f.id}`, () => state.db.doc(`final/${k}/forms/${f.id}`).set(f));
     state.finals[k] = body; state.finVer++; state.frozen[k] = new Map(forms.map(f => [f.id, f]));
-    toast(`${ymLabel(k)} is final. Supervisors can no longer change its results or one-to-ones.`); renderWs();
-    publishMonthToAgents(k).then(n => { if (n) toast(`${ymLabel(k)} is final. Shared with ${plural(n, 'agent')} on their own page.`); }).catch(() => {});
+    const next = wsOfNow().includes('cycle') ? { label: 'Next: final result form', fn: () => todayGo('cstep:st-form') } : null;   // step 7 of the month close
+    toast(`${ymLabel(k)} is final. Supervisors can no longer change its results or one-to-ones.`, next); renderWs();
+    publishMonthToAgents(k).then(n => { if (n) toast(`${ymLabel(k)} is final. Shared with ${plural(n, 'agent')} on their own page.`, next); }).catch(() => {});
   } catch (e) { toast(e && e.code === 'invalid_argument' ? 'Only people the page is shared with as Editor can finalize a month.' : `Could not finalize (${(e && e.code) || 'error'}).`); }
 }
 async function reopenMonth(k) {
@@ -386,6 +416,121 @@ function adjustResult(k, rk, field, raw, note) {
   const body = made ? JSON.parse(JSON.stringify(F)) : null;
   queueWrite('final/' + k, () => (made ? state.db.doc('final/' + k).set(body) : state.db.doc('final/' + k).update({ adj }))).then(() => logFinal(k, what), e => toast(`Not saved (${(e && e.code) || 'error'}).`));
   if (!locked) renderWs();
+  return what;
+}
+/** adjustResult from a box on Results, kept in the history */
+function adjRec(k, rk, f, v) {
+  const A = () => { const F = state.finals[k]; return F && F.adj && F.adj[rk] ? JSON.parse(JSON.stringify(F.adj[rk])) : null; };
+  const was = A(), what = adjustResult(k, rk, f, v); if (!what) return;
+  const now = A();
+  uhRecord({ label: what, keys: ['final/' + k], month: k, finalOk: true, can: () => (f === 'elig' ? canCycle() : isSenior() && monthLocked(k)), undo: () => adjPut(k, rk, was, `Undone: ${what}`), redo: () => adjPut(k, rk, now, what) });
+}
+function adjPut(k, rk, v, what) {
+  const F = state.finals[k]; if (!F) throw uhNo('the month\'s results are no longer there');
+  const adj = { ...(F.adj || {}) }; if (v) adj[rk] = JSON.parse(JSON.stringify(v)); else delete adj[rk];
+  F.adj = adj; state.finVer++;
+  queueWrite('final/' + k, () => state.db.doc('final/' + k).update({ adj })).then(() => logFinal(k, what), e => toast(`Not saved (${(e && e.code) || 'error'}).`));
+  renderWs();
+}
+
+// ---------------------------------------------------------------- the corrections file: a month's data typed in one go (13 December 2026)
+// A workbook with a sheet called "Cadence corrections" (a title naming the month above a header of National ID, Name, What, Value and
+// Why) is dropped on Import. Each line is an entry a screen of Cadence already takes, made as that screen makes it and only by someone
+// who may make it there: What = the name of a KPI on the person's scorecard is a value typed by hand (Review › KPI results: WFM, the
+// senior manager, an admin or an analyst); What = Eligible (Yes or No) is the senior manager's decision on Results (the senior manager
+// or an admin); What = Final % or Earned SR is the senior manager's change of a final month. The rules never change. One Undo takes
+// the whole file back; a line that cannot be made is named in the notes, with why.
+const CORR_SHEET = /^cadence corrections$/i, CORR_RESULT = /^(eligible|final %|earned sr)$/i;
+/** the file's lines -> { month: 'YYYY-MM' or '', rows: [{ id, name, what, value, why, line }] }; null when it is not one */
+function corrRead(sheets) {
+  const S = (sheets || []).find(s => s && CORR_SHEET.test(normSpace(s.name))); if (!S) return null;
+  const R = S.rows || [], is = re => v => re.test(normSpace(v));
+  const hi = R.findIndex(r => Array.isArray(r) && r.some(is(/^national id$/i)) && r.some(is(/^what$/i)) && r.some(is(/^value$/i))); if (hi < 0) return null;
+  const H = R[hi].map(v => normSpace(v).toLowerCase()), at = n => H.indexOf(n), iI = at('national id'), iN = at('name'), iW = at('what'), iV = at('value'), iY = at('why');
+  const m = Recog.monthInText(R.slice(0, hi).flat().map(v => normSpace(v)).join(' ')), rows = [];
+  R.slice(hi + 1).forEach((r, j) => {
+    if (!Array.isArray(r)) return;
+    const what = normSpace(r[iW]), value = r[iV];
+    if (!what || value == null || normSpace(value) === '') return;
+    rows.push({ id: Core.cleanId(r[iI]), name: iN >= 0 ? normSpace(r[iN]) : '', what, value, why: iY >= 0 ? normSpace(r[iY]) : '', line: hi + 2 + j });
+  });
+  return { month: m ? ymKey(m.y, m.m) : '', rows };
+}
+/** the lines made, each as its screen makes it -> { typed, elig, fin, earned, already (lines Cadence has as they say), skipped:
+    ['line 7: Name: why'], what }. The same file again changes nothing: once the month is final, only its Eligible, Final % and
+    Earned SR lines still count (a value typed by hand no longer changes a final month) */
+function corrApply(k, rows, file) {
+  const res = { typed: 0, elig: 0, fin: 0, earned: 0, already: 0, skipped: [], what: '' }, skip = (x, why) => res.skipped.push(`line ${x.line}: ${x.name || x.id || '?'}: ${why}`);
+  const A0x = (state.finals[k] && state.finals[k].adj) || {}, same = (a, b) => a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9);
+  const byId = new Map(), byName = new Map();
+  for (const p of rosterRows()) { const id = Core.cleanId((effP(p._id) || p).nid); if (id && !byId.has(id)) byId.set(id, p); [p.name, p.sys].filter(Boolean).forEach(n => { if (!byName.has(normName(n))) byName.set(normName(n), p); }); }
+  const inMonth = rowsByPid(k), locked = monthLocked(k), H = { ...(state.khand[k] || {}) }, adj = {};
+  for (const x of rows) {
+    const p = (x.id && byId.get(x.id)) || byName.get(normName(x.name)); if (!p) { skip(x, 'not on the roster'); continue; }
+    const raw = normSpace(x.value);
+    if (CORR_RESULT.test(x.what)) {   // the senior manager's, on Results
+      const r = inMonth.get(p._id); if (!r) { skip(x, `not in ${ymLabel(k)}'s results`); continue; }
+      const w = x.what.toLowerCase(), cur = adj[rowKey(r)] = adj[rowKey(r)] || {};
+      if (w === 'eligible') {
+        if (!canCycle()) { skip(x, 'Eligible is decided by the senior manager or an admin'); continue; }
+        if (!/^(yes|no)$/i.test(raw)) { skip(x, 'Eligible takes Yes or No'); continue; }
+        const e = /^yes$/i.test(raw); if (A0x[rowKey(r)] && A0x[rowKey(r)].elig === e) { res.already++; continue; }
+        cur.elig = e; res.elig++; continue;
+      }
+      if (!(isSenior() && locked)) { skip(x, `${x.what} is changed by the senior manager once ${ymLabel(k)} is final`); continue; }
+      const n = parseFloat(raw.replace(/[%,\s]/g, '')), v = w === 'final %' ? (!/%/.test(raw) && n <= 1.5 ? n : n / 100) : Math.round(n);   // 95%, 95 and 0.95 are the same
+      if (!Number.isFinite(v)) { skip(x, `${x.what} takes a number`); continue; }
+      const fld = w === 'final %' ? 'fin' : 'earned'; if (A0x[rowKey(r)] && same(A0x[rowKey(r)][fld], v)) { res.already++; continue; }
+      cur[fld] = v; res[fld]++; continue;
+    }
+    // a KPI of the person's scorecard: a value typed by hand (Review › KPI results)
+    if (!canKx()) { skip(x, 'values are typed by WFM, the senior manager, an admin or an analyst'); continue; }
+    const card = cardOf(p, k), kk = card && card.kpis.find(q => [q.name, ...(q.aliases || [])].some(a => normName(a) === normName(x.what)));
+    if (!kk) { skip(x, `${x.what} is not on their scorecard${card ? ` (${card.title})` : ''}`); continue; }
+    const v = Kpi.normValue(kk, x.value); if (v == null) { skip(x, `${x.what} takes ${kk.unit === 'pct' ? 'a % such as 94.35%' : kk.unit === 'sec' ? 'seconds such as 152' : 'a number'}, or NA`); continue; }
+    if (H[p._id] && same(H[p._id][kk.id], v)) { res.already++; continue; }
+    if (locked) { skip(x, `${ymLabel(k)} is final: a value typed by hand no longer changes its results`); continue; }
+    H[p._id] = { ...(H[p._id] || {}), [kk.id]: v }; res.typed++;
+  }
+  const decided = Object.entries(adj).filter(([, c]) => Object.keys(c).length);
+  if (!res.typed && !decided.length) return res;
+  const copy = o => (o ? JSON.parse(JSON.stringify(o)) : null), K0 = copy(state.khand[k]), A0 = state.finals[k] ? copy(state.finals[k].adj || {}) : null;
+  if (res.typed) state.khand[k] = H;
+  if (decided.length) {   // as Results keeps them: the month's final record, made when the month has none yet
+    let F = state.finals[k], fresh = false;
+    if (!F) { const Hh = state.history[k]; F = state.finals[k] = { y: Hh.y, m: Hh.m, status: 'open', adj: {}, log: [], by: (Auth.user() || {}).id || '', byName: whoNow(), at: new Date().toISOString() }; fresh = true; }
+    const by = whoNow(), at = new Date().toISOString(), A = { ...(F.adj || {}) };
+    for (const [rk, c] of decided) A[rk] = { ...(A[rk] || {}), ...c, by, at, note: (A[rk] && A[rk].note) || `From ${file}` };
+    F.adj = A; state.finVer++;
+    if (state.db) { const body = fresh ? copy(F) : null; queueWrite('final/' + k, () => (fresh ? state.db.doc('final/' + k).set(body) : state.db.doc('final/' + k).update({ adj: A }))).catch(() => {}); }
+  }
+  const parts = [res.typed && plural(res.typed, 'value') + ' typed by hand', res.elig && plural(res.elig, 'eligibility decision'), res.fin && `the Final % of ${plural(res.fin, 'person', 'people')}`, res.earned && `the earned SR of ${plural(res.earned, 'person', 'people')}`].filter(Boolean);
+  res.what = `Corrections for ${ymLabel(k)} from ${file}: ${parts.join(', ')}${res.already ? `; ${plural(res.already, 'line')} already in` : ''}${res.skipped.length ? `; ${plural(res.skipped.length, 'line')} not made (see the notes)` : ''}`;
+  if (decided.length) logFinal(k, res.what);
+  const K1 = copy(state.khand[k]), A1 = state.finals[k] ? copy(state.finals[k].adj || {}) : null;
+  const put = (KH, AD, what) => () => {
+    if (res.typed) { if (KH) state.khand[k] = copy(KH); else delete state.khand[k]; kxSaved('khand', k); }
+    if (decided.length) {
+      const F = state.finals[k]; if (!F) throw uhNo('the month\'s results are no longer there');
+      F.adj = copy(AD) || {}; state.finVer++;
+      if (state.db) queueWrite('final/' + k, () => state.db.doc('final/' + k).update({ adj: F.adj })).then(() => logFinal(k, what), () => {});
+    }
+    renderWs();
+  };
+  if (res.typed) kxSaved('khand', k); else renderWs();
+  undoable(`${res.what}.`, { undo: put(K0, A0, `Undone: ${res.what}`), redo: put(K1, A1, res.what), keys: [`khand/${k}`, `final/${k}`], month: k, finalOk: true });
+  return res;
+}
+/** a corrections file dropped on Import (or placed from the Recognise panel): read, made, its lines that were not made in the notes */
+async function tryCorrFile(it, notes, k0) {
+  let sheets; try { sheets = await parseRaw(it.name, await it.file.arrayBuffer()); } catch (e) { return false; }
+  const C = corrRead(sheets); if (!C) return false;
+  const k = C.month || k0 || monthKey(), res = corrApply(k, C.rows, it.name);
+  const none = `${it.name}: nothing new for ${ymLabel(k)}${res.already ? ` (${plural(res.already, 'line')} already in)` : ''}${res.skipped.length ? `; ${plural(res.skipped.length, 'line')} not made: ${res.skipped[0]}${res.skipped.length > 1 ? '…' : ''}` : ''}`;
+  if (!res.typed && !res.elig && !res.fin && !res.earned) toast(`${none}.`);
+  if (notes) notes.push({ routed: it.name, text: res.what || none }); else impLogAdd('read', res.what || none);   // Import logs its note
+  for (const t of res.skipped.slice(0, 40)) impLogAdd('error', `${it.name}, ${t}`);   // each line not made, with why (Import's log)
+  return true;
 }
 
 // ---------------------------------------------------------------- workspaces
@@ -424,7 +569,7 @@ function waitText() {
     $('h-wait').textContent = 'Waiting for your supervisor';
     $('waitSub').textContent = 'Your account is ready. Your supervisor now confirms who you are in the team; your own page opens here as soon as they do.';
     if (u.wantSpv && state.db) state.db.doc(state.db.folder ? 'meta/supervisors' : 'config/supervisors').get().then(sn => { const L = sn.exists ? (sn.data().list || []) : [], x = L.find(y => y.pid === u.wantSpv); if (x) $('waitSub').textContent = `Your account is ready. ${x.name} now confirms who you are in the team; your own page opens here as soon as they do.`; }).catch(() => {});
-  } else { $('h-wait').textContent = 'Waiting for access'; $('waitSub').textContent = 'Your account is ready. An admin now gives you a role (supervisor, senior manager, WFM manager, WFM analyst or quality team); this page opens your workspace as soon as they do.'; }
+  } else { const ask = { spv: 'a supervisor', quality: 'one of the quality team', wfm: 'one of the WFM team', senior: 'the senior manager' }[u.kind]; $('h-wait').textContent = 'Waiting for access'; $('waitSub').textContent = ask ? `Your account is ready. Your request, as ${ask} (what you chose under "I am"), is with the admins in their own list of work: nobody needs to be told. This page opens your workspace as soon as they give it.` : 'Your account is ready. An admin now gives you a role (supervisor, senior manager, WFM manager, WFM analyst or quality team); this page opens your workspace as soon as they do.'; }   // Edition 2.0: the request is routed by "I am …"
 }
 function syncWsSeg() {
   syncNav();
@@ -448,7 +593,7 @@ function setWs(ws, quiet) {
 function leaveWs() { if (state.ws === 'build') return; state.ws = 'build'; for (const w of WS_VIEWS) $('v-' + w).hidden = true; syncWsSeg(); }
 function renderWs() {
   const w = state.ws;
-  if (w === 'dash') renderDash(); else if (w === 'team') renderTeam(); else if (w === 'results') renderResults(); else if (w === 'wfm') renderWfmWs(); else if (w === 'quality') renderQuality(); else if (w === 'cycle') renderCycle(); else if (w === 'me') renderMe(); else if (w === 'show') renderShow();
+  if (w === 'dash') renderDash(); else if (w === 'month') renderMonth(); else if (w === 'team') renderTeam(); else if (w === 'results') renderResults(); else if (w === 'wfm') renderWfmWs(); else if (w === 'quality') renderQuality(); else if (w === 'cycle') renderCycle(); else if (w === 'me') renderMe(); else if (w === 'show') renderShow();
   if (w === 'cycle') sectionNav('cycleBody'); else if (w === 'results') sectionNav('resultsBody');
   renderAutoNote(); renderFresh(); cycleBadge(); renderToday(); syncNav();
   requestAnimationFrame(() => { segThumbs(); introPlay($('v-' + w)); });
@@ -479,15 +624,29 @@ function whyLine(r, set) {
 }
 
 // ---------------------------------------------------------------- TEAM: see team.js
-async function arrangeOneToOne(pid, k, date) {
-  if (monthLocked(k) && !isSenior()) return;
-  const id = formId('1to1', pid, k), cur = state.forms.find(f => f.id === id);
+async function arrangeOneToOne(pid, k, date, o = {}) {
+  if (monthLocked(k) && !isSenior()) return null;
+  const id = formId('1to1', pid, k), cur = state.forms.find(f => f.id === id), was = cur ? clone(cur) : null;
   const f = cur ? { ...clone(cur), plannedAt: date, status: cur.status === 'held' || cur.status === 'closed' ? cur.status : 'planned' } : { ...formDefaultsHist('1to1', pid, k), id, plannedAt: date, status: 'planned' };
   f.savedByName = whoNow(); const u = Auth.user(); if (!f.owner) f.owner = u ? u.id || '' : '';
   state.forms = state.forms.filter(x => x.id !== id).concat(f);
   if (state.db) queueWrite('forms/' + id, () => state.db.doc('forms/' + id).set(f));
-  saveFinalFormCopy(f); toast(`One-to-one with ${f.agent.name} arranged for ${Forms.fmtDate(date)}`); renderWs();
+  saveFinalFormCopy(f);
+  if (!o.quiet) undoable(`One-to-one with ${f.agent.name} arranged for ${Forms.fmtDate(date)}`, arrEntry(k, [{ id, was, now: clone(f) }]));
+  renderWs();
   if (agentHasAccount(pid)) publishAgent(pid, k, { quiet: true });
+  return { id, was, now: clone(f), name: f.agent.name };
+}
+/** one-to-ones arranged (one, or a batch from the board): Undo puts each form back as it was (or takes it away), Redo arranges it again */
+function arrEntry(k, L) {
+  return { keys: L.map(x => 'forms/' + x.id), month: k, finalOk: true, can: () => canEditForms() && (!monthLocked(k) || isSenior()),
+    undo: () => { for (const x of L) formPut(x.id, x.was); }, redo: () => { for (const x of L) formPut(x.id, x.now); } };
+}
+/** the board's ticked agents, arranged on one day: each the same record as one arranged alone, one change in the history */
+async function arrangeMany(pids, k, date) {
+  const L = []; for (const pid of pids) { const r = await arrangeOneToOne(pid, k, date, { quiet: true }); if (r) L.push(r); }
+  state.arrSel = new Set(); renderWs();
+  if (L.length) undoable(`${plural(L.length, 'one-to-one')} arranged for ${Forms.fmtDate(date)}`, arrEntry(k, L));
 }
 
 // ---------------------------------------------------------------- RESULTS: the senior manager's workspace
@@ -497,27 +656,31 @@ function renderResults() {
   const fin = !k ? '' : senior ? (locked ? `<button class="btn sm" data-reopen>Reopen ${esc(ymLabel(k))}</button>` : `<button class="btn sm primary" data-finalize>Finalize ${esc(ymLabel(k))}</button>`) : '';
   $('resultsBar').innerHTML = `${monthSelHtml(k, 'data-wsmonth')}<div class="wsacts">${fin}<button class="btn sm" data-x="results"><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Results Excel</button></div>`;
   const body = $('resultsBody');
-  if (!k || !D) { body.innerHTML = emptyCard('No months yet', 'The month appears here as soon as the WFM team starts building it.'); return; }
+  if (!k || !D) { body.innerHTML = k && upNoteHtml(k) ? `${upNoteHtml(k)}${emptyCard(`${ymLabel(k)} is not counted yet`, 'Its saved uploads are counted in Build, then the month shows here.')}` : emptyCard('No months yet', 'The month appears here as soon as the WFM team starts building it.'); return; }
   if (locked) loadFrozen(k);
   const map = rowsByPid(k), P = rosterRows(), items = P.map(p => { const pp = effP(p._id) || p; return { p, exp: gname(pp) || p.name, unit: unitOf(p), r: map.get(p._id) || null, os: oneStatus(p._id, k), spv: spvOf(p._id).map(a => a.name).join(', ') }; }).filter(x => x.r);
-  const A = aggRows(items.map(x => x.r)), held = items.filter(x => x.os.st === 'held' || x.os.st === 'closed').length;
-  const tiles = tileW(String(items.length), 'agents in the results', ymLabel(k)) + tileW(pct(A.adh, 1), 'adherence', `${A.below} under ${pct(set.target, 0)}`, A.adh != null && A.adh < set.target ? 'alert' : '')
+  // every agent: the filters (a team, a department across the brands, a supervisor, who is shown, a name); the tiles count what
+  // they leave on screen
+  const units = [...new Set(items.map(x => x.unit))].sort(sortUnits);
+  const q = normName(state.resQ), U = state.resUnit, SP = state.resSpv;
+  const SHOW = [['', 'Everyone', () => true], ['no', 'Not eligible', x => !!(x.r._el && !x.r._el.ok)], ['decided', 'Decided by hand', x => !!(x.r._adj && x.r._adj.elig != null)], ['changed', 'Changed by hand', x => !!x.r._adj],
+    ['zero', 'No earned SR', x => !(x.r.earned > 0)], ['below', 'Below the adherence target', x => x.r.adh != null && x.r.adh < set.target]];
+  const shown = SHOW.find(z => z[0] === state.resShow) || SHOW[0];
+  let L = items.filter(x => unitMatch(x.unit, U) && (!SP || (SP === '-' ? !x.spv : isUnder(x.p, SP))) && (!q || normName(`${x.exp} ${x.p.name} ${(effP(x.p._id) || x.p).nid}`).includes(q)) && shown[2](x));
+  const filtered = L.length !== items.length || !!(U || SP || q || state.resShow);
+  const A = aggRows(L.map(x => x.r)), held = L.filter(x => x.os.st === 'held' || x.os.st === 'closed').length;
+  const what = [U ? unitLabel(U) : '', SP ? (SP === '-' ? 'no supervisor' : (spvList().find(a => a.pid === SP) || {}).name || '') : '', state.resShow ? shown[1].toLowerCase() : '', q ? `"${state.resQ}"` : ''].filter(Boolean).join(' · ');
+  const tiles = tileW(String(L.length), filtered ? 'agents shown' : 'agents in the results', filtered ? `of ${items.length} · ${what}` : ymLabel(k)) + tileW(pct(A.adh, 1), 'adherence', `${A.below} under ${pct(set.target, 0)}`, A.adh != null && A.adh < set.target ? 'alert' : '')
     + tileW(pct1(A.fin), 'final % (KPI)', 'average of the scorecards') + tileW(A.earned == null ? '–' : Math.round(A.earned).toLocaleString('en-US'), 'earned SR', 'incentives in total')
     + tileW(A.ded == null ? '–' : Math.round(A.ded).toLocaleString('en-US'), 'deduction minutes', 'Virgin · CC scope') + tileW(A.exc == null ? '–' : String(A.exc), 'exceptions', 'from the daily review rules')
-    + tileW(`${held} / ${items.length}`, 'one-to-ones held', items.length ? pr1(held / items.length) : '');
+    + tileW(`${held} / ${L.length}`, 'one-to-ones held', L.length ? pr1(held / L.length) : '');
   // by team
-  const units = [...new Set(items.map(x => x.unit))].sort(sortUnits);
   const uRow = (label, L) => { const a = aggRows(L.map(x => x.r)), h = L.filter(x => x.os.st === 'held' || x.os.st === 'closed').length; return `<tr><td>${esc(label)}</td><td class="r">${L.length}</td><td class="r num">${pct(a.adh, 1)}</td><td class="r num">${a.below}</td><td class="r num">${mss(a.aht)}</td><td class="r num">${pct1(a.fin)}</td><td class="r num">${a.earned == null ? '–' : Math.round(a.earned).toLocaleString('en-US')}</td><td class="r num">${a.ded == null ? '–' : Math.round(a.ded).toLocaleString('en-US')}</td><td class="r num">${a.exc == null ? '–' : a.exc.toLocaleString('en-US')}</td><td class="r">${progress(h, L.length)}</td></tr>`; };
   const teamTab = `<div class="card"><h2>By team</h2><div style="overflow-x:auto"><table class="teamtab"><thead><tr><th>Team</th><th class="r">Agents</th><th class="r">Adherence</th><th class="r">Below</th><th class="r">AHT</th><th class="r">Final %</th><th class="r">Earned SR</th><th class="r">Deduction</th><th class="r">Exceptions</th><th class="r">One-to-ones</th></tr></thead><tbody>${units.map(u => uRow(u, items.filter(x => x.unit === u))).join('')}${uRow('All', items)}</tbody></table></div></div>`;
   // by supervisor
   const S = spvList(), sRows = S.map(a => [a.name, items.filter(x => x.p.spv === a.pid)]).concat([['No supervisor', items.filter(x => !x.p.spv || !S.some(a => a.pid === x.p.spv))]]).filter(([, L]) => L.length);
   const spvTab = `<div class="card"><h2>By supervisor</h2><p class="cap">${S.length ? 'Each supervisor\'s agents, from the roster\'s Supervisor column.' : 'No supervisors yet: the WFM team fills the Supervisor column in the roster, or imports the Teams Distribution.'}</p><div style="overflow-x:auto"><table class="teamtab"><thead><tr><th>Supervisor</th><th class="r">Agents</th><th class="r">Adherence</th><th class="r">Below</th><th class="r">AHT</th><th class="r">Final %</th><th class="r">Earned SR</th><th class="r">Deduction</th><th class="r">Exceptions</th><th class="r">One-to-ones</th></tr></thead><tbody>${sRows.map(([n, L]) => uRow(n, L)).join('')}</tbody></table></div></div>`;
   // every agent
-  const q = normName(state.resQ), U = state.resUnit, SP = state.resSpv;
-  const SHOW = [['', 'Everyone', () => true], ['no', 'Not eligible', x => !!(x.r._el && !x.r._el.ok)], ['decided', 'Decided by hand', x => !!(x.r._adj && x.r._adj.elig != null)], ['changed', 'Changed by hand', x => !!x.r._adj],
-    ['zero', 'No earned SR', x => !(x.r.earned > 0)], ['below', 'Below the adherence target', x => x.r.adh != null && x.r.adh < set.target]];
-  const shown = SHOW.find(z => z[0] === state.resShow) || SHOW[0];
-  let L = items.filter(x => (!U || x.unit === U) && (!SP || (SP === '-' ? !x.spv : x.p.spv === SP)) && (!q || normName(`${x.exp} ${x.p.name} ${(effP(x.p._id) || x.p).nid}`).includes(q)) && shown[2](x));
   if (state.resSelK !== k) { state.resSel = new Set(); state.resSelK = k; }
   const keys = new Set(items.map(x => rowKey(x.r))); for (const rk of [...state.resSel]) if (!keys.has(rk)) state.resSel.delete(rk);   // gone from the month
   const COLS = [['name', 'Agent'], ['unit', 'Team'], ['spv', 'Supervisor'], ['adh', 'Adherence'], ['adhUnder', 'Days under'], ['aht', 'AHT'], ['ded', 'Deduction'], ['absent', 'Absent'], ['tardy', 'Tardy'], ['wfExc', 'Exceptions'], ['fin', 'Final %'], ['earned', 'Earned SR'], ['elig', 'Eligible'], ['one', 'One-to-one']];
@@ -527,7 +690,7 @@ function renderResults() {
   const edit = senior && locked;
   const cell = (x, c) => {
     const r = x.r, rk = rowKey(r);
-    if (edit && (c === 'fin' || c === 'earned')) return `<td class="r"><input class="cell adj${r._adj && r._adj[c] != null ? ' changed' : ''}" data-adj="${esc(rk)}" data-f="${c}" value="${esc(c === 'fin' ? (r.fin == null ? '' : (r.fin * 100).toFixed(1)) : (r.earned ?? ''))}" inputmode="decimal" aria-label="${c === 'fin' ? 'Final %' : 'Earned SR'} of ${esc(x.exp)}" title="${r._adj && r._adj[c] != null ? `Changed by ${esc(r._adj.by || '')}${r._adj.note ? ': ' + esc(r._adj.note) : ''}` : 'Calculated'}"></td>`;
+    if (edit && (c === 'fin' || c === 'earned')) return `<td class="r"><input class="cell adj${r._adj && r._adj[c] != null ? ' changed' : ''}" data-adj="${esc(rk)}" data-f="${c}" value="${esc(c === 'fin' ? (r.fin == null ? '' : (r.fin * 100).toFixed(1)) : (srWhole(r.earned) ?? ''))}" inputmode="decimal" aria-label="${c === 'fin' ? 'Final %' : 'Earned SR'} of ${esc(x.exp)}" title="${r._adj && r._adj[c] != null ? `Changed by ${esc(r._adj.by || '')}${r._adj.note ? ': ' + esc(r._adj.note) : ''}` : 'Calculated'}"></td>`;
     if (c === 'name') return `<td><button class="linkbtn nm" data-open="${esc(x.p._id)}" data-agent="${esc(x.p._id)}" dir="auto">${esc(x.exp)}</button>${r._adj ? ' <span class="pill warn" title="' + esc(r._adj.note || 'Changed by the senior manager') + '">changed</span>' : ''}</td>`;
     if (c === 'unit') return `<td>${esc(x.unit)}</td>`; if (c === 'spv') return `<td>${esc(x.spv || '–')}</td>`;
     if (c === 'one') return `<td>${x.os.st === 'none' ? '<span class="fst none">None</span>' : formStatusChip(x.os.o)}${x.os.o ? ' ' + sigChip(x.os.o) : ''}</td>`;
@@ -546,13 +709,13 @@ function renderResults() {
   const selTd = x => `<td class="uxsel"><input type="checkbox" data-ressel="${esc(rowKey(x.r))}" aria-label="Select ${esc(x.exp)}"${sel.has(rowKey(x.r)) ? ' checked' : ''}></td>`;
   const bulk = sel.size ? `<div class="bulkbar" role="toolbar" aria-label="With the selected agents"><b>${plural(sel.size, 'agent')} selected</b>${canCycle() ? '<span class="bbgrp"><button class="btn sm" data-resbulk="yes">Eligible</button><button class="btn sm" data-resbulk="no">Not eligible</button><button class="btn sm ghost" data-resbulk="">By the rules</button></span>' : ''}<span class="bbgrp"><button class="btn sm ghost" data-resbulk="names"><svg width="14" height="14" aria-hidden="true"><use href="#i-copy"/></svg>Copy names</button><button class="btn sm ghost" data-resbulk="ids"><svg width="14" height="14" aria-hidden="true"><use href="#i-copy"/></svg>Copy IDs</button></span><button class="linkbtn" data-resbulk="clear">Clear</button></div>` : '';
   const agentTab = `<div class="card"><div class="cardhead"><div><h2>Every agent</h2><p class="cap">${edit ? 'The month is final. You can change Final %, Earned SR and who is eligible; each change is logged with your name.' : locked ? 'The month is final.' : `Draft numbers from the shared history.${canCycle() ? ` Eligibility follows the rules (${esc(eligText(k))}) unless you decide otherwise here; each decision is logged.` : ''}`}</p></div>
-    <div class="toolbar"><input type="search" data-resq value="${esc(state.resQ)}" placeholder="Search name or ID" aria-label="Search"><select class="cell" data-resunit aria-label="Team"><option value="">All teams</option>${units.map(u => `<option${u === U ? ' selected' : ''}>${esc(u)}</option>`).join('')}</select><select class="cell" data-resspv aria-label="Supervisor"><option value="">All supervisors</option>${spvList().map(a => `<option value="${esc(a.pid)}"${a.pid === SP ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}<option value="-"${SP === '-' ? ' selected' : ''}>No supervisor</option></select><select class="cell" data-resshow aria-label="Show">${SHOW.map(([v, l, f]) => `<option value="${v}"${v === shown[0] ? ' selected' : ''}>${esc(l)}${v ? ` · ${items.filter(f).length}` : ''}</option>`).join('')}</select></div></div>
+    <div class="toolbar"><input type="search" data-resq value="${esc(state.resQ)}" placeholder="Search name or ID" aria-label="Search"><select class="cell" data-resunit aria-label="Team">${unitOptsHtml(units, U)}</select><select class="cell" data-resspv aria-label="Supervisor"><option value="">All supervisors</option>${spvList().map(a => `<option value="${esc(a.pid)}"${a.pid === SP ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}<option value="-"${SP === '-' ? ' selected' : ''}>No supervisor</option></select><select class="cell" data-resshow aria-label="Show">${SHOW.map(([v, l, f]) => `<option value="${v}"${v === shown[0] ? ' selected' : ''}>${esc(l)}${v ? ` · ${items.filter(f).length}` : ''}</option>`).join('')}</select></div></div>
     ${bulk}<div class="tablewrap restab"><table><thead><tr>${selTh}${COLS.map(th).join('')}</tr></thead><tbody>${L.map(x => `<tr${sel.has(rowKey(x.r)) ? ' class="sel"' : ''}>${selTd(x)}${COLS.map(([c]) => cell(x, c)).join('')}</tr>`).join('') || `<tr><td colspan="${COLS.length + 1}" class="empty">Nobody matches.</td></tr>`}</tbody></table></div></div>`;
   const log = D.final && (D.final.log || []).length ? `<details class="card wslog"><summary>Change log · ${plural(D.final.log.length, 'entry', 'entries')}</summary><ul class="ilist">${D.final.log.slice().reverse().map(e => `<li><span class="nm">${esc(e.what)}</span><span class="sg">${esc(e.by || '')} · ${esc(fmtWhen(e.at))}</span></li>`).join('')}</ul></details>` : '';
   const keepFocus = document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-resq]') ? document.activeElement.selectionStart : null;
   // first what is decided here (every agent: who is eligible, a result adjusted by hand), then the month by team and by supervisor,
   // then the tools (the old Excel next to the tool, the change log)
-  body.innerHTML = `${statusBanner(k)}<div class="tiles wstiles">${tiles}</div>${agentTab}${phaseHtml('By team and by supervisor', 'The same month, added up.')}${teamTab}${spvTab}${phaseHtml('Tools', 'The old Excel next to the tool, and every change by hand.')}${safeHtml(cmpCardHtml, k)}${log}`;
+  body.innerHTML = `${upNoteHtml(k)}${statusBanner(k)}<div class="tiles wstiles">${tiles}</div>${agentTab}${phaseHtml('By team and by supervisor', 'The same month, added up.')}${teamTab}${spvTab}${phaseHtml('Tools', 'The old Excel next to the tool, and every change by hand.')}${safeHtml(cmpCardHtml, k)}${log}`;
   if (keepFocus != null) { const i = body.querySelector('[data-resq]'); i.focus(); i.setSelectionRange(keepFocus, keepFocus); }
 }
 const progress = (n, d) => `<span class="prog" title="${n} of ${d}"><span class="bar"><i style="width:${d ? Math.round(n / d * 100) : 0}%"></i></span><span class="pv">${n}/${d}</span></span>`;
@@ -666,7 +829,7 @@ function renderPersonWs(p) {
   $('h-person').textContent = exp;
   $('personSub').textContent = [`National ID ${Core.cleanId(pp.nid) || 'missing'}`, p.brand, p.team ? `${p.team} (${DEP_NAMES[p.team] || p.team})` : '', spvOf(p._id).map(a => 'Supervisor ' + a.name).join(', ')].filter(Boolean).join(' · ');
   const me = Auth.user() || {}, spvView = roleNow() === 'spv';
-  if (spvView && !(me.pid && p.spv === me.pid) && !inScope(p, me.scope)) { $('personBody').innerHTML = '<p class="subtle">Not in your team.</p>'; return; }
+  if (spvView && !(me.pid && isUnder(p, me.pid)) && !inScope(p, me.scope)) { $('personBody').innerHTML = '<p class="subtle">Not in your team.</p>'; return; }
   const r = k ? rowOf(p._id, k) : null, on = p.status !== 'Inactive';
   let h = `<section class="sec profile"><div class="phead"><span class="av lg" aria-hidden="true"${avStyle(exp)}>${esc(initials(exp))}</span><div class="pwho"><b dir="auto">${esc(exp)}</b>${spvLine(p._id)}<span>${normSpace(p.sys) && normName(p.sys) !== normName(p.name) ? `Roster name: <span dir="auto">${esc(p.name)}</span> · ` : ''}${esc(DEP_NAMES[p.team] || p.team || '')}</span></div><span class="stt${on ? ' on' : ''}">${on ? 'Active' : 'Inactive'}</span></div>
     <div class="pfacts"><div><span>National ID</span><b class="num${Core.cleanId(pp.nid) ? ' cpy' : ''}"${Core.cleanId(pp.nid) ? ' title="Copy the National ID"' : ''}>${esc(Core.cleanId(pp.nid) || '–')}</b></div><div><span>Brand</span><b>${esc(p.brand || '–')}</b></div><div><span>Team</span><b>${esc(p.team || '–')}</b></div><div><span>Supervisor</span><b>${esc(spvOf(p._id).map(a => a.name).join(', ') || '–')}</b></div>${p.joined ? (fr => `<div><span>Joined</span><b>${esc(Forms.fmtDate(p.joined))}</b>${fr ? `<small>incentive from ${esc(ymLabel(fr))}</small>` : ''}</div>`)(eligFrom(p, rulesFor(k || monthKey()).elig.minMonths)) : ''}</div></section>`;
@@ -676,7 +839,7 @@ function renderPersonWs(p) {
     const sa = r.ks != null ? { s: r.ks, a: r.kat ?? r.ka } : (r.d || r.dx) ? (t => (t.sched || t.attended ? { s: t.sched, a: t.attended } : null))(Kpi.countDays(daysOfRow(r, Core.daysIn(+k.slice(0, 4), +k.slice(5))), countFor(k))) : null;   // as the incentive counts them
     const mini = (b, l, cls) => `<div class="${cls || ''}"><b>${esc(b)}</b><span>${esc(l)}</span></div>`;
     h += `<section class="sec"><h3>${esc(ymLabel(k))}</h3><div class="minis wsminis">${mini(pct(r.adh), 'Adherence Avr.', r.adh != null && r.adh < set.target ? 'bad' : '')}${mini(r.adhUnder ?? '–', 'Days under target')}${mini(mss(r.aht), 'AHT')}${mini(r.ded ?? '–', 'Deduction (min)')}${mini(pct(r.conf), 'Conformance')}
-      ${mini(sa ? `${sa.s} / ${sa.a}` : '–', 'Scheduled / Actual days')}${mini(r.absent ?? '–', 'Absent')}${mini(r.tardy == null ? '–' : Math.round(r.tardy), 'Tardy (min)')}${mini(pct1(r.fin), 'Final %')}${srHidden() ? mini(r._el ? (r._el.ok ? 'Yes' : 'No') : '–', 'Eligible') : mini(r.earned ?? '–', 'Earned SR')}${mini(r.wfExc ?? '–', 'Exceptions')}</div>${r._adj ? `<p class="hint">Changed by ${esc(r._adj.by || 'the senior manager')}${r._adj.note ? ': ' + esc(r._adj.note) : ''}.</p>` : ''}</section>`;
+      ${mini(sa ? `${sa.s} / ${sa.a}` : '–', 'Scheduled / Actual days')}${mini(r.absent ?? '–', 'Absent')}${mini(r.tardy == null ? '–' : Math.round(r.tardy), 'Tardy (min)')}${mini(pct1(r.fin), 'Final %')}${srHidden() ? mini(r._el ? (r._el.ok ? 'Yes' : 'No') : '–', 'Eligible') : mini(srWhole(r.earned) ?? '–', 'Earned SR')}${mini(r.wfExc ?? '–', 'Exceptions')}</div>${r._adj ? `<p class="hint">Changed by ${esc(r._adj.by || 'the senior manager')}${r._adj.note ? ': ' + esc(r._adj.note) : ''}.</p>` : ''}</section>`;
     if (r.kpi && r.kpi.length) h += `<section class="sec"><h3>KPI results${r.kc ? ' · ' + esc(r.kc) : ''}</h3><div class="tablewrap formtab"><table><thead><tr><th>KPI</th><th class="r">Weight</th><th>Target</th><th class="r">Result</th><th class="r">Ranking</th></tr></thead><tbody>${r.kpi.map(([n, w, t, v, rk]) => `<tr><td>${esc(n)}</td><td class="r">${w}%</td><td>${esc(t)}</td><td class="r num">${esc(v)}</td><td class="r">${rankChip(rk)}</td></tr>`).join('')}<tr class="tot"><td>Final</td><td></td><td></td><td class="r num">${pct1(r.fin)}</td><td class="r">${r.fr != null ? (+r.fr).toFixed(2) : '–'}</td></tr></tbody></table></div>${r.ks != null ? `<p class="hint">Days ${r.ka ?? '–'} of ${r.ks}${r.kat != null && r.kat !== r.ka ? ` (${r.kat} attended)` : ''}${srHidden() ? '' : ` · incentive target ${r.kt ?? '–'} SR · earned ${r.earned ?? '–'} SR`}.${r._el && !r._el.ok ? ` Not eligible: ${esc((r._el.why || []).join(', '))}.` : ''}</p>` : ''}${howDetailsHtml(r, k, p)}</section>`;
     if (r.hnd != null) h += `<section class="sec"><h3>Performance</h3><div class="pfgrid">${['ans', 'hnd', 'pAht', 'talk', 'hold', 'acw', 'heldR', 'xferR', 'out'].map(c => `<div><span>${esc(PFM[c][0])}</span><b>${esc(PFM[c][1](pfVal(r, c)))}</b></div>`).join('')}</div></section>`;
     if (r.wfShift != null) h += `<section class="sec"><h3>Workforce and exceptions</h3><div class="pfgrid wfgrid"><div><span>Shifts</span><b>${r.wfShift}</b></div><div class="${r.wfWorked < r.wfShift ? 'bad' : ''}"><span>Worked</span><b>${r.wfWorked}</b></div><div class="${r.wfAbs ? 'bad' : ''}"><span>No sign-on</span><b>${r.wfAbs}</b></div><div class="${r.wfLate ? 'bad' : ''}"><span>Late sign-ons</span><b>${r.wfLate}</b><small>${hmin(r.wfLateMin)}</small></div><div class="${r.wfShort ? 'bad' : ''}"><span>Short of shift</span><b>${r.wfShort}</b><small>${hmin(r.wfShortMin)}</small></div><div><span>Break changes</span><b>${r.wfBrk}</b></div><div><span>Signed on</span><b>${hmin(r.wfLogged)}</b></div><div class="${r.wfExc ? 'bad' : 'good'}"><span>Exceptions</span><b>${r.wfExc}</b></div></div></section>`;
@@ -692,7 +855,7 @@ function renderPersonWs(p) {
 function popHtmlWs(pid) {
   const p = effP(pid) || state.roster.find(x => x._id === pid); if (!p) return '';
   const k = wsMonthNow(), r = k ? rowOf(pid, k) : null, nm = gname(p) || p.name, set = state.settings, on = p.status !== 'Inactive', os = k ? oneStatus(pid, k) : { st: 'none' };
-  const cells = r ? [['Adherence', r.adh == null ? '<b>–</b>' : r.adh < set.target ? belowB(r.adh, pct(r.adh)) : `<b>${pct(r.adh)}</b>`], ['Final %', `<b>${pct1(r.fin)}</b>`], srHidden() ? ['Tardy', `<b>${r.tardy == null ? '–' : Math.round(r.tardy) + ' min'}</b>`] : ['Earned', `<b>${r.earned == null ? '–' : r.earned + ' SR'}</b>`], ['AHT', `<b>${mss(r.aht)}</b>`], ['Exceptions', `<b>${r.wfExc ?? '–'}</b>`], ['Absent', `<b>${r.absent ?? '–'}</b>`]] : [];
+  const cells = r ? [['Adherence', r.adh == null ? '<b>–</b>' : r.adh < set.target ? belowB(r.adh, pct(r.adh)) : `<b>${pct(r.adh)}</b>`], ['Final %', `<b>${pct1(r.fin)}</b>`], srHidden() ? ['Tardy', `<b>${r.tardy == null ? '–' : Math.round(r.tardy) + ' min'}</b>`] : ['Earned', `<b>${r.earned == null ? '–' : srWhole(r.earned) + ' SR'}</b>`], ['AHT', `<b>${mss(r.aht)}</b>`], ['Exceptions', `<b>${r.wfExc ?? '–'}</b>`], ['Absent', `<b>${r.absent ?? '–'}</b>`]] : [];
   return `<div class="ph"><span class="av" aria-hidden="true"${avStyle(nm)}>${esc(initials(nm))}</span><div class="pwho"><b dir="auto">${esc(nm)}</b>${spvLine(pid)}<small>${esc(unitOf(p))}</small></div><span class="stt${on ? ' on' : ''}">${on ? 'Active' : 'Inactive'}</span></div>
     ${cells.length ? `<div class="pmx">${cells.map(([l, v]) => `<div>${v}<span>${esc(l)}</span></div>`).join('')}</div>` : `<p class="subtle" style="margin:0">Not in the ${esc(k ? ymLabel(k) : '')} results.</p>`}
     <p class="phint">One-to-one: ${esc(os.st === 'none' ? 'none yet' : (FORM_STATUS.find(z => z[0] === os.st) || [, ''])[1].toLowerCase())} · Click for the full profile</p>`;
@@ -803,14 +966,25 @@ async function exportDailyAdhHist(pid) {
   await xlBook(`Daily adherence - ${fileSafe(gname(effP(pid) || p) || p.name)} - ${ymLabel(k)}.xlsx`, [sh]);
 }
 
+/** a month chosen on a page: counted from its saved uploads when its numbers do not include them yet (the WFM team), then drawn
+    again with them. The page shows "Counting…" meanwhile. */
+async function wsMonthCount(k) {
+  if (!k || !isBuilder() || viewing() || !upStaleNote(k)) return false;
+  let ch = false; try { ch = await monthFromUploads(k); } catch (e) { ch = false; }
+  if (state.ws !== 'build') renderWs();
+  return ch;
+}
+/** the line on Results when the month's numbers do not include all its saved uploads yet (the WFM team): Count it now */
+function upNoteHtml(k) { const t = upStaleNote(k); return t ? `<div class="banner info upstale" role="status"><span>${esc(t)}</span>${UP.counting === k ? '' : `<button type="button" class="btn sm" data-upcount="${esc(k)}">Count it now</button>`}</div>` : ''; }
 // ---------------------------------------------------------------- events
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-upcount]'); if (b) { b.disabled = true; wsMonthCount(b.dataset.upcount); } });
 $('autoNote').addEventListener('click', e => { if (e.target.closest('[data-autoreplace]')) { autoSig = ''; autoSaveMonth(true); if (!state.autoNote) toast(`${ymLabel(ymKey(state.y, state.m))} in the history now comes from this page, and is saved as you work`); } });
 $('wsSeg').addEventListener('click', e => { const b = e.target.closest('button[data-ws]'); if (b) goWs(b.dataset.ws); });
 let wsNarrow = innerWidth < 640;   // the charts are drawn for the width: redraw when a phone turns or a window crosses the line
 window.addEventListener('resize', () => { const n = innerWidth < 640; if (n !== wsNarrow) { wsNarrow = n; if (state.ws !== 'build' && state.ws !== 'wait') renderWs(); } });
-for (const id of ['teamBar', 'resultsBar', 'wfmBar', 'cycleBar']) $(id).addEventListener('change', e => {
+for (const id of ['teamBar', 'resultsBar', 'wfmBar', 'cycleBar', 'monBar']) $(id).addEventListener('change', e => {
   const t = e.target;
-  if (t.matches('[data-wsmonth]')) { state.wsMonth = t.value; renderWs(); }
+  if (t.matches('[data-wsmonth]')) { state.wsMonth = t.value; renderWs(); wsMonthCount(t.value); }
   if (t.matches('[data-dedmonth]')) { state.dedMonth = t.value; state.updRes = null; renderWs(); }   // the deduction email's own month
   if (t.matches('[data-wsspv]')) { state.wsSpv = t.value; renderWs(); }
   if (t.matches('[data-wfmm]')) { state.wfmMetric = t.value; renderWs(); }
@@ -821,6 +995,8 @@ document.addEventListener('click', e => {
   if (!t.closest('#v-team, #v-results, #v-wfm, #v-cycle')) return;
   const x = t.closest('[data-x]'); if (x) { exportWs(x.dataset.x); return; }
   const ar = t.closest('[data-arrange]'); if (ar) { const d = document.querySelector(`[data-arrdate="${CSS.escape(ar.dataset.arrange)}"]`); arrangeOneToOne(ar.dataset.arrange, wsMonthNow(), d && d.value ? d.value : todayIso()); return; }
+  if (t.closest('[data-arrbulk]')) { const d = document.querySelector('[data-arrbulkd]'); arrangeMany([...(state.arrSel || [])], wsMonthNow(), d && d.value ? d.value : todayIso()); return; }
+  if (t.closest('[data-arrclear]')) { state.arrSel = new Set(); renderWs(); return; }
   const of = t.closest('[data-openf]'); if (of) { openSavedForm(formLookup(of.dataset.openf)); return; }
   const pf = t.closest('[data-pdff]'); if (pf) { const f = formLookup(pf.dataset.pdff); if (f) downloadForm(f); return; }
   const mo = t.closest('[data-more]'); if (mo) { state.boardAll[mo.dataset.more] = !state.boardAll[mo.dataset.more]; renderWs(); const b = document.querySelector(`[data-more="${mo.dataset.more}"]`); if (b) b.focus(); return; }
@@ -846,7 +1022,9 @@ $('resultsBody').addEventListener('click', async e => {
   const before = P.map(x => { const F = state.finals[k], a = F && F.adj && F.adj[rowKey(x.r)]; return [rowKey(x.r), a && a.elig != null ? (a.elig ? 'yes' : 'no') : '']; });
   for (const x of P) adjustResult(k, rowKey(x.r), 'elig', act);
   S.clear(); renderWs();
-  toast(`${plural(P.length, 'agent')}: ${act === 'yes' ? 'eligible' : act === 'no' ? 'not eligible' : 'by the rules'} (each change logged)`, { label: 'Undo', fn: () => { for (const [rk, v] of before) adjustResult(k, rk, 'elig', v); renderWs(); } });
+  const after = before.map(([rk]) => rk);
+  undoable(`${plural(P.length, 'agent')}: ${act === 'yes' ? 'eligible' : act === 'no' ? 'not eligible' : 'by the rules'} (each change logged)`, { undo: () => { for (const [rk, v] of before) adjustResult(k, rk, 'elig', v); renderWs(); },
+    redo: () => { for (const rk of after) adjustResult(k, rk, 'elig', act); renderWs(); }, keys: ['final/' + k], month: k, finalOk: true, can: () => canCycle() });
 });
 $('resultsBody').addEventListener('change', e => {
   const t = e.target;
@@ -859,7 +1037,7 @@ $('resultsBody').addEventListener('change', e => {
     else if (t.checked) S.add(v); else S.delete(v);
     renderWs(); const n = $('resultsBody').querySelector(`input[data-ressel="${CSS.escape(v)}"]`); if (n) n.focus({ preventScroll: true });
   }
-  if (t.matches('[data-adj]')) adjustResult(wsMonthNow(), t.dataset.adj, t.dataset.f, t.value);
-  if (t.matches('[data-elig]')) adjustResult(wsMonthNow(), t.dataset.elig, 'elig', t.value);
+  if (t.matches('[data-adj]')) adjRec(wsMonthNow(), t.dataset.adj, t.dataset.f, t.value);
+  if (t.matches('[data-elig]')) adjRec(wsMonthNow(), t.dataset.elig, 'elig', t.value);
 });
 $('personBody').addEventListener('click', e => { if (e.target.closest('[data-adhexporth]')) exportDailyAdhHist(state.personId); });

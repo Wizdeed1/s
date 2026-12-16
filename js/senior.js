@@ -5,7 +5,7 @@
 // and the final result form (his own form: the title, the red header, each person's final %, the month's total and the table the
 // VP, HR, Finance and the CEO sign). The incentive list (who is on those two) is kept here and can be changed by hand.
 // No logo and no name under the emails: Outlook adds the company signature.
-Object.assign(state, { cycleSeenPrev: null, scEdit: false, ctEdit: false, incList: null, incOpen: false });
+Object.assign(state, { cycleSeenPrev: null, scEdit: false, ctEdit: false, incList: null, incOpen: false, incPaste: false, incPasteTx: '' });
 
 // ---------------------------------------------------------------- notifications: a supervisor finished
 const seenKey = () => `mc-cycle-seen:${(Auth.user() || {}).id || ''}`;
@@ -28,14 +28,18 @@ function cycleBadge() {
 
 // ---------------------------------------------------------------- the month's cycle record (the senior manager writes it)
 const cycleOf = k => state.cycles[k] || { k };
-async function cycleUpdate(k, fn, what) {
+async function cycleUpdate(k, fn, what, o = {}) {
   if (!state.db || !canCycle()) return;
   let cur = null; try { const s = await state.db.doc('cycle/' + k).get(); cur = s.exists ? s.data() : null; } catch (e) { cur = state.cycles[k] || null; }
-  const next = JSON.parse(JSON.stringify(cur || { k })); fn(next); next.k = k; next.at = new Date().toISOString(); next.by = whoNow();
+  const next = JSON.parse(JSON.stringify(cur || { k })), base = o.hist ? JSON.parse(JSON.stringify(next)) : null; fn(next); next.k = k; next.at = new Date().toISOString(); next.by = whoNow();
   state.cycles[k] = next;
   await queueWrite('cycle/' + k, () => state.db.doc('cycle/' + k).set(next));
   if (what) logCycle(k, what);
   renderWs();
+  if (base) {   // a change by hand (the deadline, a scorecard value): only what it touched is put back
+    const D = uhDiff(base, next).filter(d => !['k', 'at', 'by'].includes(d.path[0]));
+    if (D.length) uhRecord({ label: what, keys: ['cycle/' + k], month: k, can: () => canCycle(), undo: () => cycleUpdate(k, c => uhApply(c, D, 'before'), `Undone: ${what}`), redo: () => cycleUpdate(k, c => uhApply(c, D, 'after'), what) });
+  }
 }
 /** supervisors with their progress for a month */
 function cycleRows(k) {
@@ -111,9 +115,9 @@ function renderCycle() {
       cap: 'Who finished their team and who has not, and what the agents raised. The reminder goes to the supervisors not finished yet.',
       acts: () => `<button class="btn sm" data-mail4="warn"${can && notYet.length ? '' : ' disabled'}>Deadline reminder</button>`,
       body: `${safeHtml(spvDoneHtml, k)}${notes}${safeHtml(objSeniorHtml, k)}`, open: true },   // who finished: the page's own content, open unless the person closes it
-    { id: 'st-review', short: 'Results for review', title: 'Send the results for review', done: calDone('review'), skip: calPast('review'), note: sentTxt('review') || calNote('review'),
+    { id: 'st-review', short: 'Results for review', title: 'Send the results for review', done: calDone('review'), skip: calPast('review'), note: sentTxt('review') || (can && !calDone('review') && !who('vp') ? 'No address in To yet' : calNote('review')),
       cap: `To ${toWho('vp', 'the VP')}: “Hi All”, with the ID, name, final % and earned SR of everyone on the incentive list who earned it, and the same table as an Excel file.`,
-      acts: on => `<button class="${btn(on)}" data-mail4="review"${dis}>Make the email</button>`, body: can ? safeHtml(incListHtml, k) : '' },
+      acts: on => `${can && !calDone('review') && !who('vp') ? '<button class="btn sm ghost" data-cycct="vp">Add the VP\'s address</button>' : ''}<button class="${btn(on)}" data-mail4="review"${dis}>Make the email</button>`, body: can ? safeHtml(incListHtml, k) : '' },
     { id: 'st-final', short: 'Finalize', title: 'Finalize the month', done: calDone('final'), skip: calPast('final'), note: calNote('final'),
       cap: 'On Results: decide who is eligible where the rules say otherwise, then Finalize. After that only you can change the results.',
       acts: on => `<button class="${btn(on)}" data-cycgo="results">Open Results</button>` },
@@ -133,7 +137,7 @@ function renderCycle() {
 
 // ---------------------------------------------------------------- the incentive email: the senior manager's, to the champions
 // The incentive data email (for review, then final after the review) is sent from Supervisors › Incentive email with the incentive
-// file the WFM analysts build (WFM team › Export › Build incentive file). Each build is kept with the shared data (Saved workbooks),
+// file the WFM analysts build (WFM team › Build › Build incentive file). Each build is kept with the shared data (Saved workbooks),
 // so the month's newest file shows here by itself and is attached without the National IDs; a file dropped here is used instead.
 // The email itself is the one the WFM team page had (#v-email), moved into this page.
 Object.assign(state, { cycTab: 'close', incK: '' });
@@ -174,7 +178,7 @@ function incSrcHtml(w) {
   if (w && w.saved) return `<div class="row"><span class="pill good">Saved by the WFM team</span><b style="overflow-wrap:anywhere">${esc(w.name)}</b></div><div class="hint">${esc(cnt(w))}. Built by ${esc(w.saved.by || 'the WFM team')}, ${esc(fmtWhen(w.saved.at))}. Drop an edited file to use it instead.</div><div><button class="linkbtn" data-increcheck>Look for a newer file</button></div>`;
   if (w) return `<div class="row"><span class="pill good">Workbook</span><b style="overflow-wrap:anywhere">${esc(w.name)}</b></div><div class="hint">${esc(cnt(w))}</div><div>${saved ? `<button class="linkbtn" data-incsaved>Use the file the WFM team saved instead</button>` : page ? '<button class="linkbtn" data-wbclear="inc">Use the data from this page instead</button>' : ''}</div>`;
   if (state.incK && INCS.busy) return '<div class="row"><span class="spin" aria-hidden="true"></span>Looking for the incentive file the WFM team saved…</div>';
-  if (state.incK && !page) return `<div class="row"><span class="pill warn">No incentive file yet</span></div><div class="hint">${INCS.err ? `The saved file could not be read (${esc(INCS.err)}). ` : ''}The WFM analysts make it for ${esc(ymLabel(state.incK))} on WFM team › Export (Build incentive file). It is kept with the shared data and shows here by itself; or drop the file here.</div><div><button class="linkbtn" data-increcheck>Look again</button></div>`;
+  if (state.incK && !page) return `<div class="row"><span class="pill warn">No incentive file yet</span></div><div class="hint">${INCS.err ? `The saved file could not be read (${esc(INCS.err)}). ` : ''}The WFM analysts make it for ${esc(ymLabel(state.incK))} on WFM team › Build (Build incentive file). It is kept with the shared data and shows here by itself; or drop the file here.</div><div><button class="linkbtn" data-increcheck>Look again</button></div>`;
   return '<div class="row"><span class="pill info">This page</span>Exports and attendance files</div><div class="hint">The workbook is made from them when you send. Drop an edited incentive workbook to use it instead.</div>';
 }
 /** the incentive email was copied or downloaded: the month's emails on the Supervisors page say so, with who and when */
@@ -209,7 +213,10 @@ function scEditorHtml(card) {
     <div class="formbtns"><button class="btn sm" data-scadd>Add an item</button><button class="btn sm ghost" data-screset>Back to the default</button><label class="wsfield"><span>Incentive base (SR, 0 = none)</span><input class="cell w" data-scbase value="${+card.base || 0}" inputmode="numeric"></label><span class="${Math.abs(w - 1) > 0.001 ? 'bad' : 'hint'}">Weights add up to ${+(w * 100).toFixed(1)}%${Math.abs(w - 1) > 0.001 ? ', not 100%' : ''}.</span></div>`;
 }
 let scTimer = 0;
-function saveSpvCard(card, what) {
+function saveSpvCard(card, what, o = {}) {
+  const was = o.nohist ? null : scClone(), now = JSON.parse(JSON.stringify(card));
+  if (was && uhCanon(was) !== uhCanon(now)) uhRecord({ label: what || 'The supervisor scorecard', keys: ['config/spvcard'], can: () => canCycle(),
+    undo: () => saveSpvCard(JSON.parse(JSON.stringify(was)), what ? `Undone: ${what}` : '', { nohist: true }), redo: () => saveSpvCard(JSON.parse(JSON.stringify(now)), what, { nohist: true }) });
   state.spvCard = card;
   clearTimeout(scTimer);
   scTimer = setTimeout(() => { if (state.db) queueWrite('config/spvcard', () => state.db.doc('config/spvcard').set({ ...card, at: new Date().toISOString(), by: whoNow() })).catch(() => {}); if (what) logCycle(wsMonthNow(), what); }, 500);
@@ -231,16 +238,17 @@ function resultsList(k, onlyEligible) {
 function ctSummaryHtml() { const C = contactsNow(), n = CONTACT_NEED.filter(f => !splitAddr(C[f]).length).length; return `Email addresses${n ? ` · <span class="bad">${n} not filled in yet</span>` : ''}`; }
 /** the month close's Email addresses card (under Set once), open and in view: where an email with an address missing sends the
     senior manager (the button on its message, and Search) */
-function openContacts() {
+function openContacts(f) {
   if (!canCycle()) { toast(`The senior manager fills in the email addresses on ${CONTACTS_AT}.`); return; }
   state.ctEdit = true; state.cycTab = 'close'; if (state.ws !== 'cycle') setWs('cycle'); else renderWs();
   requestAnimationFrame(() => {
     const d = $('cycleBody').querySelector('details[data-det="ct"]'); if (!d) return;
     d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    const empty = [...d.querySelectorAll('[data-contact]')].find(i => !normSpace(i.value)); if (empty) empty.focus({ preventScroll: true });
+    const want = typeof f === 'string' ? d.querySelector(`[data-contact="${f}"]`) : null;   // one address asked for (step 5: the VP's)
+    const empty = want || [...d.querySelectorAll('[data-contact]')].find(i => !normSpace(i.value)); if (empty) empty.focus({ preventScroll: true });
   });
 }
-const CT_FIX = { label: 'Email addresses', fn: openContacts };
+const CT_FIX = { label: 'Email addresses', fn: () => openContacts() };
 async function mail4(kind) {
   const k = wsMonthNow(); if (!k || !canCycle()) return;
   const C = cycleOf(k), dl = C.deadline, R = cycleRows(k), con = contactsNow(), me = whoNow(), M = ymLabel(k);
@@ -266,12 +274,12 @@ async function mail4(kind) {
       hint: to.length ? '' : 'These supervisors have no email in the roster yet, so the draft has nobody in To: add them in the roster\'s Email column.' });
   }
   if (kind === 'final') {   // the people on the incentive list who earned it: an earned SR of 0 or none is left off the form
-    const all = incRows(k).filter(x => x.pid); if (!all.length) { toast('The incentive list is empty: add the people below.'); return; }
+    const all = incRows(k).filter(x => x.pid); if (!all.length) { toast('The incentive list is empty: add the people, or paste their National IDs.', canCycle() ? { label: 'Paste IDs', fn: incPasteOpen } : null); return; }
     const L = all.filter(x => (finalEarned(x) || 0) > 0), off = all.length - L.length;
     if (!L.length) { toast(`Nobody on the incentive list has an earned SR for ${M} yet.`); return; }
     if (!monthLocked(k)) toast(`${M} is not final yet: these are today's numbers. Finalize it on Results so they cannot change.`);
     if (off) setTimeout(() => toast(`Left off the form: ${plural(off, 'person', 'people')} with an earned SR of 0 or none.`), 2600);
-    const tot = L.reduce((a, x) => a + (finalEarned(x) || 0), 0), title = finalTitle(k), signers = signersNow();   // the total is the column's sum
+    const tot = L.reduce((a, x) => a + (finalExact(x) || 0), 0), title = finalTitle(k), signers = signersNow();   // the total adds the exact amounts (R15), shown as whole SR
     let bytes = null; try { bytes = await finalFormXlsx(title, L, tot, signers); } catch (e) { toast('Could not make the Excel file: ' + (e && e.message ? e.message : e)); }
     const gap = contactGap('form');   // no address yet: the draft opens with nobody in To, and the message says where it is filled in
     ok = await saveEml(title, { to: splitAddr(con.form), cc: [], subject: title, html: finalFormHtml(title, L, tot, signers), files: bytes ? [{ name: `${fileSafe(title)}.xlsx`, bytes }] : [], hint: gap, fix: gap ? CT_FIX : null });
@@ -321,7 +329,10 @@ function incListNow() {
   const L = INC_NAMES0.map(n => { const p = incMatch(n, R.filter(x => !used.has(x._id))); if (p) used.add(p._id); return { pid: p ? p._id : '', n }; });
   incMemo = { sig, L }; return L;
 }
-function saveIncList(items, what) {
+function saveIncList(items, what, o = {}) {
+  const was = o.nohist ? undefined : state.incList && Array.isArray(state.incList.items) ? JSON.parse(JSON.stringify(state.incList.items)) : null, now = items ? JSON.parse(JSON.stringify(items)) : null;
+  if (was !== undefined && uhCanon(was) !== uhCanon(now)) uhRecord({ label: what || 'The incentive list', keys: ['config/inclist'], can: () => canCycle(),
+    undo: () => saveIncList(was && JSON.parse(JSON.stringify(was)), what ? `Undone: ${what}` : '', { nohist: true }), redo: () => saveIncList(now && JSON.parse(JSON.stringify(now)), what, { nohist: true }) });
   state.incList = items ? { items, at: new Date().toISOString(), by: whoNow() } : null; incMemo.sig = '';
   if (state.db) queueWrite('config/inclist', () => (items ? state.db.doc('config/inclist').set(state.incList) : state.db.doc('config/inclist').delete())).catch(() => {});
   if (what) logCycle(wsMonthNow(), what);
@@ -347,9 +358,59 @@ function incListHtml(k) {
   }).join('');
   const miss = L.filter(it => !it.pid).length, n = L.length - miss;
   return `<details class="card inclist"${state.incOpen ? ' open' : ''} data-det="inc"><summary>Incentive list · ${plural(n, 'person', 'people')}${miss ? ` · <span class="bad">${miss} not found</span>` : ''}${state.incList ? ' · changed by hand' : ''}</summary>
-    <p class="cap">Who is on the results email (those who earned an incentive) and on the final result form, in this order, with their names as the tool has them (the system names). Add or remove people here.</p>
+    <p class="cap">Who is on the results email (those who earned an incentive) and on the final result form, in this order, with their names as the tool has them (the system names). Add or remove people here, or paste their National IDs.</p>
     <ol class="ilist incl">${rows || '<li class="subtle">Nobody yet.</li>'}</ol>
-    <div class="formbtns"><select class="cell" data-incadd aria-label="Add a person">${opts('Add a person…', q => q.status !== 'Inactive')}</select>${state.incList && INC_NAMES0.length ? '<button class="btn sm ghost" data-increset>Back to the usual list</button>' : ''}</div></details>`;
+    <div class="formbtns"><select class="cell" data-incadd aria-label="Add a person">${opts('Add a person…', q => q.status !== 'Inactive')}</select><button class="btn sm" data-incpaste aria-expanded="${!!state.incPaste}">Paste IDs</button>${state.incList && INC_NAMES0.length ? '<button class="btn sm ghost" data-increset>Back to the usual list</button>' : ''}</div>${state.incPaste ? incPasteHtml() : ''}</details>`;
+}
+// ---- Paste IDs: the list filled from National IDs (a column copied from Excel, or lines with other columns on them)
+/** the roster people the pasted IDs are, in the pasted order: add (not on the list yet), have (on it already), the IDs the
+    roster does not have, and the lines with no ID */
+function incParse(tx) {
+  const byId = new Map();
+  for (const p of rosterRows()) for (const v of [p.nid, (effP(p._id) || {}).nid]) { const id = Core.cleanId(v); if (id && !byId.has(id)) byId.set(id, p); }
+  const on = new Set(incListNow().map(x => x.pid).filter(Boolean)), seen = new Set(), add = [], have = [], unknown = [], bad = [];
+  for (const line of String(tx || '').split(/\r?\n/)) {
+    const s = line.trim(); if (!s) continue;
+    const ids = (s.match(/\d{6,}/g) || []).map(n => Core.cleanId(n) || n), p = ids.map(id => byId.get(id)).find(Boolean);
+    if (!p) { if (ids.length) { if (!unknown.includes(ids[0])) unknown.push(ids[0]); } else bad.push(s); continue; }
+    if (seen.has(p._id)) continue; seen.add(p._id);
+    (on.has(p._id) ? have : add).push(p);
+  }
+  return { add, have, unknown, bad };
+}
+const incPasteLabel = n => (n ? `Add ${plural(n, 'person', 'people')}` : 'Add the people');
+/** what the paste found, said as it is typed (the first few names, so the right people are seen before they are added) */
+function incPastePrev() {
+  if (!normSpace(state.incPasteTx || '')) return '';
+  const P = incParse(state.incPasteTx), nm = p => gname(effP(p._id) || p) || p.name, few = L => L.slice(0, 5).map(nm).join(', ') + (L.length > 5 ? ` and ${L.length - 5} more` : '');
+  const parts = [P.add.length ? `${plural(P.add.length, 'person', 'people')} to add: ${few(P.add)}` : 'Nobody new to add'];
+  if (P.have.length) parts.push(`${plural(P.have.length, 'person', 'people')} on the list already`);
+  if (P.unknown.length) parts.push(`${plural(P.unknown.length, 'ID')} not on the roster (${P.unknown.slice(0, 5).join(', ')}${P.unknown.length > 5 ? '…' : ''})`);
+  if (P.bad.length) parts.push(`${plural(P.bad.length, 'line')} without an ID`);
+  return `<p class="hint" role="status">${esc(parts.join(' · '))}</p>`;
+}
+function incPasteHtml() {
+  const n = normSpace(state.incPasteTx || '') ? incParse(state.incPasteTx).add.length : 0;
+  return `<div class="incpaste"><label class="lbl" for="incPasteTx">National IDs, one person a line (other columns on a line are passed over); they are added in this order</label>
+    <textarea class="cell" id="incPasteTx" rows="6" spellcheck="false" placeholder="1000000001&#10;1000000002">${esc(state.incPasteTx || '')}</textarea>
+    <div id="incPastePrev">${incPastePrev()}</div>
+    <div class="formbtns"><button class="btn sm" type="button" data-incpaste>Close</button><button class="btn sm primary" type="button" data-incpasteadd${n ? '' : ' disabled'}>${esc(incPasteLabel(n))}</button></div></div>`;
+}
+function incPasteAdd() {
+  const P = incParse(state.incPasteTx);
+  if (!P.add.length) { toast(P.have.length ? 'Everyone pasted is on the incentive list already.' : 'No line has a National ID from the roster.'); return; }
+  const it = incListNow().map(x => ({ ...x })); for (const p of P.add) it.push({ pid: p._id, n: '' });
+  state.incPaste = false; state.incPasteTx = '';
+  uhSaid(() => saveIncList(it, `Added ${plural(P.add.length, 'person', 'people')} to the incentive list from their National IDs`),
+    `${plural(P.add.length, 'person', 'people')} added to the incentive list${P.have.length ? ` (${P.have.length} on it already)` : ''}${P.unknown.length ? `; ${plural(P.unknown.length, 'ID')} not on the roster` : ''}.`);
+}
+/** the month close's step that holds the list, kept open in this browser while the list is worked on */
+function incStepKeep() { const st = $('st-review'); if (st) uxStepSet(st, true, true); }
+/** from the final result form with nobody on the list: the month close's list, the paste box open */
+function incPasteOpen() {
+  state.incOpen = true; state.incPaste = true;
+  todayGo('cstep:st-review');
+  setTimeout(() => { incStepKeep(); const x = $('incPasteTx'); if (x) { x.scrollIntoView({ block: 'center' }); x.focus(); } }, 450);
 }
 /** the results for review, as the senior manager writes it: "Hi All", the month, the red-header table */
 function reviewMailHtml(label, L) {
@@ -367,10 +428,10 @@ async function reviewXlsx(L) {
   const S = new Writer2.Styles(), W = new Writer2.Sheet('Sheet1'), K = 'FF000000', box = { l: K, r: K, t: K, b: K };
   const cal = (sz, b, color = K) => ({ name: 'Calibri', sz, b, color });
   const sHead = S.get({ font: cal(12, true, 'FFFFFFFF'), fill: 'FFC00000', border: box, align: { h: 'center' } }), sTxt = S.get({ font: cal(11, false), border: box, align: { h: 'left' } });
-  const sPct = S.get({ font: cal(11, false), border: box, align: { h: 'center' }, numFmt: '0%' }), sNum = S.get({ font: cal(11, false), border: box, align: { h: 'center' } });
+  const sPct = S.get({ font: cal(11, false), border: box, align: { h: 'center' }, numFmt: '0%' }), sNum = S.get({ font: cal(11, false), border: box, align: { h: 'center' }, numFmt: '0' });   // the exact amount (R15), shown as whole SR
   [12.43, 36.43, 23, 12.43].forEach((w, i) => W.width(i + 1, w)); W.grid = true;
   ['ID', 'Name', 'Final %', 'Earned SR'].forEach((h, i) => W.set(1, i + 1, h, sHead)); W.heights[1] = 16.5;
-  L.forEach((x, j) => { const r = j + 2; W.set(r, 1, finalId(x.id), sTxt); W.set(r, 2, x.name, sTxt); W.set(r, 3, x.fin, sPct); W.set(r, 4, finalEarned(x), sNum); });
+  L.forEach((x, j) => { const r = j + 2; W.set(r, 1, finalId(x.id), sTxt); W.set(r, 2, x.name, sTxt); W.set(r, 3, x.fin, sPct); W.set(r, 4, finalExact(x), sNum); });
   return Writer2.pack([W], S, {}, {});
 }
 
@@ -384,7 +445,8 @@ function signersNow() { const L = String(contactsNow().signers || '').split('\n'
 const signRows = i => (i < 2 ? 2 : 3);   // as in his form: two rows for the first two, three for the others
 function finalTitle(k) { const [y, m] = k.split('-').map(Number), mo = MON[m - 1] + (MON[m - 1] !== MONTH_LONG[m - 1] ? '.' : ''); return `Final result For ${mo} ${y} Incentive`; }
 /** a person's earned SR on the form: 0 when not eligible, empty when the tool has none */
-const finalEarned = x => (x.el && !x.el.ok ? 0 : x.earned == null ? null : Math.round(x.earned));
+const finalExact = x => (x.el && !x.el.ok ? 0 : x.earned == null ? null : +x.earned);   // earned keeps its decimals (R15)
+const finalEarned = x => (finalExact(x) == null ? null : Math.round(finalExact(x)));   // and is shown as whole SR
 const finalId = id => (/^[1-9]\d{0,14}$/.test(String(id || '')) ? Number(id) : String(id || ''));
 function finalFormHtml(title, L, tot, signers) {
   const W = [91.2, 242.65, 134.65, 71.0, 27.3], B = 'solid windowtext 1.0pt', RED = '#C00000', NB = '&nbsp;', px = pt => Math.round(pt * 4 / 3);
@@ -415,7 +477,7 @@ async function finalFormXlsx(title, L, tot, signers) {
   const st = (font, o = {}) => S.get({ font, bstyle: 'medium', border: box, align: { h: 'center' }, ...o });
   const cal = (sz, b, color = K) => ({ name: 'Calibri', sz, b, color }), ver = (sz, b, color = K) => ({ name: 'Verdana', sz, b, color });
   const sTitle = S.get({ font: cal(14, true), fill: WH, align: { h: 'center' } }), sHead = st(cal(12, true, WH), { fill: RED }), sId = st(ver(10, false));
-  const sName = st(cal(11, false), { fill: WH, align: {} }), sPct = st(cal(11, false), { numFmt: '0%' }), sCell = st(cal(11, false));
+  const sName = st(cal(11, false), { fill: WH, align: {} }), sPct = st(cal(11, false), { numFmt: '0%' }), sCell = st(cal(11, false)), sSR = st(cal(11, false), { numFmt: '0' });   // sSR: the exact amount shown as whole SR (R15)
   const sTot = st(cal(12, true, WH), { fill: RED, numFmt: '#,##0' }), sSigHead = st(ver(8, true, WH), { fill: RED }), sSigHeadL = st(ver(8, true, WH), { fill: RED, align: {} });
   const sSig = st(ver(8, true)), sSigBox = st(ver(8, false));
   [12.42578125, 36.42578125, 23, 12.42578125, 5.28515625].forEach((w, i) => W.width(i + 1, w));
@@ -423,7 +485,7 @@ async function finalFormXlsx(title, L, tot, signers) {
   W.set(1, 1, title, sTitle); for (let c = 2; c <= 5; c++) W.set(1, c, null, sTitle); W.merge(1, 1, 1, 5);
   ['ID', 'Name', 'Final %', 'Earned SR', null].forEach((h, i) => W.set(2, i + 1, h, sHead)); W.heights[2] = 16.5;
   let r = 3;
-  for (const x of L) { W.set(r, 1, finalId(x.id), sId); W.set(r, 2, x.name, sName); W.set(r, 3, x.fin, sPct); W.set(r, 4, finalEarned(x), sCell); W.set(r, 5, null, sCell); W.heights[r] = 16.5; r++; }
+  for (const x of L) { W.set(r, 1, finalId(x.id), sId); W.set(r, 2, x.name, sName); W.set(r, 3, x.fin, sPct); W.set(r, 4, finalExact(x), sSR); W.set(r, 5, null, sCell); W.heights[r] = 16.5; r++; }
   for (let c = 1; c <= 3; c++) W.set(r, c, null, sHead); W.merge(r, 1, r, 3); W.set(r, 4, Math.round(tot), sTot); W.set(r, 5, null, sCell); W.heights[r] = 16.5; r++;
   for (let c = 1; c <= 5; c++) W.set(r, c, null, sCell); W.heights[r] = 16.5; r++;
   W.set(r, 1, null, sSigHead); W.set(r, 2, null, sSigHead); W.merge(r, 1, r, 2); W.set(r, 3, 'Designation', sSigHeadL); W.set(r, 4, 'Signature', sSigHead); W.set(r, 5, 'Date', sSigHead); W.heights[r] = 16.5; r++;
@@ -444,7 +506,7 @@ async function exportCycle() {
 
 // ---------------------------------------------------------------- events
 /** the one-to-ones' deadline (step 3) and the agents' pages (step 2), from the page */
-function cycDeadline(t) { const k = wsMonthNow(), v = t.value; cycleUpdate(k, c => { c.deadline = v; }, v ? `Set the one-to-one deadline to ${Forms.fmtDate(v)}` : 'Removed the deadline'); }
+function cycDeadline(t) { const k = wsMonthNow(), v = t.value; cycleUpdate(k, c => { c.deadline = v; }, v ? `Set the one-to-one deadline to ${Forms.fmtDate(v)}` : 'Removed the deadline', { hist: true }); }
 async function cycPublish(b) { const k = wsMonthNow(); b.disabled = true; const n = await publishMonthToAgents(k).catch(() => 0); b.disabled = false; toast(n ? `${plural(n, 'agent')} now see their latest ${ymLabel(k)} numbers and forms.` : 'No agent has an account yet.'); if (n) logCycle(k, `Updated ${plural(n, 'agent')}'s own pages`); }
 $('cycleBar').addEventListener('change', e => { if (e.target.matches('[data-deadline]')) cycDeadline(e.target); });
 $('cycleBar').addEventListener('click', async e => {
@@ -467,19 +529,33 @@ $('cycleBody').addEventListener('click', e => {
   const cm = t.closest('[data-cycmail]'); if (cm) { openIncMail(cm.dataset.cycmail); return; }
   if (t.closest('[data-cycgo="results"]')) { setWs('results'); return; }
   const pb = t.closest('[data-cyc="publish"]'); if (pb) { cycPublish(pb); return; }
+  const cc = t.closest('[data-cycct]'); if (cc) { openContacts(cc.dataset.cycct); return; }   // step 5 without the VP's address: straight to that box
   const m4 = t.closest('[data-mail4]'); if (m4) { mail4(m4.dataset.mail4); return; }
   if (t.closest('[data-cyc="seen"]')) { lsSet(seenKey(), new Date().toISOString()); state.cycleSeenPrev = seenAt(); renderWs(); return; }
   const tm = t.closest('[data-cyc="team"]'); if (tm) { state.wsSpv = tm.dataset.spv; setWs('team'); return; }
   if (t.closest('[data-scadd]')) { const c = scClone(); c.items.push({ id: 'i' + Date.now().toString(36), name: 'New item', src: 'manual', key: '', dir: 'high', weight: 0, bands: [0.95, 0.9, 0.85, 0.8] }); saveSpvCard(c, 'Added a scorecard item'); return; }
-  if (t.closest('[data-screset]')) { if (!t.dataset.confirm) { t.dataset.confirm = '1'; t.textContent = 'Click again to reset'; return; } saveSpvCard(SPVCARD0(), 'Reset the supervisor scorecard to the default'); return; }
+  if (t.closest('[data-screset]')) { uhSaid(() => saveSpvCard(SPVCARD0(), 'Reset the supervisor scorecard to the default'), 'The supervisor scorecard is back to the default.'); return; }   // at once, with Undo
   const del = t.closest('[data-scdel]'); if (del) { const i = +del.closest('[data-sci]').dataset.sci, c = scClone(), it = c.items[i]; c.items.splice(i, 1); saveSpvCard(c, `Removed "${it ? it.name : ''}" from the scorecard`); }
 });
 $('cycleBody').addEventListener('toggle', e => { const d = e.target.closest && e.target.closest('details[data-det]'); if (!d) return; if (d.dataset.det === 'sc') state.scEdit = d.open; if (d.dataset.det === 'ct') state.ctEdit = d.open; if (d.dataset.det === 'inc') state.incOpen = d.open; }, true);
 // the incentive list: add, choose, remove, back to the usual list
 $('cycleBody').addEventListener('click', e => {
   const t = e.target, L = () => incListNow().map(x => ({ ...x }));
-  const del = t.closest('[data-incdel]'); if (del) { const i = +del.closest('[data-inci]').dataset.inci, it = L(), x = it[i]; if (!x) return; it.splice(i, 1); const p = x.pid ? state.roster.find(q => q._id === x.pid) : null; saveIncList(it, `Removed ${p ? gname(effP(p._id) || p) || p.name : x.n} from the incentive list`); toast('Removed from the incentive list', { label: 'Undo', fn: () => { const b = L(); b.splice(i, 0, x); saveIncList(b, 'Undid a removal from the incentive list'); } }); return; }
-  if (t.closest('[data-increset]')) { if (!t.dataset.confirm) { t.dataset.confirm = '1'; t.textContent = 'Click again: back to the usual list'; return; } saveIncList(null, 'The incentive list is back to the usual one'); toast('The incentive list is the usual one again.'); }
+  const del = t.closest('[data-incdel]'); if (del) { const i = +del.closest('[data-inci]').dataset.inci, it = L(), x = it[i]; if (!x) return; it.splice(i, 1); const p = x.pid ? state.roster.find(q => q._id === x.pid) : null; const what = `Removed ${p ? gname(effP(p._id) || p) || p.name : x.n} from the incentive list`; saveIncList(it, what, { nohist: true });
+    const kx = o => o.pid || 'n:' + normName(o.n), xc = { ...x }, after = i > 0 ? kx(L()[i - 1] || {}) : null;   // put back after the one it followed, found by who it is (not by its place)
+    undoable('Removed from the incentive list', { undo: () => { const b = L(); if (b.some(o => kx(o) === kx(xc))) throw uhNo('they are on the incentive list again'); const j = after ? b.findIndex(o => kx(o) === after) + 1 : 0; b.splice(j, 0, { ...xc }); saveIncList(b, 'Undid a removal from the incentive list', { nohist: true }); },
+      redo: () => { const b = L(), j = b.findIndex(o => kx(o) === kx(xc)); if (j < 0) throw uhNo('they are not on the incentive list'); b.splice(j, 1); saveIncList(b, what, { nohist: true }); }, keys: ['config/inclist'], can: () => canCycle() }); return; }
+  if (t.closest('[data-increset]')) uhSaid(() => saveIncList(null, 'The incentive list is back to the usual one'), 'The incentive list is the usual one again.');   // at once, with Undo
+  // working in the list keeps its step open when the page is drawn again (as opening the step by hand does)
+  if (t.closest('[data-incpaste]')) { incStepKeep(); state.incPaste = !state.incPaste; if (!state.incPaste) state.incPasteTx = ''; state.incOpen = true; renderWs(); const x = state.incPaste ? $('incPasteTx') : $('cycleBody').querySelector('[data-incpaste]'); if (x) x.focus(); return; }
+  if (t.closest('[data-incpasteadd]')) { incStepKeep(); incPasteAdd(); const b = $('cycleBody').querySelector('[data-incpaste]'); if (b) b.focus(); }
+});
+$('cycleBody').addEventListener('input', e => {
+  if (e.target.id !== 'incPasteTx') return;
+  state.incPasteTx = e.target.value;
+  const pv = $('incPastePrev'); if (pv) pv.innerHTML = incPastePrev();
+  const b = $('cycleBody').querySelector('[data-incpasteadd]'), n = normSpace(state.incPasteTx) ? incParse(state.incPasteTx).add.length : 0;
+  if (b) { b.disabled = !n; b.textContent = incPasteLabel(n); }
 });
 $('cycleBody').addEventListener('change', e => {
   const t = e.target;
@@ -506,23 +582,28 @@ $('cycleBody').addEventListener('change', e => {
     const it = spvCardNow().items.find(x => x.id === t.dataset.it); if (!it) return;
     const raw = normSpace(t.value), v = raw === '' ? null : parseFloat(raw.replace('%', '')); if (raw !== '' && !Number.isFinite(v)) { toast('Type a number.'); return; }
     const val = v == null ? null : spvItemUnit(it) === 'pct' ? v / 100 : v, pid = t.dataset.man;
-    cycleUpdate(k, c => { c.manual = c.manual || {}; c.manual[pid] = { ...(c.manual[pid] || {}) }; if (val == null) delete c.manual[pid][it.id]; else c.manual[pid][it.id] = val; }, `${it.name} for ${supName(pid)}: ${raw || 'empty'}`); return;
+    cycleUpdate(k, c => { c.manual = c.manual || {}; c.manual[pid] = { ...(c.manual[pid] || {}) }; if (val == null) delete c.manual[pid][it.id]; else c.manual[pid][it.id] = val; }, `${it.name} for ${supName(pid)}: ${raw || 'empty'}`, { hist: true }); return;
   }
   if (t.matches('[data-signers]')) {   // "name | designation" a line; "| designation" keeps the designation with no name
     const v = String(t.value || '').split('\n').map(l => { const [n = '', d = ''] = l.split('|').map(normSpace); return d ? `${n} | ${d}`.trim() : n; }).filter(Boolean).join('\n');
-    saveContact('signers', v);
+    contactRec('signers', v, 'Who signs the final result form');
     toast(v ? 'Saved: the final result form shows these people.' : 'Back to the usual four designations (VP, HR Director, Finance Director and CEO), with the names left blank.'); renderWs(); return;
   }
   if (t.matches('[data-contact]')) {
     const f = t.dataset.contact, v = splitAddr(t.value).join('; ');
     if (v && !splitAddr(v).every(a => /@/.test(a))) { toast('Type addresses like Name <name@company.com>, separated by a semicolon.'); return; }
-    saveContact(f, v);
+    contactRec(f, v, `Email addresses: ${uhName(t) || f}`);
     const sm = t.closest('details[data-det="ct"]'); if (sm && sm.firstElementChild) sm.firstElementChild.innerHTML = ctSummaryHtml();   // no new drawing: the next field keeps the focus
     toast('Saved');
   }
 });
 /** one contact (or who signs) changed: merged into the record as it is stored now, so an address another senior manager saved,
     or one this browser has not read yet, is kept */
+/** a contact typed on the Supervisors page, kept in the history (only that field is put back) */
+function contactRec(f, v, label) {
+  const was = (state.contacts || {})[f]; saveContact(f, v);
+  if ((was ?? '') !== (v ?? '')) uhRecord({ label, keys: ['config/contacts'], can: () => canCycle(), undo: () => { saveContact(f, was ?? ''); renderWs(); }, redo: () => { saveContact(f, v); renderWs(); } });
+}
 function saveContact(f, v) {
   state.contacts = { ...(state.contacts || {}), [f]: v };
   if (!state.db) return;

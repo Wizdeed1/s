@@ -18,8 +18,8 @@
 
   const REPORTS = {
     virgin:   { key: 'virgin',   name: 'Virgin Mobile',  legal: 'Beyond One', eyebrow: 'MEMBER CARE · VIRGIN MOBILE',
-                signature: 'Workforce Management Department', channels: ['facebook','twitter','whatsapp','email'],
-                channelLabels: { facebook: 'FB', twitter: 'TW', whatsapp: 'WA', email: 'Email' },
+                signature: 'Workforce Management Department', channels: ['facebook','twitter','whatsapp','instagram','email'],
+                channelLabels: { facebook: 'FB', twitter: 'TW', whatsapp: 'WA', instagram: 'IG', email: 'Email' },
                 asaRule: 'all', q85: true, logoKey: 'virgin', nvTotalRow: 'MTD', ticketSkip: ['Other'],
                 signatureFrom: 'Workforce Management Department', monthFormat: 'Mon-YY' },
     friendi:  { key: 'friendi',  name: 'FRiENDi Mobile', legal: 'Beyond One',
@@ -349,7 +349,7 @@
         rows: nvDaily.map(r => ({ cells: nvCells(r, R.dayLabel(r.date)), today: inPeriod(r.date) }))
           .concat(cfg.nvTotalRow ? [{ cells: nvCells(mtd, cfg.nvTotalRow), total: true }] : [])
       });
-      const FULLNAME = { facebook: 'Facebook', twitter: 'Twitter', whatsapp: 'WhatsApp', email: 'Email' };
+      const FULLNAME = { facebook: 'Facebook', twitter: 'Twitter', whatsapp: 'WhatsApp', instagram: 'Instagram', email: 'Email' };
       const bandItems = [];
       let bandLabel = monthName + ' to date — total contacts';
       if (cfg.emailPH) {
@@ -363,14 +363,16 @@
         cfg.channels.forEach(ch => bandItems.push({ label: FULLNAME[ch], value: fInt(mtd[ch]) }));
       }
       const abbrev = cfg.channels.some(ch => cfg.channelLabels[ch] !== FULLNAME[ch]);
+      // the table's short names spelt out ("FB Facebook · TW Twitter"), as the Virgin email's own line has them (Email needs none)
+      const legend = abbrev ? cfg.channels.filter(ch => cfg.channelLabels[ch] !== FULLNAME[ch]).map(ch => cfg.channelLabels[ch] + ' ' + FULLNAME[ch]) : [];
       sections.push({
         number: '02', title: 'Inbound Non-Voice', kind: 'metric', cols: ncols, groups: nGroups,
         subtitle: cfg.emailPH
           ? cfg.name + ' email volumes presented and handled, with average speed of answer.'
           : (abbrev
-              ? cfg.channels.map(ch => cfg.channelLabels[ch] === FULLNAME[ch] ? FULLNAME[ch] : cfg.channelLabels[ch] + ' ' + FULLNAME[ch]).join(' · ') + ', with average speed of answer.'
+              ? legend.join(' · ') + ', with average speed of answer.'
               : [FULLNAME[cfg.channels[0]], cfg.channels.slice(1).map(ch=>FULLNAME[ch].toLowerCase()).join(' and ')].filter(Boolean).join(' and ') + ' volumes, with average speed of answer.'),
-        band: bandItems, bandLabel: bandLabel
+        legend, band: bandItems, bandLabel: bandLabel
       });
     }
 

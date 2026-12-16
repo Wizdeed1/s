@@ -26,7 +26,8 @@ function fill(xml, cells) {
   const b = await chromium.launch(), errs = [];
   const open = async (role, pid) => {
     const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true, reducedMotion: 'reduce', colorScheme: 'light' }), p = await ctx.newPage();
-    p.on('pageerror', e => errs.push(`${role}: ${e.message}`)); p.on('console', m => { if (m.type() === 'error') errs.push(`${role} console: ${m.text()}`); });
+    p.on('pageerror', e => errs.push(`${role}: ${e.message}`)); p.on('console', m => { if (m.type() === 'error' && !/^Blocked script execution in 'about:/.test(m.text())) errs.push(`${role} console: ${m.text()}`); });   // the clock's own script, refused by the sandboxed email previews
+    await p.clock.setFixedTime(new Date('2026-10-06T10:00:00'));   // during September's month close: the bell's steps are due, not past, whatever today is
     await p.addInitScript(init(role), [fixture, { role, pid }]);
     await p.goto('file://' + path.resolve(page0)); await p.waitForFunction(() => window.__mc && window.__mc.state.rosterReady);
     return p;

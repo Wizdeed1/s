@@ -36,6 +36,7 @@
   <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.6L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4.6L20 16"/><path d="M20 20v-4h-4"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7 4.5 11.5 9 16"/><path d="M5 11.5h9.5a5 5 0 0 1 0 10H12"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 7 19.5 11.5 15 16"/><path d="M19 11.5H9.5a5 5 0 0 0 0 10H12"/></symbol>
   <symbol id="i-eyeoff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12s3-6 8.5-6c1.6 0 3 .5 4.2 1.2M20.5 12s-3 6-8.5 6c-1.6 0-3-.5-4.2-1.2"/><path d="M9.9 14.1a3 3 0 0 1 4.2-4.2"/><path d="m4 20 16-16"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
   <symbol id="i-table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10"/></symbol>
@@ -82,6 +83,7 @@
   </div>
   <div class="sbnav" id="wsSeg" role="group" aria-label="Workspace" hidden>
     <button data-ws="dash" aria-pressed="false" data-tip="Dashboard"><svg aria-hidden="true"><use href="#i-home"/></svg><span>Dashboard</span></button>
+    <button data-ws="month" aria-pressed="false" data-tip="Month"><svg aria-hidden="true"><use href="#i-day"/></svg><span>Month</span></button>
     <button data-ws="build" aria-pressed="false" data-tip="Build"><svg aria-hidden="true"><use href="#i-up"/></svg><span>Build</span></button>
     <button data-ws="team" aria-pressed="false" data-tip="Team"><svg aria-hidden="true"><use href="#i-team"/></svg><span>Team</span></button>
     <button data-ws="results" aria-pressed="false" data-tip="Results"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Results</span></button>
@@ -107,6 +109,8 @@
         <button class="btn ghost periodbtn" id="periodBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="periodMenu" hidden><svg class="pl" aria-hidden="true"><use href="#i-day"/></svg><span id="periodLbl">Month</span><span class="pst" id="periodSt"></span><svg class="cv" aria-hidden="true"><use href="#i-chev"/></svg></button>
         <div class="menu periodmenu" id="periodMenu" role="menu" aria-label="Reporting period" hidden></div>
       </div>
+      <button class="btn ghost icon" id="undoBtn" aria-label="Nothing to undo" title="Nothing to undo" aria-disabled="true" hidden><svg><use href="#i-undo"/></svg></button>
+      <button class="btn ghost icon" id="redoBtn" aria-label="Nothing to redo" title="Nothing to redo" aria-disabled="true" hidden><svg><use href="#i-redo"/></svg></button>
       <button class="btn ghost icon" id="refreshBtn" aria-label="Refresh data" title="Refresh data: read the shared data again and count the month again"><svg><use href="#i-refresh"/></svg></button>
       <button class="btn ghost icon bell" id="bell" aria-label="Notifications" title="Checks and notifications"><svg><use href="#i-bell"/></svg><span class="bn" id="bellN" hidden>0</span></button>
       <button class="btn ghost icon hlp" id="helpBtn" aria-label="How to use" title="How to use"><svg><use href="#i-help"/></svg></button>
@@ -116,6 +120,8 @@
         <div class="acctmenu menu" id="acctMenu" role="menu" hidden>
           <div class="who"><b id="acctName" dir="auto"></b><span id="acctEmail"></span><span><span class="pill" id="acctRole">User</span></span></div>
           <div class="appear" role="group" aria-labelledby="l-appear"><span id="l-appear">Appearance</span><div class="seg appearseg"><button role="menuitemradio" aria-checked="true" data-theme-set="system"><svg aria-hidden="true"><use href="#i-monitor"/></svg>System</button><button role="menuitemradio" aria-checked="false" data-theme-set="light"><svg aria-hidden="true"><use href="#i-sun"/></svg>Light</button><button role="menuitemradio" aria-checked="false" data-theme-set="dark"><svg aria-hidden="true"><use href="#i-moon"/></svg>Dark</button></div></div>
+          <button role="menuitem" class="uxundo" id="acctUndo" data-nocase aria-disabled="true" hidden><svg aria-hidden="true"><use href="#i-undo"/></svg><span>Nothing to undo</span></button>
+          <button role="menuitem" class="uxundo" id="acctRedo" data-nocase aria-disabled="true" hidden><svg aria-hidden="true"><use href="#i-redo"/></svg><span>Nothing to redo</span></button>
           <button role="menuitemcheckbox" aria-checked="false" data-glassless title="Solid panels and no blur: easier on an older computer"><svg aria-hidden="true"><use href="#i-eyeoff"/></svg><span>Less transparency</span></button>
           <button role="menuitemcheckbox" aria-checked="false" data-uxguide><svg aria-hidden="true"><use href="#i-info"/></svg><span>Show guidance</span></button>
           <button role="menuitem" data-uxkeys><svg aria-hidden="true"><use href="#i-grid"/></svg><span>Keyboard shortcuts</span><kbd aria-hidden="true">?</kbd></button>
@@ -184,6 +190,7 @@
     </div>
     <input type="file" id="picker" multiple accept=".csv,.txt,.xlsx,.xlsm,.xlsb,.xls,.msg" hidden>
     <ul class="pending" id="pending" aria-live="polite"></ul>
+    <section class="card rsvcard" id="rsvCard" aria-labelledby="h-rsv" hidden></section>
     <h3 class="impgrp"><span class="tabn" aria-hidden="true">1</span>The four Genesys exports</h3>
     <div class="slots" id="slots"></div>
     <h3 class="impgrp"><span class="tabn" aria-hidden="true">2</span>Attendance</h3>
@@ -200,7 +207,7 @@
     <input type="file" id="upRepPick" accept=".csv,.txt,.xlsx,.xlsm,.xlsb" hidden>
     <div class="next">
       <p class="hint" id="importNote"></p>
-      <button class="btn primary" id="toReview">Continue to Review<svg width="16" height="16" aria-hidden="true"><use href="#i-chevr"/></svg></button>
+      <button class="btn primary" id="toReview">Continue to Build<svg width="16" height="16" aria-hidden="true"><use href="#i-chevr"/></svg></button>
     </div>
     </div>
     <aside class="impside" aria-label="Import status">
@@ -234,7 +241,7 @@
         <div class="chkmain"><div class="chksum" id="checksSum" aria-live="polite"></div><div class="chktiles" id="checksTiles" role="group" aria-label="Show one group"></div><div id="checksBody"></div></div>
         <aside class="chkside"><section class="card readycard" id="readyCard" aria-labelledby="h-ready"></section></aside>
       </div>
-      <div class="next"><button class="btn ghost" data-go="import"><svg width="16" height="16" aria-hidden="true"><use href="#i-chevl"/></svg>Back to Import</button><span class="spacer"></span><button class="btn primary" data-go="export">Continue to Export<svg width="16" height="16" aria-hidden="true"><use href="#i-chevr"/></svg></button></div>
+      <div class="next"><button class="btn ghost" data-go="import"><svg width="16" height="16" aria-hidden="true"><use href="#i-chevl"/></svg>Back to Import</button><span class="spacer"></span><button class="btn primary" data-go="export">Continue to Build<svg width="16" height="16" aria-hidden="true"><use href="#i-chevr"/></svg></button></div>
     </div>
 
     <div role="tabpanel" id="p-people" aria-labelledby="t-people" class="view" style="gap:12px" hidden>
@@ -245,6 +252,7 @@
           <button data-f="table" aria-pressed="false" title="Table, to edit many people at once"><svg width="16" height="16" aria-hidden="true"><use href="#i-rows"/></svg>Table</button>
         </div>
         <span class="spacer"></span>
+        <button class="btn sm" id="rosterFix" title="Everything wrong with the roster, with its evidence: the sure fixes in one click, the others one by one">Fix the roster <span class="badge" id="bRosterFix" hidden></span></button>
         <button class="btn sm" id="addPerson">Add person</button>
         <button class="btn sm" id="importRoster" title="A roster file, or HR's hire dates, a workbook or their email (.msg): then only the joining dates change">Import roster</button>
         <button class="btn sm" id="exportRoster">Export roster</button>
@@ -260,6 +268,7 @@
           <div class="seg" id="rseg" role="group" aria-label="Filter people">
           <button data-f="all" aria-pressed="true">All</button>
           <button data-f="inactive" aria-pressed="false">Inactive</button>
+          <button data-f="resigned" aria-pressed="false">Resigned people</button>
           <button data-f="sys" aria-pressed="false">Has system name</button>
           <button data-f="noid" aria-pressed="false">Missing ID</button>
           <button data-f="nomatch" aria-pressed="false">Not in exports</button>
@@ -340,10 +349,11 @@
   <section class="view" id="v-export" aria-labelledby="h-export" hidden>
     <div class="viewhead">
       <div>
-        <h2 class="vt" id="h-export">Export</h2>
-        <p>Build the monthly report, the incentive data workbook and Smart-Link's attendance file. They are formula-driven, so a change in Excel updates every table.</p>
+        <h2 class="vt" id="h-export">Build the month</h2>
+        <p>Build the monthly report, the incentive data workbook and Smart-Link's attendance file, all at once or one by one. They are formula-driven, so a change in Excel updates every table.</p>
       </div>
     </div>
+    <section class="card buildall" id="baCard" aria-labelledby="h-ba"><div class="bahead"><div><h2 id="h-ba">Build all</h2><p class="hint" id="baNote"></p></div><button class="btn primary lg" id="buildAll" disabled><svg width="18" height="18" aria-hidden="true"><use href="#i-down"/></svg>Build all</button></div><ul class="bawhat" id="baWhat"></ul></section>
     <div class="card success" id="success" hidden></div>
     <section class="card upcard repcard" id="repCard" aria-labelledby="h-rep" hidden></section>
     <div class="grid2">
@@ -362,6 +372,10 @@
       <div class="incgrid"><div><h2 style="margin:0">Incentive data workbook</h2><div class="fname-big" id="incName"></div><p class="hint" id="incNote"></p></div>
         <div style="display:grid;gap:8px;justify-items:end"><button class="btn primary lg" id="buildInc" disabled>Build incentive file</button><button class="btn sm" id="histAdd" disabled>Add this month to the history</button></div></div>
       <div class="sheets" id="incSheets" style="margin-top:12px"></div>
+    </div>
+    <div class="card" id="mciCard">
+      <div class="incgrid"><div><h2 style="margin:0">Incentive workbook for higher management</h2><div class="fname-big" id="mciName"></div><p class="hint" id="mciNote"></p></div>
+        <div style="display:grid;gap:8px;justify-items:end"><button class="btn lg" id="buildMci" disabled>Build the workbook</button></div></div>
     </div>
     <div class="card" id="slCard">
       <div class="incgrid"><div><h2 style="margin:0">Smart-Link attendance</h2><div class="fname-big" id="slName"></div><p class="hint" id="slNote"></p></div>
@@ -465,9 +479,11 @@
     <div id="resultsBody"></div>
   </section>
   <section class="view ws" id="v-wfm" aria-labelledby="h-wfm" hidden>
+    <div id="wfmWk" class="wkhost" hidden></div>
     <div id="wfmBody"></div>
     <div id="wfmRb" class="rb" hidden></div>
     <div id="wfmDm" class="rb dm" hidden></div>
+    <section class="card dedstages" id="dedStages" aria-labelledby="h-dedst" hidden></section>
     <div id="wfmUpd" hidden></div>
     <div id="wfmMail"></div>
   </section>
@@ -476,6 +492,17 @@
     <div id="cycleBody"></div>
     <div id="cycMail" hidden></div>
   </section>
+  <section class="view ws" id="v-month" aria-labelledby="h-month" hidden>
+    <div class="viewhead"><div><div class="eyebrow" id="monEyebrow">The month close</div><h1 id="h-month">Month</h1><p id="monLead">The month close as lanes, one per role: your lane open, the others folded. Each step has its owner, its due day and where it stands; most tick themselves.</p></div><div class="wsbar" id="monBar"></div></div>
+    <div id="monBody"></div>
+  </section>
+  <div class="dlg" id="dMonOpen" role="dialog" aria-modal="true" aria-labelledby="h-monopen" aria-describedby="monOpenBody" hidden>
+    <div class="dlgbox">
+      <h2 id="h-monopen">Open the one-to-ones?</h2>
+      <div class="dlgbody" id="monOpenBody"></div>
+      <div class="dlgfoot"><button class="btn" id="monOpenCancel">Cancel</button><button class="btn primary" id="monOpenGo">Open the one-to-ones</button></div>
+    </div>
+  </div>
   <section class="view ws" id="v-quality" aria-labelledby="h-quality" hidden>
     <div class="viewhead"><div><div class="eyebrow" id="qEyebrow">Quality team</div><h1 id="h-quality">Quality results</h1><p>Drop the month's Final EVAL, check that every name matched, and correct any quality KPI by hand. The scorecards everywhere use these numbers straight away, until the senior manager finalizes the month.</p></div><div class="wsbar" id="qualityBar"></div></div>
     <div id="qualityBody"></div>
@@ -518,6 +545,7 @@
     <div class="field"><label class="check"><input type="checkbox" id="hideNoSched"> Leave out people with no schedule</label><small>Someone the month's Schedule export has no day for, and with no attendance, is left out of every sheet and every Excel export (the roster keeps them). On by default.</small></div>
     <div class="field"><span class="lbl" id="l-db">Deduction scope: brands</span><div class="chips" id="dedBrands" role="group" aria-labelledby="l-db"></div><small>Only these brands are listed in the Deduction sheet. Default Virgin.</small></div>
     <div class="field"><span class="lbl" id="l-dt">Deduction scope: teams</span><div class="chips" id="dedTeams" role="group" aria-labelledby="l-dt"></div><small>Default CC (Customer Care).</small></div>
+    <div class="field"><span class="lbl" id="l-dr">Deduction: no attendance sheet</span><div class="chips" id="dedRuleTeams" role="group" aria-labelledby="l-dr"></div><small>Every month, these teams' days in the deduction file are Attend Sunday to Thursday and OFF Friday and Saturday, with the corrections made for them on top; their people are listed even with no sheet. Default MG (Management Group).</small></div>
     <div class="field"><span class="lbl" id="l-dp">Deduction period</span><div class="dedper" role="group" aria-labelledby="l-dp"><label>From day <input type="number" id="dedFrom" min="1" max="31" step="1" inputmode="numeric"> of the month before</label><label>to day <input type="number" id="dedTo" min="1" max="31" step="1" inputmode="numeric"> of the month</label></div><small id="dedPerHelp">The deduction email, its tables and its workbook run over these days.</small></div>
     <div class="field"><span class="lbl" id="l-inc">Incentive: 100% adherence for</span><div class="chips" id="incFull" role="group" aria-labelledby="l-inc"></div><small>Teams with no Genesys adherence that still go in the incentive Adherence tab, at 100%. Default CT.</small></div>
     <div class="field"><span class="lbl" id="l-atpl">Attendance template for</span><div class="chips" id="attTplTeams" role="group" aria-labelledby="l-atpl"></div><small>The departments whose supervisors send the attendance template (Import › Attendance templates). Everyone else, CC and SM included, comes from Genesys. Default TS, MG, CT, QA, DE, WF.</small></div>
@@ -540,11 +568,42 @@
   <div class="body" id="personBody"></div>
 </aside>
 
+<div class="dlg" id="dGive" role="dialog" aria-modal="true" aria-labelledby="h-give" aria-describedby="giveBody" hidden>
+  <div class="dlgbox">
+    <h2 id="h-give">Give the role?</h2>
+    <div class="dlgbody" id="giveBody"></div>
+    <div class="dlgfoot"><button class="btn" id="giveCancel">Cancel</button><button class="btn primary" id="giveGo">Give</button></div>
+  </div>
+</div>
+
+<div class="dlg" id="dUpdRebuild" role="dialog" aria-modal="true" aria-labelledby="h-updrebuild" aria-describedby="urDlgBody" hidden>
+  <div class="dlgbox">
+    <h2 id="h-updrebuild">Apply the corrections and build the incentive file again?</h2>
+    <div class="dlgbody" id="urDlgBody"></div>
+    <div class="dlgfoot"><button class="btn" id="urCancel">Cancel</button><button class="btn primary" id="urGo">Apply and rebuild</button></div>
+  </div>
+</div>
+
+<div class="dlg" id="dBuildAll" role="dialog" aria-modal="true" aria-labelledby="h-buildall" aria-describedby="baDlgBody" hidden>
+  <div class="dlgbox">
+    <h2 id="h-buildall">Build the whole month?</h2>
+    <div class="dlgbody" id="baDlgBody"></div>
+    <div class="dlgfoot"><button class="btn" id="baCancel">Cancel</button><button class="btn primary" id="baGo"><svg width="16" height="16" aria-hidden="true"><use href="#i-down"/></svg>Build all</button></div>
+  </div>
+</div>
+
 <div class="dlg" id="dBuild" role="dialog" aria-modal="true" aria-labelledby="h-build" aria-describedby="buildDlgBody" hidden>
   <div class="dlgbox">
     <h2 id="h-build">Build the monthly workbook?</h2>
     <div class="dlgbody" id="buildDlgBody"></div>
     <div class="dlgfoot"><button class="btn" id="buildCancel">Cancel</button><button class="btn primary" id="buildGo"><svg width="16" height="16" aria-hidden="true"><use href="#i-down"/></svg>Build the workbook</button></div>
+  </div>
+</div>
+<div class="dlg" id="dUndo" role="dialog" aria-modal="true" aria-labelledby="h-undo" aria-describedby="uhDlgBody" hidden>
+  <div class="dlgbox">
+    <h2 id="h-undo">Someone else changed this</h2>
+    <div class="dlgbody" id="uhDlgBody"></div>
+    <div class="dlgfoot"><button class="btn" id="uhKeep">Keep Their Change</button><button class="btn" id="uhAnyway">Undo Anyway</button></div>
   </div>
 </div>
 <div class="dlg" id="dFinal" role="dialog" aria-modal="true" aria-labelledby="h-final" aria-describedby="finalDlgBody" hidden>
@@ -555,17 +614,16 @@
   </div>
 </div>
 
-<div class="dlg" id="dNames" role="dialog" aria-modal="true" aria-labelledby="h-names" aria-describedby="namesDlgBody" hidden>
-  <div class="dlgbox">
-    <h2 id="h-names">Use the Genesys names as the names?</h2>
-    <div class="dlgbody" id="namesDlgBody"></div>
-    <div class="dlgfoot"><button class="btn" id="namesCancel">Cancel</button><button class="btn primary" id="namesGo">Use the Genesys names</button></div>
-  </div>
-</div>
 
 <aside class="drawer panel" id="dLink" role="dialog" aria-modal="true" aria-labelledby="h-link" hidden>
   <header><div><h2 id="h-link">Link a name</h2><div class="sub" id="linkSub"></div></div><button class="btn ghost icon" data-close aria-label="Close"><svg><use href="#i-x"/></svg></button></header>
   <div class="body" id="linkBody"></div>
+</aside>
+
+<aside class="drawer xwide" id="dRoster" role="dialog" aria-modal="true" aria-labelledby="h-roster" hidden>
+  <header><div><h2 id="h-roster">Fix the roster</h2><div class="sub" id="rfSub"></div></div><button class="btn ghost icon" data-close aria-label="Close"><svg><use href="#i-x"/></svg></button></header>
+  <div class="body" id="rfBody"></div>
+  <footer><span class="spacer"></span><button class="btn" data-close>Close</button></footer>
 </aside>
 
 <aside class="drawer xwide" id="dMatch" role="dialog" aria-modal="true" aria-labelledby="h-match" hidden>
@@ -684,6 +742,7 @@
         <li><b>Steps</b> (Supervisors, Quality): each step is one line; the next one opens by itself, and the bar above them says how many are done and takes you to the next.</li>
         <li><b>Tables</b>: the copy button in a card's header copies its table for Excel or Outlook (on Team, every agent shown, every page); the search button filters the rows of a long table; a click on a National ID copies it.</li>
         <li><b>Typing in a table</b> (Quality, Results, the supervisors' scorecard): Enter saves and goes down a row, ↑ and ↓ move, Esc puts the value back; the cursor stays where you are while the page saves. On Quality, paste a whole column from Excel into the first box: it is saved as one change.</li>
+        <li id="helpUndo" hidden><b>Undo and Redo</b>: the two arrows before Refresh data (in the account menu on a phone), or <kbd>Ctrl</kbd> <kbd>Z</kbd> and <kbd>Ctrl</kbd> <kbd>Y</kbd> (<kbd>⌘</kbd> <kbd>Z</kbd> and <kbd>⌘</kbd> <kbd>Shift</kbd> <kbd>Z</kbd> on a Mac). They keep your last 50 changes in this tab, until you reload or sign out; point at one to read what it puts back. In a box you are typing in, <kbd>Ctrl</kbd> <kbd>Z</kbd> undoes the typing. If someone else changed the same thing since, you are asked first; a final month and a save still waiting for Try again are not undone.</li>
         <li><b>Results</b>: <b>Show</b> narrows the list (not eligible, decided or changed by hand, no earned SR, below the target); tick agents to decide their eligibility together (each change is logged, with Undo) or to copy their names or National IDs.</li>
       </ul>
     </section>
@@ -708,7 +767,7 @@
         <li>Check <b>Preview</b>, then press <b>Build Excel</b>.</li>
         <li>Performance (optional): export the <b>Agent Performance Summary</b> a second time with every column (Answered, Handle, Avg Handle, Avg Talk, Avg Hold, Avg ACW, Held, Transferred, Outbound) and drop it on Import. <b>Preview</b> then shows each employee's performance with team totals and a sortable table (green at least 15% better than the team, red at least 15% worse), and each person's page compares them with their team. Times are weighted the way Genesys works them out. Exports of past months go to the history, so the person's chart can show answered, handle time, hold, ACW and transfer rate by month. An export with only voice also gives the AHT.</li>
         <li>Workforce and exceptions: with the Schedule and Agent Status Timeline in, every scheduled day of the month is judged with the same rules as the Daily WFM &amp; Performance Review (late after 0 min, no sign-on after 180 min, short of shift from 15 min, adherence 95%, AHT ceiling 2:30, high hold 45 s, at least 5 calls; leave days left out) and added up per employee: shifts, worked, no sign-on, late sign-ons and minutes, short of shift, break changes, time signed on, occupancy, conformance and exceptions. <b>Preview</b> shows the totals by team, the priority follow-up list with reasons and a sortable table; each person's page lists their days one by one. Late first call, calls under 10 s, longest calls and dropped calls need the daily Interactions export, so they stay in the daily email.</li>
-        <li>Build the incentive data workbook too (<b>Export › Build incentive file</b>). Both files are filled in, including attendance and tardy minutes. The incentive file is kept with the shared data for the senior manager, who sends the incentive email to the champions from <b>Supervisors › Incentive email</b> (for review, then final); build it again after corrections and the senior manager's page takes the newer one.</li>
+        <li>Build the incentive data workbook too (<b>Build › Build incentive file</b>). Both files are filled in, including attendance and tardy minutes. The incentive file is kept with the shared data for the senior manager, who sends the incentive email to the champions from <b>Supervisors › Incentive email</b> (for review, then final); build it again after corrections and the senior manager's page takes the newer one.</li>
         <li>On <b>WFM team › Emails › Deduction and absences</b>, pick For review and where the numbers come from: <b>Shared month</b> (with the supervisors' attendance corrections) or <b>This build</b>. Use <b>Copy for Outlook</b> and paste into a new email, or <b>Download .eml</b> and open it in Outlook. The data sent for review is remembered. The WFM manager sends the same emails from the same place, from the shared month. The attachment (<b>Save attachment</b>) is one workbook with the Attendance Report and the Monthly Deduction; the emails' workbooks carry no National IDs.</li>
         <li>Everything you drop on Import is kept (<b>Import › Saved uploads</b>), so signing out loses nothing: the month is back in Build when you sign in again. Pick a month there to load it, move a file to another month, replace or delete it.</li>
         <li>On vacation? The WFM manager ticks your name on the WFM team page (Vacation cover) and has your tabs until you are back; when the manager is away, you tick theirs.</li>
@@ -725,8 +784,8 @@
       <h3>Getting each export from Genesys Cloud</h3>
       <p>A number shows as – or "not found" when the person is not in that export. Export for the whole month, for every team you report on, and drop the files together. Menu names can differ slightly with your Genesys version or permissions.</p>
       <div class="tablewrap gxtab"><table><thead><tr><th>Export</th><th>Where in Genesys Cloud</th><th>Settings</th><th>Fills</th></tr></thead><tbody>
-        <tr><td><b>Schedule</b> (activities)</td><td>Admin › Workforce Management › Schedules, open the schedule, <b>Export › Activities</b></td><td>Every schedule that touches the month (schedules run 4 or 5 weeks, so usually two), for every business unit: Virgin, FRiENDi, FRiENDi Pay. Teams that are not scheduled in WFM never appear.</td><td>Sched. / Actual / Diff, deduction, conformance, no sign-on, late sign-on, short of shift, break changes</td></tr>
-        <tr><td><b>Agent Status Timeline</b></td><td>Analytics Workspace › Agent Status Summary view, <b>Export › Agent Status Timeline Details</b></td><td>The month, all agents. One month per export.</td><td>Actual minutes, first sign-on, time signed on, occupancy</td></tr>
+        <tr><td><b>Schedule</b> (activities)</td><td>Admin › Workforce Management › Schedules, open the schedule, <b>Build › Activities</b></td><td>Every schedule that touches the month (schedules run 4 or 5 weeks, so usually two), for every business unit: Virgin, FRiENDi, FRiENDi Pay. Teams that are not scheduled in WFM never appear.</td><td>Sched. / Actual / Diff, deduction, conformance, no sign-on, late sign-on, short of shift, break changes</td></tr>
+        <tr><td><b>Agent Status Timeline</b></td><td>Analytics Workspace › Agent Status Summary view, <b>Build › Agent Status Timeline Details</b></td><td>The month, all agents. One month per export.</td><td>Actual minutes, first sign-on, time signed on, occupancy</td></tr>
         <tr><td><b>Agent Performance Summary</b> (AHT)</td><td>Analytics Workspace › Agents Performance Summary view, <b>Export</b></td><td>The month, Media Type voice, columns Interval Start, Media Type, Agent Name, Avg Handle.</td><td>AHT, the AHT sheet, the AHT KPI</td></tr>
         <tr><td><b>Agent Performance</b> (all columns)</td><td>The same view, <b>Export</b> with Include all columns</td><td>The month. Keep Answered, Handle, Avg Handle, Avg Talk, Avg Hold, Avg ACW, Total Talk, Total Hold, Total ACW, Held, Transferred, Outbound and Alert - No Answer. Voice only also fills AHT.</td><td>Performance in Preview and on each person's page, occupancy, high hold, no-answer alerts</td></tr>
         <tr><td><b>Monthly Adherence</b></td><td>The adherence export you use today (one column per day)</td><td>The whole month, every team.</td><td>Daily adherence, Adherence Avr., days under target</td></tr>
@@ -748,7 +807,7 @@
       <h3>Roles and pages</h3>
       <ul>
         <li><b>Supervisor › Team</b>: their own agents (the roster's Supervisor column), the team's average of every KPI (their own KPIs as a supervisor), their supervisor scorecard, a one-to-one board, the month's attendance (counted from Genesys for CC and SM, from the supervisor's attendance template for TS, MG, CT, QA, DE and WF; only the supervisor can correct a day), the agents waiting for their approval, and <b>Finish my team</b>, which tells the senior manager in the tool and makes an email draft to him. It stays grey until every agent's one-to-one is done. The one-to-one: arrange it; an agent with an account fills in their part on their own page (what was discussed, the root cause, their comments, actions, the next review date) and sends it; the supervisor reads it, accepts or rejects it with a final comment and sends the final back; only then does the agent sign. For an agent without an account the supervisor fills in the form when they meet. Supervisors do not see the incentive amounts.</li>
-        <li><b>Senior manager › Supervisors › Month close</b>: the month in eight numbered steps, in the order they are done: 1 the incentive data for review to the champions; 2 the results on the agents' pages; 3 the one-to-one deadline and “One-to-ones are ready” (to the supervisors); 4 which supervisors have finished (a notification and a count on the page button when one does), the agents' objections and the deadline reminder (to those not finished); 5 the results for review (“Hi All”: the ID, name, final % and earned SR of everyone on the incentive list who earned it, with the same table as an Excel file), with the <b>incentive list</b> under it: who is on this email and the final form, in order, with the names as the tool has them (add or remove people there); 6 Finalize on Results; 7 the final result form (the senior manager's own form: everyone on the incentive list with their final % and earned SR, the month's total and the table the VP, HR Director, Finance Director and CEO sign, as an email and as the same Excel form); 8 the final incentive data. After the steps: the supervisors' results and scorecards (team averages, one-to-ones by the deadline, the quality team's leader items, or items typed by hand), then what is set once (the scorecard, the email addresses, the due days). <b>Incentive email</b> (the page's other tab, and steps 1 and 8): the incentive data email to the champions, for review (with the review deadline) and then final, with the same body as always (what changed since the review is shown to the sender to check, not in the email). The attachment is the incentive file the WFM analysts built (WFM team › Export › Build incentive file), kept with the shared data and shown here by itself, without the National IDs; an edited file can be dropped there instead. Copy for Outlook or Download .eml, as on the WFM team's Emails. The emails carry no logo or name: Outlook adds your signature. <b>Results</b>: every agent; the senior manager decides who is eligible against the rules and finalizes the month.</li>
+        <li><b>Senior manager › Supervisors › Month close</b>: the month in eight numbered steps, in the order they are done: 1 the incentive data for review to the champions; 2 the results on the agents' pages; 3 the one-to-one deadline and “One-to-ones are ready” (to the supervisors); 4 which supervisors have finished (a notification and a count on the page button when one does), the agents' objections and the deadline reminder (to those not finished); 5 the results for review (“Hi All”: the ID, name, final % and earned SR of everyone on the incentive list who earned it, with the same table as an Excel file), with the <b>incentive list</b> under it: who is on this email and the final form, in order, with the names as the tool has them (add or remove people there); 6 Finalize on Results; 7 the final result form (the senior manager's own form: everyone on the incentive list with their final % and earned SR, the month's total and the table the VP, HR Director, Finance Director and CEO sign, as an email and as the same Excel form); 8 the final incentive data. After the steps: the supervisors' results and scorecards (team averages, one-to-ones by the deadline, the quality team's leader items, or items typed by hand), then what is set once (the scorecard, the email addresses, the due days). <b>Incentive email</b> (the page's other tab, and steps 1 and 8): the incentive data email to the champions, for review (with the review deadline) and then final, with the same body as always (what changed since the review is shown to the sender to check, not in the email). The attachment is the incentive file the WFM analysts built (WFM team › Build › Build incentive file), kept with the shared data and shown here by itself, without the National IDs; an edited file can be dropped there instead. Copy for Outlook or Download .eml, as on the WFM team's Emails. The emails carry no logo or name: Outlook adds your signature. <b>Results</b>: every agent; the senior manager decides who is eligible against the rules and finalizes the month.</li>
         <li><b>WFM</b>: Analytics by team, brand and month; Agents with every measure and the best and worst quarter marked; Daily with the stored days; <b>Report builder</b> (the WFM analysts: the day's exports, MC Leaders, the WFM Daily Review); <b>Daily emails</b> (the WFM manager: the four brand emails to send); Interactions from the interactions export; Emails with the deduction and absences emails (the WFM manager). The senior manager and the analysts read the rest of the page.</li>
         <li><b>Team page</b> for the senior manager, the WFM team and the admin: every team; the agents ranked lowest first (adherence, final %, exceptions, absence or tardiness), with a name search and the supervisor under each name.</li>
         <li><b>Quality team › Quality</b>, in six numbered steps: the EVAL template with IDs, the Final EVAL, the names, the DRC-CSAT, the check, the accepted objections. Drop the Final EVAL; Call QA fills Quality Observations (CT: the Final Score), critical errors are kept (an attitude error stops the incentive), the Leaders sheet scores the team leads. Any quality KPI can be corrected by hand until the month is final; each change is logged.</li>
@@ -803,7 +862,7 @@
     </section>
     <section>
       <h3>Your data</h3>
-      <p>Export files are read on your computer and never sent anywhere. What is kept: the roster, the months' results (one row per agent), the quality numbers, the forms and signatures, day totals of the daily data and of the interactions export (never the callers' numbers), the month's Genesys exports and attendance sheets as you dropped them (WFM team › Import › Saved uploads), so signing out loses nothing, and every workbook built (Export › Saved workbooks); only the WFM team opens them. A plain copy of a workbook goes to MC Data › MC Reports only when chosen in the build dialog: that copy is not locked. With the shared folder it is kept there, locked; otherwise in this browser on this computer. Use Export roster for a backup copy of the roster. The WFM team and admins export everything to one file locked with a password, and import it back, on <b>WFM team › Data</b>; accounts and passwords are never in it.</p>
+      <p>Export files are read on your computer and never sent anywhere. What is kept: the roster, the months' results (one row per agent), the quality numbers, the forms and signatures, day totals of the daily data and of the interactions export (never the callers' numbers), the month's Genesys exports and attendance sheets as you dropped them (WFM team › Import › Saved uploads), so signing out loses nothing, and every workbook built (Build › Saved workbooks); only the WFM team opens them. A plain copy of a workbook goes to MC Data › MC Reports only when chosen in the build dialog: that copy is not locked. With the shared folder it is kept there, locked; otherwise in this browser on this computer. Use Export roster for a backup copy of the roster. The WFM team and admins export everything to one file locked with a password, and import it back, on <b>WFM team › Data</b>; accounts and passwords are never in it.</p>
     </section>
   </div>
 </aside>

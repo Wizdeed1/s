@@ -11,6 +11,11 @@ const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 // ============================================================ small helpers
 const normSpace = s => String(s ?? '').replace(/[ ​‎‏﻿]/g, ' ').replace(/\s+/g, ' ').trim();
+/** an agent's name as the Genesys exports write it, without the mark Genesys adds when someone has left ("Sara K. (Inactive)",
+    "(Deleted)"): the same person as before, so their rows join the rest of their data (HR keeps it) */
+const agentName = s => normSpace(String(s ?? '').replace(/\s*\((inactive|deleted)\)\s*$/i, ''));
+/** Genesys marked this name as someone who has left ("(Inactive)", "(Deleted)") */
+const leftMark = s => /\((inactive|deleted)\)\s*$/i.test(String(s ?? ''));
 const normName = s => normSpace(s).toLowerCase();
 const isBlank = v => v == null || (typeof v === 'string' && normSpace(v) === '');
 const cellStr = v => (v instanceof Date ? v.toISOString().slice(0, 10) : normSpace(v));
@@ -648,7 +653,7 @@ function parseGenesysAdhMulti(rows, today) {
   const people = rows.slice(h + 1).filter(r => r && !isBlank(r[nc]) && !/^total$/i.test(normSpace(r[nc]))).map(r => {
     const byMonth = {};
     for (const c of cols) { if (!byMonth[c.key]) byMonth[c.key] = []; byMonth[c.key].push([c.day, r[c.i]]); }
-    return { name: normSpace(r[nc]), days: byMonth[def.y + '-' + def.m] || [], byMonth };
+    return { name: agentName(r[nc]), ...(leftMark(r[nc]) ? { left: true } : {}), days: byMonth[def.y + '-' + def.m] || [], byMonth };
   });
   return { kind: 'adhGenesys', people, multi: true, months, month: { y: def.y, m: def.m } };
 }
@@ -658,7 +663,7 @@ function parseGenesysAdh(rows) {
   if (h < 0) return parseGenesysAdhMulti(rows);
   const hdr = rows[h].map(cellStr); const nc = hdr.findIndex(x => /agent\s*name/i.test(x));
   const dayCols = hdr.map((x, i) => { const m = x.match(re); return m ? [i, +m[1]] : null; }).filter(Boolean);
-  const people = rows.slice(h + 1).filter(r => r && !isBlank(r[nc])).map(r => ({ name: normSpace(r[nc]), days: dayCols.map(([i, d]) => [d, r[i]]) }));
+  const people = rows.slice(h + 1).filter(r => r && !isBlank(r[nc])).map(r => ({ name: agentName(r[nc]), ...(leftMark(r[nc]) ? { left: true } : {}), days: dayCols.map(([i, d]) => [d, r[i]]) }));
   return { kind: 'adhGenesys', people };
 }
 
@@ -668,7 +673,7 @@ function parseAHT(rows) {
   const hdr = rows[h].map(cellStr);
   const nc = hdr.findIndex(x => /^agent\s*name$/i.test(x)), ac = hdr.findIndex(x => /avg\.?\s*handle|^aht$/i.test(x));
   const mc = hdr.findIndex(x => /media\s*type/i.test(x)), sc = hdr.findIndex(x => /interval\s*start/i.test(x));
-  const people = rows.slice(h + 1).filter(r => r && !isBlank(r[nc])).map(r => ({ name: normSpace(r[nc]), sec: ahtSeconds(r[ac]), media: mc >= 0 ? normSpace(r[mc]).toLowerCase() : '' }));
+  const people = rows.slice(h + 1).filter(r => r && !isBlank(r[nc])).map(r => ({ name: agentName(r[nc]), ...(leftMark(r[nc]) ? { left: true } : {}), sec: ahtSeconds(r[ac]), media: mc >= 0 ? normSpace(r[mc]).toLowerCase() : '' }));
   let month = null;
   if (sc >= 0) for (const r of rows.slice(h + 1)) { const p = parseHeaderDate(String(r[sc] ?? '').split(' ')[0]); if (p && p.y) { month = { y: p.y, m: p.m }; break; } }
   return { kind: 'aht', people, month };
@@ -777,9 +782,33 @@ function parseSchedule(rows) {
     if (!st) continue;
     let en = c.el >= 0 ? parseLocalDT(r[c.el]) : null; if (!en) en = parseLocalDT(r[c.end]);
     const mins = +normSpace(r[c.len]) || 0;
-    segs.push({ name: normSpace(r[c.name]), code: normSpace(r[c.code]), s: st.t, e: st.dateOnly ? null : (en ? en.t : st.t + mins * 60000), full: !!st.dateOnly, mins });
+    segs.push({ name: agentName(r[c.name]), ...(leftMark(r[c.name]) ? { left: 1 } : {}), code: normSpace(r[c.code]), s: st.t, e: st.dateOnly ? null : (en ? en.t : st.t + mins * 60000), full: !!st.dateOnly, mins });
   }
   return { kind: 'schedule', segs, agents: [...new Set(segs.map(x => x.name))] };
+}
+/** A fingerprint (door) report: Name, No., Date/Time, Location ID, one punch a row (the SM team's attendance). Returns
+    { kind: 'punches', punches: [{ name, no, t }], agents, first, last } (t: the local time in UTC terms, as the exports are read;
+    first, last: the first and last day keys), or null. */
+function parsePunches(rows) {
+  const h = headerRow(rows, r => r.some(x => /^name$/i.test(x)) && r.some(x => /^date\s*\/?\s*time$/i.test(x)) && r.some(x => /^(no\.?|location\s*id|emp\.?\s*no\.?|employee\s*no\.?)$/i.test(x)));
+  if (h < 0) return null;
+  const hdr = rows[h].map(cellStr), col = re => hdr.findIndex(x => re.test(x));
+  const c = { name: col(/^name$/i), no: col(/^(no\.?|emp\.?\s*no\.?|employee\s*no\.?)$/i), t: col(/^date\s*\/?\s*time$/i) };
+  const punches = []; let first = 0, last = 0;
+  for (const r of rows.slice(h + 1)) {
+    if (!r || isBlank(r[c.name])) continue;
+    const raw = r[c.t], st = raw instanceof Date ? { t: Date.UTC(raw.getFullYear(), raw.getMonth(), raw.getDate(), raw.getHours(), raw.getMinutes(), raw.getSeconds()) } : typeof raw === 'number' ? { t: Math.round((raw - 25569) * 86400000) } : parseLocalDT(raw);
+    if (!st || !Number.isFinite(st.t)) continue;
+    const dk = dayKey(st.t); if (!first || dk < first) first = dk; if (dk > last) last = dk;
+    punches.push({ name: normSpace(r[c.name]), no: c.no >= 0 ? normSpace(r[c.no]) : '', t: st.t });
+  }
+  return punches.length ? { kind: 'punches', punches, agents: [...new Set(punches.map(x => x.name))], first, last } : null;
+}
+/** the month most of a fingerprint report's punches are in (a report runs to the next month's first day) -> {y, m}, or null */
+function punchMonth(data) {
+  const n = new Map(); for (const x of (data && data.punches) || []) { const t = new Date(x.t), k = t.getUTCFullYear() * 100 + t.getUTCMonth() + 1; n.set(k, (n.get(k) || 0) + 1); }
+  const top = [...n].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+  return top ? { y: Math.floor(top[0] / 100), m: top[0] % 100 } : null;
 }
 function parseTimeline(rows) {
   const h = headerRow(rows, r => r.some(x => /^agent\s*name$/i.test(x)) && r.some(x => /primary\s*status/i.test(x)) && r.some(x => /^duration$/i.test(x)));
@@ -794,7 +823,7 @@ function parseTimeline(rows) {
     let e = null; const ds = durSec(r[c.dur]);
     if (ds != null) e = st.t + ds * 1000; else { const en = parseLocalDT(r[c.et]); if (en) e = en.t; }
     if (e == null) continue;
-    segs.push({ name: normSpace(r[c.name]), status: normSpace(r[c.status]), s: st.t, e });
+    segs.push({ name: agentName(r[c.name]), ...(leftMark(r[c.name]) ? { left: 1 } : {}), status: normSpace(r[c.status]), s: st.t, e });
   }
   return { kind: 'timeline', segs, month, agents: [...new Set(segs.map(x => x.name))] };
 }
@@ -838,6 +867,9 @@ function computeDaily(schedDets, tlDets, Y, M) {
    Per agent and shift day: scheduled minutes, shift start/end, leave or excuse codes, break changes, time signed on
    (any status but Offline, from 2 hours before the shift to 2 hours after it) and the first sign-on. */
 const DR_LEAVE = /leave|holiday|day\s*off/i, DR_EXCUSED = /tardy|excuse/i, DR_WORKING = /on queue|available|break|meal|meeting|training|off queue|update break/i;
+// the WFM's exceptions at a shift's start (Tardy - PC Loading, Tardy - PC Shortage, Excuse, Exceptions): their minutes come off the late
+// minutes of the attendance count (judgeDay with T.lateGrace); an Excuse counts up to 180 minutes a day
+const DR_EXC_START = /tardy|excuse|exception/i, EXCUSE_MAX = 180;
 function computeDayReview(schedDets, tlDets, Y, M) {
   const ND = daysIn(Y, M), first = Y * 10000 + M * 100 + 1, last = Y * 10000 + M * 100 + ND, H2 = 2 * 3600000;
   const byAgent = new Map();
@@ -860,14 +892,30 @@ function computeDayReview(schedDets, tlDets, Y, M) {
     const L = tl.get(k) || [], res = [];
     for (const D of days.values()) {
       if (D.dk < first || D.dk > last) continue;
-      const o = { day: D.dk % 100, sched: 0, leave: '', excused: '', start: null, end: null, brk: 0, brkMin: 0, logged: 0, firstOn: null };
+      const o = { day: D.dk % 100, sched: 0, leave: '', excused: '', start: null, end: null, brk: 0, brkMin: 0, logged: 0, firstOn: null }, exc = [];
       for (const x of D.segs) {
         const c = x.code || '';
+        if (!x.full && DR_EXC_START.test(c) && !DR_LEAVE.test(c)) exc.push(x);
         if (DR_LEAVE.test(c)) { o.leave = o.leave || c; continue; }
         if (DR_EXCUSED.test(c)) { o.excused = o.excused || normSpace(c); continue; }
         if (/update break/i.test(c)) { o.brk++; o.brkMin += x.mins || 0; }
         o.sched += x.mins || 0;
         if (!x.full && DR_WORKING.test(c)) { if (o.start == null || x.s < o.start) o.start = x.s; const e = x.e ?? x.s; if (o.end == null || e > o.end) o.end = e; }
+      }
+      // an exception that opens the shift (a Tardy - PC Loading at the start, then On Queue): the shift's scheduled start is the
+      // exception's (start0), and its minutes, with any exceptions straight after it, are excAt
+      if (!o.leave && o.start != null && exc.length) {
+        exc.sort((a, b) => a.s - b.s);
+        if (exc[0].s < o.start) {
+          let t = exc[0].s, m = 0, ex = 0;
+          for (const x of exc) {
+            if (Math.abs(x.s - t) > 60000) break;
+            const mins = x.mins || Math.round(((x.e ?? x.s) - x.s) / 60000);
+            if (/excuse/i.test(x.code)) { const k = Math.min(mins, Math.max(0, EXCUSE_MAX - ex)); ex += k; m += k; } else m += mins;
+            t = x.e ?? x.s;
+          }
+          o.start0 = exc[0].s; o.excAt = m;
+        }
       }
       if (!o.leave && o.start != null) {
         const w0 = o.start - H2, w1 = (o.end ?? o.start) + H2; let sec = 0;
@@ -885,11 +933,23 @@ function computeDayReview(schedDets, tlDets, Y, M) {
 function judgeDay(o, adh, T) {
   if (o.leave) return { day: o.day, leave: o.leave };
   if (!(o.sched > 0)) return { day: o.day, none: true };
+  if (o.punch != null) {   // a fingerprint report: they came; late from their first punch against the shift's start
+    const r = { day: o.day, sched: o.sched, logged: o.logged || 0, adh, start: o.start, firstOn: o.punch, punch: true };
+    // whole minutes past the start, the seconds dropped, as the WFM counts a punch (14:07:36 against 14:00 is 7 minutes late)
+    if (o.start != null) { const late = Math.floor((o.punch - o.start) / 60000); if (late >= T.absentAfter) { r.absent = true; return r; } if (late > T.tardyAfter) r.late = late; }
+    r.worked = true; return r;
+  }
   const logged = o.logged || 0, r = { day: o.day, sched: o.sched, logged, adh, start: o.start, firstOn: o.firstOn, brk: o.brk, brkMin: o.brkMin };
   const noAct = o.firstOn == null && logged < 10, flat = adh != null && adh <= 0.10 && logged < 10;
   r.off = adh != null && adh < 0.65 && logged >= o.sched * 0.5;
   if ((noAct || flat) && !r.off) { r.absent = true; return r; }
-  if (o.start != null && o.firstOn != null) {
+  if (o.start != null && o.firstOn != null && T.lateGrace != null) {
+    // the attendance count, as the WFM team counts a late sign-on: the whole minutes (rounded) from the shift's scheduled start to the
+    // first sign-on, less the minutes of the exceptions that open the shift; within the grace (2 minutes) it is not late
+    const s0 = o.start0 ?? o.start, raw = Math.round((o.firstOn - s0) / 60000), rem = raw - (o.start0 != null ? o.excAt || 0 : 0);
+    if (rem >= T.absentAfter && !r.off) { r.absent = true; return r; }
+    if (rem > T.lateGrace) r.late = rem; else if (raw > T.lateGrace && o.start0 != null) { r.excused = raw; r.code = o.excused || 'Exceptions'; }
+  } else if (o.start != null && o.firstOn != null) {
     const late = (o.firstOn - o.start) / 60000;
     if (late >= T.absentAfter && !r.off) { r.absent = true; return r; }
     if (Math.round(late) > T.tardyAfter) { if (o.excused) { r.excused = Math.round(late); r.code = o.excused; } else r.late = Math.round(late); }
@@ -1047,6 +1107,7 @@ function analyzeTables(name, all) {
     if (!d) { const x = parseGenesysAdh(rows); if (x) d = { kind: 'adhGenesys', data: x }; }
     if (!d) { const x = parseSchedule(rows); if (x) d = { kind: 'schedule', data: x }; }
     if (!d) { const x = parseTimeline(rows); if (x) d = { kind: 'timeline', data: x }; }
+    if (!d) { const x = parsePunches(rows); if (x) d = { kind: 'punches', data: x }; }   // a fingerprint report (the SM team's attendance)
     if (!d) { const x = parseDayBlocks(rows); if (x) d = { kind: 'attendance', data: x }; }   // a team's day-by-day workbook (the CT incentive file), never a roster
     if (!d) { const x = parseGrid(rows); if (x) d = x.kind === 'deductionSheet' ? { kind: 'ignored', msg: 'Deduction sheet - not an input' } : { kind: x.kind, data: x }; }
     if (!d) {   // a roster, or HR's joining dates: a name and a hire date with none of a roster's own columns (only the dates are taken)
@@ -1066,6 +1127,7 @@ function guessMonth(detections) {
     if ((d.kind === 'aht' || d.kind === 'timeline') && d.data.month) { const k = d.data.month.y + '-' + d.data.month.m; counts[k] = (counts[k] || 0) + 100; }
     if (d.kind === 'adhGenesys' && d.data.multi && d.data.month) { const k = d.data.month.y + '-' + d.data.month.m; counts[k] = (counts[k] || 0) + 50; }
     if (d.kind === 'perf' && d.data.month) { const k = d.data.month.y + '-' + d.data.month.m; counts[k] = (counts[k] || 0) + (d.data.months.length > 1 ? 50 : 100); }
+    if (d.kind === 'punches' && d.data) { const pm = punchMonth(d.data); if (pm) { const k = pm.y + '-' + pm.m; counts[k] = (counts[k] || 0) + 20; } }   // a fingerprint report: as an attendance sheet, never over an export
   }
   const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
   if (best) { const [y, m] = best[0].split('-').map(Number); return { y, m }; }
@@ -1189,7 +1251,7 @@ function buildModel(dets, settings, overrides = {}) {
   };
 }
 
-return { DEP_ORDER, DEP_NAMES, MON, WD, normSpace, normName, cleanId, notAPerson, cleanDate, daysIn, ymdSerial, weekday, colName, ref, round6,
+return { DEP_ORDER, DEP_NAMES, MON, WD, normSpace, normName, agentName, parsePunches, punchMonth, cleanId, notAPerson, cleanDate, daysIn, ymdSerial, weekday, colName, ref, round6,
   readZip, writeZip, crc32, readXlsx, readXlsb, parseCSV, parseHeaderDate, adhVal, ahtSeconds, normAtt, attCat, normDep, normTeam, normStatus, parseAttTemplate, ATT_TPL_MARK,
   analyzeFile, readTables, analyzeTables, parseJoining, parseJoiningText, JOIN_RE, parseDayBlocks, guessMonth, parseGenesysAdhMulti, parsePerf, perfMonth, PERF_KEYS, computeDayReview, judgeDay, reviewMonth, buildModel, personKey, nameScore, computeDaily, parseLocalDT, WORK_CODES, ACTUAL_STATUSES };
 })();

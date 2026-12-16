@@ -23,8 +23,9 @@ const RC_ROUTE = {
   joining: { l: () => 'the joining dates on the roster (you see every change first)', can: () => isBuilder() },
   distribution: { l: () => 'the Teams Distribution (you see who moves first)', can: () => isBuilder() },
   inter: { l: () => 'WFM team › Interactions', can: () => canInter() },
-  rb: { l: () => 'WFM team › Report builder', can: () => canDailyTool() },
-  scorecards: { l: () => 'Settings › Scorecards (typed there: this file is not read)', can: () => isBuilder() },
+  rb: { l: () => 'WFM team › Daily run', can: () => canDailyTool() },
+  scorecards: { l: () => 'Settings › Scorecards: every role\'s KPIs, weights, bands and base, each change shown before it is applied', can: () => isBuilder() },
+  corrections: { l: k => `the corrections of ${k ? ymLabel(k) : 'the month'} (values typed by hand, who earns the incentive, Final % and earned SR)`, can: () => canKx() || canCycle() },
   logo: { l: () => 'the logo on the forms and Excel files', can: () => isBuilder() },
   rbHistory: { l: () => 'the brands\' history (read and shown first, then added)', can: () => canDailySave() },
 };
@@ -45,7 +46,7 @@ function recogSaveLearned() {
   if (state.db) queueWrite('config/recog', () => state.db.doc('config/recog').set({ fps: L, at: new Date().toISOString(), by: whoNow() })).catch(() => {});
 }
 function recogLearn(fp, kind) { if (!fp || !Recog.KINDS[kind]) return; const L = { ...recogLearned() }, cur = L[fp]; L[fp] = { kind, at: new Date().toISOString(), n: (cur && cur.kind === kind ? cur.n || 1 : 0) + 1 }; state.recogLearned = L; recogSaveLearned(); }
-function recogForget() { const keep = recogLearned(); state.recogLearned = {}; recogSaveLearned(); renderRecog(); toast('The tool forgot what you taught it about files.', { label: 'Undo', fn: () => { state.recogLearned = keep; recogSaveLearned(); renderRecog(); } }); }
+function recogForget() { const keep = recogLearned(); state.recogLearned = {}; recogSaveLearned(); renderRecog(); undoable('The tool forgot what you taught it about files.', { undo: () => { state.recogLearned = keep; recogSaveLearned(); renderRecog(); }, redo: () => { state.recogLearned = {}; recogSaveLearned(); renderRecog(); }, keys: ['config/recog'] }); }
 /** the KPI names a KPI file can have as columns (every scorecard of every set) */
 const recogKpiNames = () => [...new Set(allTeamCards().flatMap(c => (c.kpis || []).filter(x => x.src === 'file').flatMap(x => [x.name, ...(x.aliases || [])])))].filter(Boolean);
 const recogOpts = () => ({ today: new Date(), kpiNames: recogKpiNames(), learned: recogLearned() });
@@ -168,14 +169,15 @@ async function recogUse(i, route) {
     if (route === 'compare') { await cmpFiles([f], k || ''); return; }
     if (route === 'email') { if (state.ws !== 'build') setWs('build'); setStep('email'); await loadWorkbook(f); return; }
     if (route === 'incmail') { openIncMail(); await loadWorkbook(f); return; }
-    if (route === 'quality') { const ok = await tryEvalFile({ name: f.name, file: f }, null, k || undefined); if (!ok) toast(`${f.name} could not be read as the Final EVAL.`); else if (wsOfNow().includes('quality') && state.ws !== 'quality') setWs('quality'); return; }
+    if (route === 'quality') { const it = { name: f.name, file: f }, ok = await tryEvalFile(it, null, k || undefined) || await tryCsatFile(it, k || undefined) || await tryFigsFile(it, k || undefined); if (!ok) toast(`${f.name} could not be read as the Final EVAL, the CSAT results or a Month figures table.`); else if (wsOfNow().includes('quality') && state.ws !== 'quality') setWs('quality'); return; }
     if (route === 'kpi') { const notes = []; if (await tryKpiFile({ name: f.name, file: f }, notes)) { refresh(); toast(`KPI file for ${ymLabel(monthKey())}: ${notes[0].kpi}`); } else toast(`${f.name} could not be read as the KPI file.`); return; }
     if (route === 'roster') { await importRosterFile(f, { recog: x.kind }); return; }
     if (route === 'joining') { await importRosterFile(f, { recog: x.kind, join: true }); return; }
     if (route === 'distribution') { if (/\.msg$/i.test(f.name)) await importDistributionMsg(f); else { const sheets = await parseRaw(f.name, await f.arrayBuffer()), rows = (sheets[0] && sheets[0].rows) || []; showDistribution(distributionPairs(rows), f.name); } return; }
     if (route === 'inter') { await importInteractions(f); return; }
-    if (route === 'rb') { state.wfmTab = 'builder'; if (state.ws !== 'wfm') setWs('wfm'); else renderWs(); await rbAddFiles([f]); return; }
-    if (route === 'scorecards') { renderScore(); openDrawer('dScore'); return; }
+    if (route === 'rb') { state.wfmTab = 'run'; if (state.ws !== 'wfm') setWs('wfm'); else renderWs(); await rbAddFiles([f]); return; }
+    if (route === 'scorecards') { await kdefsFile(f); return; }
+    if (route === 'corrections') { if (!(await tryCorrFile({ name: f.name, file: f }, null, k || undefined))) toast(`${f.name} could not be read as corrections (a sheet called Cadence corrections with National ID, Name, What and Value).`); return; }
     if (route === 'logo') { await setLogoFile(f); return; }
     if (route === 'rbHistory') { await rbImportHistory(f); }
   } catch (e) { toast(`${f.name}: ${(e && e.message) || 'it could not be used there'}.`); }

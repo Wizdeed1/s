@@ -91,7 +91,7 @@ const KIT = [
   ['Before', '01', 'Meeting-room checklist', 'The room, the screen and the files tried the day before, and what to do when something fails.', '01 Meeting-room checklist.pdf'],
   ['Before', '02', 'Who is in the room', 'Each person\'s worry, the sentence that answers it, and the screen that proves it.', '02 Who is in the room.pdf'],
   ['Before', '03', 'Demo run sheet', 'Twenty minutes, minute by minute: what to click, what to say, and the way round each failure.', '03 Demo run sheet.pdf'],
-  ['Before', '04', 'Hard questions', 'Twenty-two questions managers ask, each with a short and true answer.', '04 Hard questions.pdf'],
+  ['Before', '04', 'Hard questions', 'Twenty-three questions managers ask, each with a short and true answer.', '04 Hard questions.pdf'],
   ['During', '05', 'Demo file', 'The tool on a made-up month: opens on any computer, no folder, no sign-in, nothing saved; every page, every role, View as and the Showcase.', '05 Cadence - Demo.html'],
   ['During', '06', 'Live drop pack', 'A spare: the month\'s four exports, made up, only if someone asks how the numbers get in.', '06 Live drop pack (made-up, Sep 2026)'],
   ['During', '07', 'Spotlight and zoom', 'S lights the part you are talking about, Z enlarges where you point, + and - change the size, Esc takes them off.', 'In the tool (admin only)'],
@@ -198,6 +198,7 @@ const QA = [
     ['Where do the KPIs come from?', 'The tool works them out itself: adherence, AHT, days under target and tardiness from the Genesys exports and the attendance; Quality Observations, FCR and Empowerment from the quality team\'s Final EVAL; DRC-CSAT is one number for the month; the month\'s figures, such as Service Level, are typed once. No KPI file is needed.'],
     ['Why does 94.96% count as 95%?', 'Percent KPIs are rounded to a whole percent before they are ranked, the same for everyone. It is a setting, and How this was counted shows it for every person.'],
     ['What if a number is wrong after the emails went out?', 'The checks run before anything is built, so most mistakes never reach an email. After that, the deduction email page takes corrections into the month\'s attendance, the month is built again, and every change is logged with a name and a time.'],
+    ['What if someone changes something by mistake?', 'Undo and Redo: everyone but the agent can put back their last 50 changes in the tab, one at a time, with the two arrows at the top or Ctrl Z. Cadence first checks that nobody else changed the same thing since, and asks if so; a final month stays locked.'],
     ['Who decides the rules?', 'The senior manager: the scorecards, the bases and who is eligible. Every change is logged, and a month is final only when the senior manager finalizes it.'],
   ]],
   ['Privacy and security', [
@@ -226,7 +227,7 @@ const QA = [
     ['What changes for supervisors?', 'Attendance: only the exceptions (late, absent, leave, days off). One-to-ones are filled from the numbers on one page, and objections are answered in the tool.'],
   ]],
 ];
-const hard = doc('Presenter only', 'Hard *questions*', 'Twenty-two questions managers ask, each with a short answer that is true today. Read the answer, then stop talking.',
+const hard = doc('Presenter only', 'Hard *questions*', 'Twenty-three questions managers ask, each with a short answer that is true today. Read the answer, then stop talking.',
   `<div class="grid2">${[QA.slice(0, 2), QA.slice(2)].map(col => `<div>${col.map(([g, L]) => `<h2>${esc(g)}</h2>${L.map(([q, a]) => `<div class="q"><b class="qq">${esc(q)}</b>${esc(a)}</div>`).join('')}`).join('')}</div>`).join('')}</div>
   <div class="box ink" style="margin-top:5mm"><p><b>When you do not know:</b> "Good question. I will check and send the answer with the follow-up email." Then write it down where they can see you do it.</p></div>`);
 

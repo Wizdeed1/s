@@ -38,8 +38,8 @@ const quiet = () => { try { localStorage.setItem('mc-today-toast:u2', '2026-11-0
   const p = await open({ id: 'u2', name: 'Noura B.', username: 'noura.b', role: 'wfm' });
   await p.waitForSelector('#wfmBody .prflow', { timeout: 30000 });
   // ---- 1. the tab
-  const g = await p.evaluate(() => { const grp = [...document.querySelectorAll('#wfmTabs .wfmgrp')].find(x => x.querySelector('[data-wt="perf"]')); return { grp: grp && grp.querySelector('small').textContent, tabs: grp && [...grp.querySelectorAll('[data-wt]')].map(x => x.dataset.wt).join(), lead: document.getElementById('wfmLead').textContent, off: document.querySelector('#wfmBar [data-prdeck]').disabled && document.querySelector('#wfmBar [data-prmail]').disabled }; });
-  ok(g.grp === 'Every week' && g.tabs === 'weekly,perf' && /Member Care Performance Review/.test(g.lead), `the tab in "${g.grp}" after Weekly commercial, with its lead`);
+  const g = await p.evaluate(() => { const grp = [...document.querySelectorAll('#wfmTabs .wfmgrp')].find(x => x.querySelector('[data-wt="wrun"]')); return { grp: grp && grp.querySelector('small').textContent, tabs: grp && [...grp.querySelectorAll('[data-wt]')].map(x => x.dataset.wt).join() + (document.querySelector('#wfmWk [data-wkdeck="perf"][aria-pressed="true"]') ? ':perf' : ''), lead: document.getElementById('wfmLead').textContent + ' ' + ((document.querySelector('#wfmWk .wkdecks') || {}).textContent || ''), off: document.querySelector('#wfmBar [data-prdeck]').disabled && document.querySelector('#wfmBar [data-prmail]').disabled }; });
+  ok(g.grp === 'Every week' && g.tabs === 'wrun:perf' && /MC Performance Review/.test(g.lead), `the Weekly run in "${g.grp}", showing the Performance Review, with what it needs`);
   ok(g.off, 'the deck and the email wait for the email');
   // ---- 2. the .msg
   const msg = path.join(out, 'MC performance Review.msg'); fs.writeFileSync(msg, msgFile(sampleBody({ extra: true })));

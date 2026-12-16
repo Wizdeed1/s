@@ -23,7 +23,7 @@ async function open(b, o = {}) {
     const at = new Date().toISOString();
     await S.db.doc(`dailymail/${d}`).set({ k: d, date: d, start: d, end: d, multi: false, at, by: 'Yousef T.', files: 3,
       brands: { postpaid: { warn: 2, kpis: [['Calls', '1,234'], ['SL', '78%']] }, virgin: { warn: 0, kpis: [['Calls', '5,210'], ['SL', '84%']] }, friendi: { warn: 0, kpis: [['Calls', '2,044'], ['SL', '91%']] }, fpay: { warn: 1, kpis: [['Tickets', '37']] } } });
-    S.wfmTab = 'emails'; S.mailSub = 'daily'; window.__mc.setWs('wfm');
+    S.wfmTab = 'run'; S.dmView = 'board'; window.__mc.setWs('wfm');   // Edition 2.0: the Daily run's Check and send, as the board
   }, DAY);
   await p.waitForSelector('#wfmDm .mboard .mcard', { timeout: 20000 });
   await p.evaluate(async d => {   // the four emails themselves, built as the analyst's drop builds them (an empty bag; the checks above are the day's summary)

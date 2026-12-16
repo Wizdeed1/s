@@ -118,7 +118,7 @@ const today = () => '2026-10-20';   // the page's clock (below): the day the lat
   await s.evaluate(() => { const sel = document.querySelector('#cycleBar [data-wsmonth]'); sel.value = '2026-08'; sel.dispatchEvent(new Event('change', { bubbles: true })); }); await s.waitForTimeout(300);   // the header's month picker drives this hidden one
   await s.waitForFunction(() => /No incentive file yet/.test(document.getElementById('srcState').textContent), null, { timeout: 15000 });
   const none = await s.evaluate(() => ({ src: document.getElementById('srcState').textContent.replace(/\s+/g, ' '), warns: document.getElementById('mailWarns').textContent }));
-  ok(/make it for Aug 2026 on WFM team › Export/.test(none.src) && /have not built the incentive file for August 2026/.test(none.warns), 'August: no incentive file yet, and where the analysts make it');
+  ok(/make it for Aug 2026 on WFM team › Build/.test(none.src) && /have not built the incentive file for August 2026/.test(none.warns), 'August: no incentive file yet, and where the analysts make it');
   await s.click('#cycleBar [data-cyctab="close"]'); await s.waitForTimeout(300);
   ok(await s.evaluate(() => !document.getElementById('cycleBody').hidden && document.getElementById('cycMail').hidden && !!document.querySelector('#cycleBody #st-increv')), 'Month close: the page as before');
 

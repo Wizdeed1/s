@@ -39,9 +39,9 @@ const ShowStory = (() => {
       ...(E.minMonths > 0 ? [{ ok: x.mon >= E.minMonths, t: `${E.minMonths} months in the job`, now: `${x.mon} months` }] : []),
     ];
     const ok = gates.every(g => g.ok);
-    return { res, gates, ok, earned: ok ? res.earned || 0 : 0, abs };
+    return { res, gates, ok, earned: ok ? Math.round(res.earned || 0) : 0, abs };   // R15: the amount keeps its decimals and is shown as whole SR
   }
-  const money = env => (env.cfg.money === 'floor' ? 'rounded down' : env.cfg.money === 'ceil' ? 'rounded up' : 'rounded');
+  const money = env => (env.cfg.money === 'floor' ? 'rounded down' : env.cfg.money === 'ceil' ? 'rounded up' : env.cfg.money === 'exact' ? 'shown' : 'rounded');
   const formula = (env, c) => `${nf(env.base)} SR × ${pctT(c.res.daysPct)} × ${pctT(c.res.finalPct)}`;
   // ---------------------------------------------------------------- the parts drawn from the count
   /** the ticket in the hero: the champion's month, its bonus counting up as it comes into view */

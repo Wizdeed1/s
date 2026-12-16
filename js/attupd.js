@@ -6,7 +6,7 @@
 // as an update), so the workbook, the final email (its list of what changed) and the agent's page follow. Undo takes them back.
 // An exception (PC loading, an excuse, a time like 4:00 PM - 4:30 PM) is kept on the day as { x: 1, exc, why }: the day stays as the
 // data has it, its lateness excused, and its minutes (or the whole day) come off the conformance deduction in every sheet.
-Object.assign(state, { updText: '', updRes: null, updFrom: '', updPick: {}, updOn: {}, updNote: '', updBusy: false });
+Object.assign(state, { updText: '', updRes: null, updFrom: '', updPick: {}, updOn: {}, updNote: '', updBusy: false, updSame: false, updDoneOpen: false });
 const canUpd = () => canWfmMail();
 const updShown = () => state.ws === 'wfm' && state.wfmTab === 'emails' && state.mailSub !== 'daily' && canUpd();
 /** the month the corrections are for: the deduction email's */
@@ -37,11 +37,19 @@ function updNow(pid, k, day) {
   if (state.ctx && monthKey() === k && state.ctx.attendance) { const a = state.ctx.attendance.get(pid); if (a) return a.days[day - 1] ?? null; }
   return undefined;
 }
+/** the one person among the choices whose name is exactly the name written (case, spaces and a final dot aside), or whose
+    Genesys name is: the box starts on them, and stays there to change; nobody when two or none are */
+function updExact(g) {
+  if (g.pid || !g.cands || g.cands.length < 2) return '';
+  const nk = s => normName(String(s || '').replace(/\.\s*$/, '')), t = nk(g.who && g.who.name); if (!t) return '';
+  const hit = g.cands.filter(id => { const q = state.roster.find(x => x._id === id); return q && [q.name, q.sys, supName(id)].some(n => n && nk(n) === t); });
+  return hit.length === 1 ? hit[0] : '';
+}
 /** every change with its state: on (ticked), and why one is not (no person, a final month, already so, an OFF day in a range) */
 function updRowsOf(R) {
   return R.groups.map((g, gi) => {
-    const pid = state.updPick[gi] || g.pid || '';
-    return { g, gi, pid, rows: g.changes.map((c, ci) => {
+    const exact = gi in state.updPick ? '' : updExact(g), pid = state.updPick[gi] || g.pid || exact || '';
+    return { g, gi, pid, exact, rows: g.changes.map((c, ci) => {
       const k = c.date.slice(0, 7), day = +c.date.slice(8), fin = monthLocked(k), fix = fin && inDedPeriod(k, day), lock = fin && !fix, now = pid ? updNow(pid, k, day) : undefined;
       const E = pid ? (fix ? dedFixOf(k) : attEditsOf(k)) : null, had = E && E.get(pid) && E.get(pid).days ? E.get(pid).days[day] : null, isX = c.exc != null;
       const same = isX ? !!(had && had.x && had.exc === c.exc) : !c.clear && now !== undefined && now === c.v, offDay = isX ? now === 'OFF' : c.wide && (now === 'OFF' || now === null);
@@ -60,10 +68,12 @@ function renderUpd() {
   let prev = '';
   if (R) {
     const G = updRowsOf(R), n = G.reduce((a, x) => a + x.rows.filter(r => r.on).length, 0), people = G.filter(x => x.rows.some(r => r.on)).length;
-    const grp = G.map(({ g, gi, pid, rows }) => {
+    // the days that are so already (applied before) are hidden unless asked for: what is left is what this paste changes
+    const sameN = G.reduce((a, x) => a + x.rows.filter(r => r.same).length, 0), showSame = !!state.updSame;
+    const grp = G.map(x => ({ ...x, rows: showSame ? x.rows : x.rows.filter(r => !r.same) })).filter(x => x.rows.length || !x.pid).map(({ g, gi, pid, exact, rows }) => {
       const p = pid ? state.roster.find(x => x._id === pid) : null;
-      const who = p ? `<b dir="auto">${esc(supName(pid) || p.name)}</b><span class="sg">${esc([p.brand, p.team].filter(Boolean).join(' · '))}</span>${g.who.name && normName(g.who.name) !== normName(p.name) ? `<span class="sg" dir="auto">from “${esc(g.who.name)}”</span>` : ''}`
-        : g.cands && g.cands.length ? `<label class="updpick"><span class="sr">Who is “${esc(g.who.name)}”?</span><select class="cell" data-updwho="${gi}"><option value="">Choose who “${esc(g.who.name)}” is</option>${g.cands.map(c => { const q = state.roster.find(x => x._id === c); return q ? `<option value="${esc(c)}">${esc(supName(c) || q.name)} · ${esc([q.brand, q.team].filter(Boolean).join(' '))}</option>` : ''; }).join('')}</select></label>`
+      const who = p && !exact ? `<b dir="auto">${esc(supName(pid) || p.name)}</b><span class="sg">${esc([p.brand, p.team].filter(Boolean).join(' · '))}</span>${g.who.name && normName(g.who.name) !== normName(p.name) ? `<span class="sg" dir="auto">from “${esc(g.who.name)}”</span>` : ''}`
+        : g.cands && g.cands.length ? `<label class="updpick"><span class="sr">Who is “${esc(g.who.name)}”?</span><select class="cell" data-updwho="${gi}"><option value="">Choose who “${esc(g.who.name)}” is</option>${g.cands.map(c => { const q = state.roster.find(x => x._id === c); return q ? `<option value="${esc(c)}"${c === exact ? ' selected' : ''}>${esc(supName(c) || q.name)} · ${esc([q.brand, q.team].filter(Boolean).join(' '))}</option>` : ''; }).join('')}</select></label>`
         : `<b dir="auto">${esc(g.who.name || g.who.id || '?')}</b><span class="sg bad">${esc(g.why || 'not found in the roster')}</span>`;
       const tr = rows.map(r => {
         const note = r.lock ? `${ymLabel(r.k)} is final` : !pid ? '' : r.same ? 'already so' : r.fix ? `for the deduction only (${ymLabel(r.k)} is final)` : r.offDay ? 'OFF that day: tick it to change' : r.now === undefined ? (r.c.exc != null ? 'no attendance that day: only the deduction' : 'no days for them that month') : '';
@@ -74,8 +84,9 @@ function renderUpd() {
     }).join('');
     const bad = R.bad.length ? `<details class="updbad" open><summary>${plural(R.bad.length, 'line')} not read</summary><ul>${R.bad.slice(0, 30).map(b => `<li><span dir="auto">${esc(b.text)}</span> <span class="subtle">${esc(b.why)}</span></li>`).join('')}</ul></details>` : '';
     const none = !R.groups.length && !R.bad.length ? '<p class="hint">Nothing to change was found. Paste the table (Name and the days, like 27-Oct; or a day, a name and the reason on each line), or type a line like: set Nawaf as absent on 10 Oct.</p>' : '';
-    prev = `<div class="updprev" aria-live="polite"><p class="hint">Read from ${esc(state.updFrom || 'the box')}: ${plural(R.groups.length, 'person', 'people')}${R.table ? ' from a table' : ''}. Untick a day to leave it as it is.</p>${grp}${bad}${none}
-      <div class="acts updgo"><button class="btn primary" data-updapply${n ? '' : ' disabled'}>${n ? `Apply ${plural(n, 'change')}${people > 1 ? ` for ${people} people` : ''}` : 'Nothing to apply'}</button><button class="btn ghost" data-updclear>Clear</button></div></div>`;
+    const sameL = sameN ? `<p class="hint">${plural(sameN, 'day')} already so (applied before) ${showSame ? 'shown' : 'hidden'}. <button type="button" class="linkbtn" data-updsame>${showSame ? 'Hide them' : 'Show them'}</button></p>` : '';
+    prev = `<div class="updprev" aria-live="polite"><p class="hint">Read from ${esc(state.updFrom || 'the box')}: ${plural(R.groups.length, 'person', 'people')}${R.table ? ' from a table' : ''}. Untick a day to leave it as it is.</p>${sameL}${grp}${bad}${none}
+      <div class="acts updgo">${n && updCanRebuild() ? '<button class="btn primary" data-updrebuild>Apply and rebuild</button>' : ''}<button class="btn${n && updCanRebuild() ? '' : ' primary'}" data-updapply${n ? '' : ' disabled'}>${n ? `Apply ${plural(n, 'change')}${people > 1 ? ` for ${people} people` : ''}` : 'Nothing to apply'}</button><button class="btn ghost" data-updclear>Clear</button></div></div>`;
   }
   // what was applied from here over the period: each month's days in it (a final month's: the deduction's own corrections)
   const byP = new Map();
@@ -100,7 +111,7 @@ function renderUpd() {
       <div class="acts updacts"><button class="btn" data-updread${state.updBusy ? ' disabled' : ''}>${state.updBusy ? '<span class="spin" aria-hidden="true"></span>Reading…' : 'Read'}</button><button class="btn ghost" data-updfile>Choose a file</button><span class="hint">or drop the email or the sheet here</span>
       <input type="file" hidden multiple data-updpick accept=".msg,.eml,.xlsx,.xlsm,.xls,.csv,.txt,.png,.jpg,.jpeg"></div></div>
     ${state.updNote ? `<p class="hint warnline">${esc(state.updNote)}</p>` : ''}${prev}
-    ${done.length ? `<div class="upddone"><h3>Applied from here for ${esc(P.label)}</h3><ul class="ilist">${done.join('')}</ul></div>` : ''}</section>`;
+    ${done.length ? `<details class="upddone" data-upddone${state.updDoneOpen ? ' open' : ''}><summary>Applied from here for ${esc(P.label)} · ${plural(done.length, 'person', 'people')}</summary><ul class="ilist">${done.join('')}</ul></details>` : ''}</section>`;
   if (fsel) { const f = host.querySelector(fsel); if (f) f.focus(); }
 }
 /** read what is in the box */
@@ -116,7 +127,7 @@ async function updFiles(list) {
   if (!canUpd()) return;
   const F = [...list]; if (!F.length) return;
   state.updBusy = true; state.updNote = ''; renderUpd();
-  const ctx = updCtx(), res = { groups: [], bad: [], table: false }, names = [], notes = [];
+  const ctx = updCtx(), res = { groups: [], bad: [], table: false }, names = [], notes = [], other = [];
   for (const f of F) {
     try {
       const buf = await f.arrayBuffer(), u8 = new Uint8Array(buf); let r = null;
@@ -127,8 +138,8 @@ async function updFiles(list) {
         for (const sh of sheets || []) { const x = UpdParse.parse({ rows: sh.rows || [] }, ctx); if (x.groups.length || x.bad.length) { r = x; break; } }
       } else if (/\.txt$/i.test(f.name)) r = UpdParse.parse({ text: new TextDecoder().decode(u8) }, ctx);
       else if (/\.(png|jpe?g|gif|bmp|webp)$/i.test(f.name)) { notes.push(`${f.name} is a picture, and the tool cannot read pictures. In the email, select the table, copy it (Ctrl+C) and paste it in the box, or save the email (.msg) and drop it here.`); continue; }
-      else { notes.push(`${f.name}: drop the email (.msg or .eml), a sheet (.xlsx, .csv) or paste the table.`); continue; }
-      if (!r || (!r.groups.length && !r.bad.length)) { notes.push(`${f.name}: no table of corrections in it (a Name column and the days, like 27-Oct).`); continue; }
+      else { other.push(f); continue; }   // not this box's kind: Recognise files
+      if (!r || (!r.groups.length && !r.bad.length)) { if (/\.(xlsx|xlsm|xls|csv)$/i.test(f.name)) other.push(f); else notes.push(`${f.name}: no table of corrections in it (a Name column and the days, like 27-Oct).`); continue; }   // a sheet that is something else: Recognise files
       names.push(f.name); res.groups.push(...r.groups); res.bad.push(...r.bad); res.table = res.table || r.table;
     } catch (e) { notes.push(`${f.name}: ${(e && e.message) || 'could not be read'}.`); }
   }
@@ -137,17 +148,30 @@ async function updFiles(list) {
   state.updBusy = false; state.updPick = {}; state.updOn = {}; state.updNote = notes.join(' ');
   if (names.length) { state.updRes = res; state.updFrom = names.join(', '); }
   renderUpd();
+  if (other.length) recogFiles(other, 'corrections');   // not a correction: Recognise files says what it is and where it goes
 }
 /** the ticked changes, ready to write */
 function updSelected() {
   const R = state.updRes; if (!R) return [];
   return updRowsOf(R).flatMap(({ g, pid, rows }) => rows.filter(r => r.on).map(r => ({ pid, k: r.k, day: r.day, v: r.c.v, exc: r.c.exc, why: r.c.why, clear: r.c.clear, note: (g.src === 'typed' ? g.text : `${g.text} · from ${state.updFrom || 'an update'}`).slice(0, 200) })));
 }
+/** Apply and rebuild (Edition 2.0): the WFM analysts, with the month's exports read, make the corrections the month's and build the
+    incentive file again in one go, after one dialog */
+const updCanRebuild = () => isBuilder() && !!state.ctx;
+function askUpdRebuild(btn) {
+  const sel = updSelected(); if (!sel.length || !updCanRebuild()) return;
+  const people = new Set(sel.map(c => c.pid)).size;
+  $('urDlgBody').innerHTML = `<p>${plural(sel.length, 'change')} for ${plural(people, 'person', 'people')} become the month's corrections: every sheet, both workbooks and the final email follow them.</p>
+    <p>Then the incentive file for <b>${esc(ymLabel(monthKey()))}</b> is built again, so the senior manager has them.</p><p class="hint">Nothing is sent or uploaded. Ctrl Z takes the corrections back.</p>`;
+  openDlg('dUpdRebuild', btn);
+}
+$('urCancel').addEventListener('click', () => closeDlg());
+$('urGo').addEventListener('click', async () => { closeDlg(false, false); if (!updApply()) return; if (updCanRebuild()) await buildInc(); });
 function updApply() {
   if (!canUpd() || !state.updRes) return;
   const sel = updSelected(); if (!sel.length) return;
   const by = new Map(); for (const c of sel) { const key = `${c.pid}|${c.k}`; if (!by.has(key)) by.set(key, []); by.get(key).push(c); }
-  const undo = [], at = new Date().toISOString(), who = whoNow(), ks = new Set(), names = new Set(); let n = 0;
+  const undo = [], redoL = [], at = new Date().toISOString(), who = whoNow(), ks = new Set(), names = new Set(); let n = 0;
   for (const [key, L] of by) {
     const [pid, k] = key.split('|'), fix = monthLocked(k); if (fix && !L.every(c => inDedPeriod(k, c.day))) continue;   // a final month: only its days in the period, for the deduction
     const E = updStore(k, fix), cur = E.get(pid), prev = cur ? JSON.parse(JSON.stringify(cur)) : null, days = { ...((cur && cur.days) || {}) };
@@ -158,18 +182,19 @@ function updApply() {
       n++;
     }
     const p = state.roster.find(x => x._id === pid), body = { days, n: supName(pid) || (p && p.name) || '' };
-    E.set(pid, body); undo.push({ pid, k, prev, fix }); ks.add(k); names.add(body.n);
+    E.set(pid, body); undo.push({ pid, k, prev, fix }); redoL.push({ pid, k, prev: JSON.parse(JSON.stringify(body)), fix }); ks.add(k); names.add(body.n);
     const at2 = `${fix ? 'dedfix' : 'att'}/${k}/edits/${pid}`;
     if (state.db) queueWrite(at2, () => state.db.doc(at2).set(body)).catch(e => toast(`Not saved (${(e && e.code) || 'error'}).`));
     if (!fix && agentHasAccount(pid)) setTimeout(() => publishAgent(pid, k, { quiet: true }), 900);   // the agent's own page follows (a final month's stays)
   }
-  if (!undo.length) return;
+  if (!undo.length) return false;
   state.attEditsVer++; state.dedFixVer++;
   markFresh('attendance', `${[...names].slice(0, 2).join(', ')}${names.size > 2 ? ` and ${names.size - 2} more` : ''}: ${plural(n, 'day')}`);
   state.updRes = null; state.updText = ''; state.updPick = {}; state.updOn = {}; state.updNote = '';
   updAfter(ks);
   const kept = REP.loaded && [...ks].some(k => REP.list.some(x => x && x.k === k && x.kind === 'incentive'));   // an incentive file the senior manager has already
-  toast(`Applied: ${plural(n, 'day')} for ${plural(names.size, 'person', 'people')}. Every sheet, the workbooks and the final email have them${kept ? '; build the incentive file again (Export) so the senior manager has them too' : ''}.`, { label: 'Undo', fn: () => updRestore(undo, 'Undone: the days are as they were.') });
+  undoable(`Applied: ${plural(n, 'day')} for ${plural(names.size, 'person', 'people')}. Every sheet, the workbooks and the final email have them${kept ? '; build the incentive file again (Build) so the senior manager has them too' : ''}.`, { undo: () => updRestore(undo), redo: () => updRestore(redoL), keys: undo.map(u => `${u.fix ? 'dedfix' : 'att'}/${u.k}/edits/${u.pid}`), finalOk: true, can: () => canUpd() });
+  return true;
 }
 /** the corrections as they were before (Undo), or without the ones made from here (Remove) */
 function updRestore(L, msg) {
@@ -194,7 +219,7 @@ function updRemove(pid) {
   }
   if (!L.length) return;
   updRestore(L);
-  toast(`Removed the corrections made from here for ${supName(pid) || n || 'them'}.`, { label: 'Undo', fn: () => updRestore(before, 'Back.') });
+  undoable(`Removed the corrections made from here for ${supName(pid) || n || 'them'}.`, { undo: () => updRestore(before), redo: () => updRestore(L), keys: L.map(u => `${u.fix ? 'dedfix' : 'att'}/${u.k}/edits/${u.pid}`), finalOk: true, can: () => canUpd() });
 }
 /** where a month's corrections are kept here: the month's attendance corrections, or the deduction's own once the month is final */
 function updStore(k, fix) {
@@ -210,8 +235,12 @@ $('wfmUpd').addEventListener('click', e => {
   else if (t.matches('[data-updfile]')) $('wfmUpd').querySelector('[data-updpick]').click();
   else if (t.matches('[data-updclear]')) { state.updRes = null; state.updText = ''; state.updNote = ''; state.updPick = {}; state.updOn = {}; renderUpd(); }
   else if (t.matches('[data-updapply]')) updApply();
+  else if (t.matches('[data-updrebuild]')) askUpdRebuild(t);
   else if (t.matches('[data-updrm]')) updRemove(t.dataset.updrm);
+  else if (t.matches('[data-updsame]')) { state.updSame = !state.updSame; renderUpd(); const b = $('wfmUpd').querySelector('[data-updsame]'); if (b) b.focus(); }
 });
+// the applied list stays folded unless opened (kept while the page is open)
+$('wfmUpd').addEventListener('toggle', e => { const d = e.target; if (d.matches && d.matches('details[data-upddone]')) state.updDoneOpen = d.open; }, true);
 $('wfmUpd').addEventListener('change', e => {
   const t = e.target;
   if (t.matches('[data-updpick]')) { if (t.files && t.files.length) updFiles(t.files); t.value = ''; return; }

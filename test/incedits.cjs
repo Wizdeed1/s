@@ -110,7 +110,7 @@ const day = (v, by = 'Noura B.') => ({ v, note: 'kindly update', by, at: new Dat
   const applied = await p.textContent('#toastMsg'); await p.waitForTimeout(600); await toExport();
   const [t1] = await inc([t0.pid]); const n4 = await note();
   ok(t1 && t1.days.length && (await p.evaluate(pid => WriterInc.model(window.__mc.state.ctx, {}).att.find(x => x.pid === pid).days[9], t0.pid)) === 'AL' && n4.warn, `   typed in the Corrections box here: ${t0.name} 10 Sep ${t0.d} → AL in the incentive workbook; the kept file is older again`);
-  ok(/^Applied: 1 day for 1 person\. Every sheet, the workbooks and the final email have them; build the incentive file again \(Export\) so the senior manager has them too\.$/.test(applied), `   and Apply said so: "${applied}"`);
+  ok(/^Applied: 1 day for 1 person\. Every sheet, the workbooks and the final email have them; build the incentive file again \(Build\) so the senior manager has them too\.$/.test(applied), `   and Apply said so: "${applied}"`);
   await build(); const n5 = await note();
   ok(!n5.warn, '   built again: saved');
   // 6. the incentive email has the older kept file open: Build incentive file still makes it from the month
@@ -150,7 +150,7 @@ const day = (v, by = 'Noura B.') => ({ v, note: 'kindly update', by, at: new Dat
   await q.evaluate(W => window.__other(`att/${W.k}/edits/${W.a.pid}`, { days: { 1: { v: 'SL', note: 'sick note', by: 'Noura B.', at: new Date().toISOString(), src: 'update' }, 2: { v: 'SL', note: 'one more day', by: 'Noura B.', at: new Date().toISOString(), src: 'update' } }, n: W.a.name }), W);
   await q.waitForTimeout(600);
   const w1 = await warns();
-  ok(w1.some(x => /^The month's corrections changed after this incentive file was built \(.+ by Yousef T\.\)\. Ask the WFM analysts to build it again \(WFM team › Export › Build incentive file\); the newer file shows here by itself\.$/.test(x)), `   a correction after it: "${(w1.find(x => /corrections changed/.test(x)) || w1.join(' | ')).slice(0, 140)}…"`);
+  ok(w1.some(x => /^The month's corrections changed after this incentive file was built \(.+ by Yousef T\.\)\. Ask the WFM analysts to build it again \(WFM team › Build › Build incentive file\); the newer file shows here by itself\.$/.test(x)), `   a correction after it: "${(w1.find(x => /corrections changed/.test(x)) || w1.join(' | ')).slice(0, 140)}…"`);
   await q.screenshot({ path: path.join(out, 'incedits-senior.png') });
   // a file an earlier Cadence kept (one that noted the corrections but could save an older incentive file again, as the one the
   // team found): it cannot be trusted to have them, so a month with corrections asks for it once more
@@ -162,7 +162,7 @@ const day = (v, by = 'Noura B.') => ({ v, note: 'kindly update', by, at: new Dat
   await r.evaluate(([src, mem, months]) => { eval(src)(JSON.parse(mem), 0); const M = window.__mc, S = M.state, X = JSON.parse(months); S.history = X.h; S.finals = X.f; S.histVer++; S.finVer++; S.wsMonth = '2026-09'; S.cycTab = 'mail'; M.setWs('cycle'); M.renderWs(); }, [`(${store})`, JSON.stringify(memOld), months]);
   await r.waitForFunction(() => window.__mc.state.incWb && window.__mc.state.incWb.saved, null, { timeout: 20000 }); await r.waitForTimeout(600);
   const w2 = await r.evaluate(() => { window.__mc.renderWs(); return [...document.querySelectorAll('#mailWarns li')].map(li => li.textContent); });
-  ok(w2.some(x => /^This incentive file \(built .+ by Yousef T\.\) was made by an earlier Cadence and may not have every correction of the month\. Ask the WFM analysts to build it again \(WFM team › Export › Build incentive file\); the newer file shows here by itself\.$/.test(x)) && !w2.some(x => /corrections changed/.test(x)),
+  ok(w2.some(x => /^This incentive file \(built .+ by Yousef T\.\) was made by an earlier Cadence and may not have every correction of the month\. Ask the WFM analysts to build it again \(WFM team › Build › Build incentive file\); the newer file shows here by itself\.$/.test(x)) && !w2.some(x => /corrections changed/.test(x)),
     `   a file an earlier Cadence kept, in a month with corrections: "${(w2.find(x => /earlier Cadence/.test(x)) || w2.join(' | ')).slice(0, 120)}…"`);
   console.log(errs.length ? errs.join('\n') : 'no errors'); if (bad || errs.length) process.exitCode = 1;
   console.log(bad ? `${bad} failed` : 'all passed');

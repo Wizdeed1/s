@@ -23,6 +23,12 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? 'âœ“ ' : 'âœ
   await p.waitForFunction(() => document.querySelectorAll('#upCard .uplist li').length >= 4, null, { timeout: 15000 });
   let s = await slots(), L = await saved();
   ok(L.length === 4 && !/not saved/.test(s), `every export is kept as it is dropped (${L.length} saved; ${s})`);
+  // the list is folded away: one line says how many files and which month Build holds; opening it is remembered
+  const fold = () => p.evaluate(() => { const d = document.querySelector('#upCard details[data-updet]'); return d ? `${d.open ? 'open' : 'folded'}: ${d.querySelector('summary').textContent.replace(/\s+/g, ' ').trim()}` : 'none'; });
+  const f0 = await fold();
+  ok(/^folded: Saved uploads 4 files in 1 month Â· Build holds [A-Z][a-z]{2} 2026$/.test(f0) && !(await p.isVisible('#upCard [data-upk]')), `Saved uploads is folded away on Import: "${f0}"`);
+  await p.click('#upCard summary'); await p.waitForTimeout(200);
+  ok(/^open/.test(await fold()) && await p.isVisible('#upCard [data-upk]'), 'one click opens it');
   const month = await p.evaluate(() => window.__mc.state.y + '-' + window.__mc.state.m);
   await p.screenshot({ path: path.join(out, 'uploads-list.png'), fullPage: false });
   // a reload is a sign-out and in: the month comes back by itself
@@ -33,6 +39,7 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? 'âœ“ ' : 'âœ
   ok(await p.evaluate(() => !!window.__mc.state.ctx), 'and read again: the month is ready to review and build');
   // the list: move a file to another month, then delete another (it leaves Build too)
   await p.evaluate(() => window.__mc.setStep('import')); await p.waitForTimeout(300);
+  ok(/^open/.test(await fold()), 'after the reload the list is open, as it was left in this browser');
   const sel = await p.$('#upCard [data-upk]'); const id = await sel.getAttribute('data-upk');
   const other = await sel.evaluate(el => [...el.options].map(o => o.value).find(v => v !== el.value));
   await sel.selectOption(other); await p.waitForTimeout(400);

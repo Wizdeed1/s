@@ -41,8 +41,8 @@ const quiet = () => { try { localStorage.setItem('mc-today-toast:u2', '2026-10-2
   await p.waitForSelector('#wfmBody .wcflow', { timeout: 30000 });
   // ---- 1. the tab and the history
   const g = await p.evaluate(() => {
-    const grp = [...document.querySelectorAll('#wfmTabs .wfmgrp')].find(x => x.querySelector('[data-wt="weekly"]'));
-    return { grp: grp && grp.querySelector('small').textContent, cur: !!document.querySelector('#wfmTabs [data-wt="weekly"][aria-current="page"]'), lab: (document.querySelector('#wfmTabs [data-wt="weekly"]') || {}).textContent, lead: document.getElementById('wfmLead').textContent,
+    const grp = [...document.querySelectorAll('#wfmTabs .wfmgrp')].find(x => x.querySelector('[data-wt="wrun"]'));   // Edition 2.0: the Weekly run, showing the Weekly Commercial
+    return { grp: grp && grp.querySelector('small').textContent, cur: !!document.querySelector('#wfmTabs [data-wt="wrun"][aria-current="page"]') && !!document.querySelector('#wfmWk [data-wkdeck="weekly"][aria-pressed="true"]'), lab: (document.querySelector('#wfmWk [data-wkdeck="weekly"]') || {}).textContent, lead: document.getElementById('wfmLead').textContent + ' ' + ((document.querySelector('#wfmWk .wkdecks') || {}).textContent || ''),
       steps: [...document.querySelectorAll('#wfmBody .flowstep')].map(s => s.dataset.short), pills: [...document.querySelectorAll('.wchist .pill')].map(x => x.textContent.trim() + (x.classList.contains('good') ? ' ok' : '')), date: document.querySelector('[data-wcdate]').value };
   });
   ok(g.grp === 'Every week' && g.cur && /Weekly commercial/i.test(g.lab) && /Weekly Commercial Presentation/.test(g.lead), `the tab "${g.lab}" in "${g.grp}", with its lead`);
@@ -164,8 +164,8 @@ const quiet = () => { try { localStorage.setItem('mc-today-toast:u2', '2026-10-2
   ok(shared.titles.join() === 'Seeded outage' && shared.brands.join() === 'virgin' && shared.pres === 'Rana K.' && shared.h === 48, `from the shared data: ${shared.titles.join()} (an unknown brand and a row with no day dropped), presenter ${shared.pres}, ${shared.h} hours`);
   ok(shared.saved === 2 && shared.by === 'Noura B.', `back to the shared data: ${shared.saved} outages, by ${shared.by}`);
   const s = await open({ id: 'u3', name: 'Faisal M.', username: 'faisal.m', role: 'senior' });
-  const sen = await s.evaluate(() => { const M = window.__mc; M.state.wfmTab = 'weekly'; M.setWs('wfm'); return { tab: !!document.querySelector('#wfmTabs [data-wt="weekly"]'), now: M.state.wfmTab, flow: !!document.querySelector('.wcflow') }; });
-  ok(!sen.tab && sen.now !== 'weekly' && !sen.flow, `the senior manager: no Weekly commercial tab (opens ${sen.now})`);
+  const sen = await s.evaluate(() => { const M = window.__mc; M.state.wfmTab = 'weekly'; M.setWs('wfm'); return { tab: !!document.querySelector('#wfmTabs [data-wt="wrun"]'), now: M.state.wfmTab, flow: !!document.querySelector('.wcflow') }; });
+  ok(!sen.tab && sen.now !== 'wrun' && !sen.flow, `the senior manager: no Weekly commercial tab (opens ${sen.now})`);
   const ph = await open({ id: 'u2', name: 'Noura B.', username: 'noura.b', role: 'wfm' }, 390);
   await ph.evaluate(() => { const M = window.__mc; M.state.wfmTab = 'weekly'; M.setWs('wfm'); });
   await ph.waitForSelector('#wfmBody .wcflow', { timeout: 30000 });

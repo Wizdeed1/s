@@ -114,7 +114,7 @@ function findIndex() {
   }
   // supervisors
   if (!X.me && role !== 'pending') {
-    const S = spvList().filter(s => role !== 'spv' || s.pid === u.pid);
+    const S = spvList().filter(s => role !== 'spv' || s.pid === u.pid || isUnder(s.pid, u.pid));   // a manager: the supervisors under them too
     for (const s of S) { X.spvs.push(s); voc(s.name, 1, 's:' + s.pid, 's'); }
   }
   // teams and brands
@@ -173,11 +173,11 @@ function findPages(role) {
   const wfm = tab => () => { state.wfmTab = tab; setWs('wfm'); renderWs(); };
   if (W.includes('build')) {
     add('import', 'Import the month\'s files', 'import|upload|drop files|exports|build the month', 'WFM team', () => setStep('import'));
-    add('people', 'Review: people and names', 'review|roster|names|people list', 'WFM team', () => setStep('people'));
+    add('people', 'Keep › People: the roster and its names', 'review|roster|names|people list|keep', 'WFM team', () => setStep('people'));
     add('matchsys', 'Match system names: the Genesys names nobody matches yet', 'match system names|system names|genesys names|match names|link names|unmatched names|names not on the roster', 'WFM team', () => { setStep('people'); openMatch(null); });
     add('dups', 'Duplicates: people entered twice, combined into one', 'duplicates|duplicate|entered twice|same person twice|combine|merge people|double names|same national id', 'WFM team', () => openDups());
     add('sysasname', 'Use the Genesys names as the names', 'use system names as names|genesys names as names|rename to the genesys name|system name as name', 'WFM team', () => { setStep('people'); askSysNames(); });
-    add('issues', 'Review: things to check', 'issues|checks|problems|to check', 'WFM team', () => setStep('issues'));
+    add('issues', 'Import › Resolve: the decisions waiting', 'resolve|issues|checks|problems|to check|decisions', 'WFM team', () => setStep('import'));
     add('kpitab', 'KPI results of the month', 'kpi results|kpi tab', 'WFM team', () => setStep('kpi'));
     add('histtab', 'History of past months', 'history|past months|previous months', 'WFM team', () => setStep('history'));
     add('export', 'Build the Excel workbook', 'export|excel|workbook|build excel|download', 'WFM team', () => setStep('export'));
@@ -201,9 +201,9 @@ function findPages(role) {
   if (W.length) add('recog', 'Recognise a file: what it is and where it goes', 'recognise|recognize|identify|what is this file|which file|what file|ai|smart|detect|smart drop|upload|old excel|drop', 'Tools', () => recogPick());
   if (W.includes('results')) add('compare', 'Reconcile with the old Excel: why an earned SR differs', 'compare|old excel|parallel run|reconcile|reconciliation|differences|check against excel|final result|earned different|why different|email table|paste', 'Results', () => { setWs('results'); scrollTo_('#reconCard'); });
   if (W.includes('wfm')) {
-    for (const [t, l] of wfmTabsFor().filter(x => !WFM_STEPS.includes(x[0]))) add('wfm-' + t, `WFM team › ${l}`, t === 'emails' ? 'emails tab|emails|daily emails|deduction email|absences email|send email' : t === 'inter' ? 'interactions|interactions export|calls page' : t === 'agents' ? 'agents table|all agents|agent analytics' : t === 'daily' ? 'daily|daily dashboard|daily data' : t === 'builder' ? 'report builder|member care report builder|daily files|drop daily|daily exports' : t === 'dmail' ? 'daily emails|brand emails|send daily' : 'analytics|charts|dashboard', 'WFM', wfm(t));
-    if (hasRole('admin', 'user') && dailyShown()) add('rbuild', 'Report builder: drop the day\'s exports (MC Leaders, WFM Daily Review; the brand emails go to the WFM manager)', 'report builder|daily report|daily files|leaders email|mc leaders|wfm daily review|daily review|upload daily|drop daily|ivr|ivr exports|flow outcome|flow milestone|data actions|tickets to exclude|exclude tickets', 'WFM team › Report builder', wfm('builder'));
-    if (hasRole('admin', 'wfm', 'user') && dailyShown()) add('dailymail', 'Daily emails to send (Virgin Postpaid, Virgin Mobile, FRiENDi Mobile, FRiENDi Pay)', 'daily emails|daily email|daily report|postpaid email|virgin email|friendi email|friendi pay email|brand emails|send daily|ivr scorecard|scorecard|teams picture', 'WFM team › Daily emails', wfm('dmail'));
+    for (const [t, l] of wfmTabsFor().filter(x => !WFM_STEPS.includes(x[0]))) add('wfm-' + t, `WFM team › ${l}`, t === 'emails' ? 'emails tab|emails|daily emails|deduction email|absences email|send email' : t === 'inter' ? 'interactions|interactions export|calls page' : t === 'agents' ? 'agents table|all agents|agent analytics' : t === 'daily' ? 'daily|daily dashboard|daily data' : t === 'run' ? 'daily run|report builder|member care report builder|daily files|drop daily|daily exports|daily emails|brand emails|send daily|check and send|download all drafts|mark all sent' : t === 'leaves' ? 'leaves|leave balance|annual leave|vacation|vacation balance|holiday balance|leave days' : t === 'wrun' ? 'weekly run|weekly commercial|weekly presentation|performance review|mc performance review|weekly decks|make both decks' : 'analytics|charts|dashboard', 'WFM', wfm(t));
+    if (hasRole('admin', 'user') && dailyShown()) add('rbuild', 'Daily run: drop the day\'s exports (MC Leaders, WFM Daily Review, the brand emails and the IVR scorecard)', 'report builder|daily report|daily files|leaders email|mc leaders|wfm daily review|daily review|upload daily|drop daily|ivr|ivr exports|flow outcome|flow milestone|data actions|tickets to exclude|exclude tickets', 'WFM team › Daily run', wfm('run'));
+    if (hasRole('admin', 'wfm', 'user') && dailyShown()) add('dailymail', 'Daily emails to send (Virgin Postpaid, Virgin Mobile, FRiENDi Mobile, FRiENDi Pay)', 'daily emails|daily email|daily report|postpaid email|virgin email|friendi email|friendi pay email|brand emails|send daily|ivr scorecard|scorecard|teams picture', 'WFM team › Daily run › Check and send', wfm('run'));
     if (hasRole('admin', 'wfm', 'user')) add('dedmail', 'Deduction email (conformance deduction and absences)', 'deduction email|absences email|conformance email|for review email|deduction for review', 'WFM team › Emails', wfm('mail'));
   }
   if (W.includes('quality')) {
@@ -217,6 +217,10 @@ function findPages(role) {
       add(k, l, w, 'My page', () => { setWs('me'); fScrollCard(l.replace(/^My /, '')); });
     add('meobj', 'My objections', 'objection|objections|complaint|dispute|wrong number|not right|اعتراض', 'My page', () => { setWs('me'); scrollTo_('#meObj'); });
     add('memtd', 'This month so far', 'this month|month to date|so far|projection|projected|forecast|mtd', 'My page', () => { setWs('me'); scrollTo_('#meMtd'); });
+  }
+  if (typeof uhOn === 'function' && uhOn()) {   // the history of this tab: the same as the two arrows and Ctrl Z, Ctrl Y
+    add('undo', 'Undo your last change', 'undo|undo last change|put back|take back|revert|mistake|ctrl z', 'Your changes in this tab', () => uhUndo());
+    add('redo', 'Redo what you undid', 'redo|do again|make again|ctrl y', 'Your changes in this tab', () => uhRedo());
   }
   add('today', 'Notifications: what is mine to do, and the deadlines', 'today|to do|todo|my tasks|what to do|tasks|deadlines|due|late|notifications|bell', 'Today', () => openBell());
   add('help', 'How to use', 'help|how to|guide|manual|instructions', 'Help', () => openDrawer('dHelp'));
@@ -361,7 +365,7 @@ const fMonthNow = X => (X.me ? (state.meMonth && X.months.includes(state.meMonth
 function fInScope(x, P) {
   if (P.brand && P.brand !== 'Postpaid' && (x.p.brand || '') !== P.brand) return false;
   if (P.team && (x.p.team || '') !== P.team) return false;
-  if (P.spv && x.p.spv !== P.spv.pid) return false;
+  if (P.spv && !isUnder(x.p, P.spv.pid)) return false;   // a supervisor's team: everyone under them (a manager's department)
   return true;
 }
 function fRowsK(k, X, P) { const map = rowsByPid(k); return X.people.filter(x => fInScope(x, P) && (!P.only || P.only.has(x.id))).map(x => ({ x, r: map.get(x.id) || null, I: null })).filter(o => o.r); }
@@ -492,13 +496,14 @@ function fAnsScope(k, X, P, month) {
   return { icon: 'team', title: month ? ymLabel(k) : fScopeLabel(P, X) || 'Everyone', sub: [month ? fScopeLabel(P, X) || 'everyone' : ymLabel(k), monthLocked(k) ? 'final' : 'draft'].filter(Boolean).join(' · '), tiles, acts };
 }
 function fAnsSpv(s, k, X) {
-  const team = teamOf(s.pid).filter(p => p.status !== 'Inactive'), map = k ? rowsByPid(k) : new Map(), rows = team.map(p => map.get(p._id)).filter(Boolean), A = aggRows(rows), role = X.role;
+  const team = teamAll(s.pid).filter(p => p.status !== 'Inactive'), map = k ? rowsByPid(k) : new Map(), rows = team.map(p => map.get(p._id)).filter(Boolean), A = aggRows(rows), role = X.role;
   const st = team.map(p => oneStatus(p._id, k)), held = st.filter(z => z.st === 'held' || z.st === 'closed').length, signed = st.filter(z => z.o && sigState(z.o) === 'signed').length;
   const done = (state.spvDone || {})[`${k}_${s.pid}`], sc = k ? spvScore(s.pid, k) : null;
   const tiles = [['Agents', String(team.length)], ['Adherence', pct(A.adh, 1), A.adh != null && A.adh < state.settings.target ? 'bad' : ''], ['Final % (KPI)', pct1(A.fin)], ['One-to-ones held', `${held} of ${team.length}`, held < team.length ? 'bad' : ''], ['Signed by the agent', `${signed} of ${held}`], ['Finished', done ? `Yes · ${fmtWhen(done.at)}` : 'Not yet', done ? '' : 'bad']];
   if (sc && sc.finalPct != null) tiles.push(['Supervisor scorecard', pct1(sc.finalPct)]);
   const acts = [];
-  if (wsOfNow().includes('team')) acts.push(fAct(role === 'spv' ? 'Open my team' : `Open ${s.name.split(' ')[0]}'s team`, () => { findClose(); if (role !== 'spv') state.wsSpv = s.pid; state.wsMonth = k; setWs('team'); renderWs(); }, true));
+  const me = role === 'spv' && s.pid === (Auth.user() || {}).pid;   // a manager opens a supervisor's team under them on their own Team page, filtered
+  if (wsOfNow().includes('team')) acts.push(fAct(me ? 'Open my team' : `Open ${s.name.split(' ')[0]}'s team`, () => { findClose(); state.wsSpv = me ? '' : s.pid; state.wsMonth = k; setWs('team'); renderWs(); }, true));
   if (canCycle()) acts.push(fAct('Supervisors page', () => { findClose(); state.wsMonth = k; setWs('cycle'); }));
   return { icon: 'team', title: `${s.name}'s team`, sub: `${ymLabel(k)} · supervisor`, tiles, acts };
 }
@@ -582,7 +587,7 @@ function fAnsDay(P, X) {
 function fAnsBrand(P, X) {
   const mt = P.metric, H = state.dhist || {}, ks = new Set(); for (const [b] of DH_BRANDS) for (const r of (((H[b] || {}).voice || {}).daily || [])) ks.add(r.date.slice(0, 7));
   const K = [...ks].sort(), k = P.month && K.includes(P.month) ? P.month : K[K.length - 1];
-  if (!k) return { icon: 'day', title: mt.label, note: 'No daily data yet: the WFM analysts save it when they drop the day\'s exports in Report builder.' };
+  if (!k) return { icon: 'day', title: mt.label, note: 'No daily data yet: the WFM analysts save it when they drop the day\'s exports in the Daily run.' };
   const B = DH_BRANDS.filter(([b]) => !P.brand || F_DBRAND[P.brand] === b);
   const rowsB = B.map(([b, l]) => {
     const L = ((((H[b] || {}).voice || {}).daily) || []).filter(r => (P.day ? r.date === P.day : r.date.startsWith(k)));

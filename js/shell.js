@@ -4,9 +4,9 @@
 // step bar. Light and dark follow the computer. On a phone the workspaces move to a tab bar at the bottom: every page when they
 // fit (five or fewer), else four and More (Apple: avoid overflow tabs). A page the role cannot use is not in the navigation; opened
 // by a link it says "Not one of your pages" with the way back. Nothing here reads or writes any data the role could not before.
-const WS_LABEL = { dash: 'Dashboard', build: 'WFM team', team: 'Team', results: 'Results', cycle: 'Supervisors', wfm: 'WFM team', quality: 'Quality', me: 'My page', show: 'Showcase', wait: 'Waiting for access', blocked: 'Not one of your pages' };
-const WS_ICON = { dash: 'i-home', build: 'i-up', team: 'i-team', results: 'i-check', cycle: 'i-clock', wfm: 'i-chart', quality: 'i-star', me: 'i-user', show: 'i-present' };
-const STEP_LABEL = { import: 'Import', review: 'Review', export: 'Export', email: 'Email' };
+const WS_LABEL = { dash: 'Dashboard', month: 'Month', build: 'WFM team', team: 'Team', results: 'Results', cycle: 'Supervisors', wfm: 'WFM team', quality: 'Quality', me: 'My page', show: 'Showcase', wait: 'Waiting for access', blocked: 'Not one of your pages' };
+const WS_ICON = { dash: 'i-home', month: 'i-day', build: 'i-up', team: 'i-team', results: 'i-check', cycle: 'i-clock', wfm: 'i-chart', quality: 'i-star', me: 'i-user', show: 'i-present' };
+const STEP_LABEL = { import: 'Import', review: 'People', export: 'Build', email: 'Email' };
 const mqPhone = matchMedia('(max-width: 767.98px)'), mqLaptop = matchMedia('(max-width: 1279.98px)');
 const lsGet3 = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
 
@@ -74,7 +74,7 @@ function periodList() {
   if (own === 'inter') return Object.keys(state.inter || {}).sort();
   if (own === 'daily') return dailyKs();
   if (own === 'ded') return dedMonths();
-  return wsMonths();
+  return [...new Set([...wsMonths(), ...upMonths()])].sort();   // the WFM team: a month with saved uploads too, counted when chosen
 }
 function periodNow() {
   const r = roleNow(), own = wfmOwnTab();
@@ -108,11 +108,12 @@ function setPeriod(k) {
   if (r === 'agent') state.meMonth = k;
   else {
     if (wfmOwnTab() === 'ded') { state.dedMonth = k; state.updRes = null; renderWs(); return; }   // the deduction email's own month
-    if (wsMonths().includes(k)) state.wsMonth = k; if (typeof qMonths === 'function' && qMonths().includes(k)) state.qMonth = k;
+    if (wsMonths().includes(k) || upMonths().includes(k)) state.wsMonth = k; if (typeof qMonths === 'function' && qMonths().includes(k)) state.qMonth = k;
     if (Object.keys(state.inter || {}).includes(k)) state.interK = k;   // the same month on every page that has it
     if (dailyKs().includes(k)) { state.dailyK = k; state.dailyKPicked = true; }
   }
   renderWs();
+  if (r !== 'agent' && !wfmOwnTab()) wsMonthCount(k);   // its saved uploads, when its numbers do not include them yet
 }
 // ---- menus in the toolbar (the period): open below their button, arrows move, Escape closes and returns the focus
 let menuOpen = null;
@@ -295,13 +296,13 @@ const DEPT = [
     'At month end, the numbered tabs are the month\'s steps, in order: <b>1 Import</b>, <b>2 Review</b>, <b>3 Export</b>, <b>4 Emails</b>. On <b>Import</b>, drop every file of the month at once: the four Genesys exports, the supervisors\' filled attendance templates, the IDs file and the quality Final EVAL (the KPIs are worked out in the tool). The tool recognises each file on this computer and sends it where it belongs; anything it is not sure about, it asks.',
     '<b>Attendance</b>: CC and SM are counted from the Schedule and the Agent Status Timeline by themselves. For TS, MG, CT, QA, DE and WF, <b>Import › Attendance templates</b> makes one file per department for the month (one per supervisor when a department has several; or all of them as one .zip). Each opens on <b>How to fill</b>: a row only for each late, absent, leave or day off, every other day counts as a working day. Drop the filled files on Import.',
     'The CT team can send its <b>incentive workbook</b> instead (CT - Incentive - month, .xlsb or .xlsx: a block per day with the tickets, hours, % and Attendance). Drop it on Import: each CT agent\'s days come from its Attendance column, matched by the National IDs in its own list, and the month\'s <b>Utilization</b> (the average of each day\'s %) counts in the CT scorecard. It is never taken for the IDs file.',
-    'Type the month\'s <b>DRC-CSAT</b> once (on Import or on Review › KPI results): it counts for every agent.',
-    'On <b>Review › KPI results</b>, under the table: <b>Month figures</b> takes the floor\'s numbers once a month, one per brand (Service Level, Floor QoS / Empowerment, AHT, Resources Adherence, Utilization, Digital and Complaints resolution time) for the SPVs\', specialists\' and managers\' cards; <b>Typed by hand</b> takes a value for one person that is in no file (Staff Satisfaction, Digital projects, CST compliance…), or NA when a KPI does not apply. The scores follow at once.',
-    '<b>Review › People</b>: use <b>Match system names</b> to apply every Genesys name at once, and <b>Duplicates</b> to combine people entered twice. <b>Checks</b> lists what the tool needs you to decide.',
-    '<b>Export</b>: <b>Build Excel</b> makes the deduction workbook, kept locked in <b>Saved workbooks</b> to download again (a plain copy in MC Data › MC Reports only if you choose it). People with no schedule in the month are left out of every sheet (Settings; Review › Checks names them).',
-    '<b>Export › Build incentive file</b>: the incentive data workbook. It is kept with the shared data for the senior manager, who sends the incentive email to the champions (Supervisors › Incentive email); build it again after corrections and the senior manager gets the newer one. The card says so when the month\'s corrections changed after the file was built.',
+    'Type the month\'s <b>DRC-CSAT</b> once (on Import or on Keep › People › KPI results): it counts for every agent.',
+    'On <b>Keep › People › KPI results</b>, under the table: <b>Month figures</b> takes the floor\'s numbers once a month, one per brand (Service Level, Floor QoS / Empowerment, AHT, Resources Adherence, Utilization, Digital and Complaints resolution time) for the SPVs\', specialists\' and managers\' cards; <b>Typed by hand</b> takes a value for one person that is in no file (Staff Satisfaction, Digital projects, CST compliance…), or NA when a KPI does not apply. The scores follow at once.',
+    '<b>Keep › People</b>: use <b>Match system names</b> to apply every Genesys name at once, and <b>Duplicates</b> to combine people entered twice. <b>Import › Resolve</b> lists what the tool needs you to decide.',
+    '<b>Build</b>: <b>Build all</b> makes the month at once, after one question; <b>Build Excel</b> makes the deduction workbook, kept locked in <b>Saved workbooks</b> to download again (a plain copy in MC Data › MC Reports only if you choose it). People with no schedule in the month are left out of every sheet (Settings; Review › Checks names them).',
+    '<b>Build › Build incentive file</b>: the incentive data workbook. It is kept with the shared data for the senior manager, who sends the incentive email to the champions (Supervisors › Incentive email); build it again after corrections and the senior manager gets the newer one. The card says so when the month\'s corrections changed after the file was built.',
     '<b>Refresh data</b> (the round arrows at the top of every page) reads the shared data again at once and counts the month again: use it when a change made on another computer has not shown yet.',
-    '<b>Export › Smart-Link attendance</b>: first, <b>Set Smart-Link\'s list from its file</b> once (any of Smart-Link\'s attendance files: its ID and Name columns), so the file holds exactly Smart-Link\'s agents, the SM agents and those on Virgin too. Then the month\'s attendance of those agents in Smart-Link\'s own file (Smart-Link Attendance -Sep 2026.xlsx): each day\'s code, the late minutes and the counts with Smart-Link\'s formulas, and the National IDs, as Smart-Link\'s file has them. It is made from the shared month, with the supervisors\' corrections, and kept in Saved workbooks; send it to Smart-Link yourself.',
+    '<b>Build › Smart-Link attendance</b>: first, <b>Set Smart-Link\'s list from its file</b> once (any of Smart-Link\'s attendance files: its ID and Name columns), so the file holds exactly Smart-Link\'s agents, the SM agents and those on Virgin too. Then the month\'s attendance of those agents in Smart-Link\'s own file (Smart-Link Attendance -Sep 2026.xlsx): each day\'s code, the late minutes and the counts with Smart-Link\'s formulas, and the National IDs, as Smart-Link\'s file has them. It is made from the shared month, with the supervisors\' corrections, and kept in Saved workbooks; send it to Smart-Link yourself.',
     '<b>Emails › Deduction and absences</b>: send the deduction for review, then the final after the review deadline (it lists what changed). Its attachment is one workbook with the Attendance Report and the Monthly Deduction, without National IDs. The email, its tables and its workbook run from the 13th of the month before to the 12th of the month (November\'s: 13 Oct – 12 Nov; Settings › Deduction period), the Attendance Report Virgin only: for the month\'s first days, drop the supervisors\' attendance sheets (and the month\'s Schedule and Agent Status Timeline for the minutes) in <b>The period</b> box, beside the email.',
     '<b>Corrections after the review</b> (above the deduction email): when a champion or a supervisor sends corrections, paste the table from their email (Name, Team, Dep and the days, like 27-Oct with SL leaves), drop the email itself (.msg or .eml) or a sheet, or type them, one a line: <i>set Nawaf as absent on 10 Oct</i>, <i>Sara K. SL 27-29 Oct</i>, <i>Omar late 20 min on 5 Oct</i>, <i>clear Nawaf 10 Oct</i>. Exceptions too, as the supervisors list them (a day, the name and the reason: <i>Oct-22 · Name · Excuse</i>, <i>PC loading for 2 min</i>, <i>4:00 PM - 4:30 PM</i>): the day\'s lateness is excused and its minutes, or the whole day, come off the deduction (the Diff); a leave changes the Attendance Report and that day\'s deduction goes. You see each day (now → new) and choose when two people have the name; <b>Apply</b> makes them the month\'s corrections, so every sheet, the workbooks and the final email have them. Undo, or Remove in the list, takes them back.',
     '<b>WFM team › Data</b>: <b>Export all data</b> puts everything the tool keeps in one file locked with a password you choose (to keep a copy, or to move the data to another folder or computer); <b>Import data</b> brings it back. Accounts and passwords are never in it.',
@@ -363,20 +364,22 @@ const DEPT = [
     '<b>Showcase</b>: how Cadence counts every bonus, for a meeting. <b>Present</b> shows it full screen; <b>Try it</b> lets the room move a made-up champion\'s numbers and watch the bonus follow; <b>View</b> opens a role\'s page live (a preview: nothing is saved, and it has no daily or weekly reports). The same story is also a file of its own, <b>Cadence - Showcase.html</b>, made-up only.',
     'Keep the HTML in the common folder next to the <b>MC Data</b> folder; everyone opens it from there in Edge or Chrome. Opening the shared data shows what it waits for: if it is slow on a computer, MC Data is often in OneDrive or SharePoint with its files not downloaded yet. Right-click it in File Explorer and choose <b>Always keep on this device</b>.']],
 ];
+/** for every department that changes things (not the agent): Undo and Redo */
+const DEPT_UNDO = '<b>Undo</b> and <b>Redo</b> (the two arrows before Refresh data; in the account menu on a phone): <kbd>Ctrl</kbd> <kbd>Z</kbd> puts your last change back, <kbd>Ctrl</kbd> <kbd>Y</kbd> makes it again (on a Mac <kbd>⌘</kbd> <kbd>Z</kbd> and <kbd>⌘</kbd> <kbd>Shift</kbd> <kbd>Z</kbd>). Your last 50 changes in this tab, one at a time, until you reload or sign out.';
 /** for everyone, after the role's own steps */
 const DEPT_ALL = 'The <b>account menu</b> (your initials at the top right): <b>Appearance</b> (System, Light or Dark) and <b>Less transparency</b> (solid panels and no blur, easier on an older computer); both are kept in this browser.';
 let deptSel = '', deptRole = '';
 /** a preview (View as) says nothing of the WFM team's daily report, nor of the weekly presentation and the performance review: their steps
     left out, the steps that name the daily report in passing without it */
-const deptSteps = L => (dailyShown() ? L : L.filter(t => !/Report builder<\/b>|Daily brand emails|Weekly commercial<\/b>|Performance Review<\/b>/.test(t))
-  .map(t => t.replace('the four daily brand emails and the month\'s deduction and absences emails', 'the month\'s deduction and absences emails').replace('(Import, Review, Export, Report builder)', '(Import, Review, Export)'))).concat([DEPT_ALL]);
+const deptSteps = (L, id) => (dailyShown() ? L : L.filter(t => !/Report builder<\/b>|Daily brand emails|Weekly commercial<\/b>|Performance Review<\/b>/.test(t))
+  .map(t => t.replace('the four daily brand emails and the month\'s deduction and absences emails', 'the month\'s deduction and absences emails').replace('(Import, Review, Export, Report builder)', '(Import, Review, Export)'))).concat(id === 'agent' ? [] : [DEPT_UNDO], [DEPT_ALL]);
 function renderDeptGuide(force) {
   const tabs = $('deptTabs'), body = $('deptBody'); if (!tabs || !body) return;
   const r = roleNow(), key = r + (dailyShown() ? '' : ':preview'); if (!force && deptRole === key && tabs.childElementCount) return;   // a preview's steps differ
   if (deptRole !== key) { deptRole = key; deptSel = DEPT.some(d => d[0] === r) ? r : 'user'; }
   const D = DEPT.find(d => d[0] === deptSel) || DEPT[0], ar = deptSel === 'agent' && langNow() === 'ar' && D[3];
   tabs.innerHTML = DEPT.map(([id, l]) => `<button type="button" role="tab" data-dept="${id}" aria-selected="${id === deptSel}" aria-pressed="${id === deptSel}"${id === deptSel ? '' : ' tabindex="-1"'}>${esc(l)}${id === r ? ' <small>you</small>' : ''}</button>`).join('');
-  body.innerHTML = `<ol class="deptsteps"${ar ? ' dir="rtl" lang="ar"' : ''}>${deptSteps(ar ? D[3] : D[2]).map(t => `<li>${t}</li>`).join('')}</ol>${D[3] && !ar ? `<details class="deptar"><summary>بالعربية</summary><ol class="deptsteps" dir="rtl" lang="ar">${D[3].map(t => `<li>${t}</li>`).join('')}</ol></details>` : ''}`;
+  body.innerHTML = `<ol class="deptsteps"${ar ? ' dir="rtl" lang="ar"' : ''}>${deptSteps(ar ? D[3] : D[2], D[0]).map(t => `<li>${t}</li>`).join('')}</ol>${D[3] && !ar ? `<details class="deptar"><summary>بالعربية</summary><ol class="deptsteps" dir="rtl" lang="ar">${D[3].map(t => `<li>${t}</li>`).join('')}</ol></details>` : ''}`;
 }
 $('deptTabs').addEventListener('click', e => { const b = e.target.closest('[data-dept]'); if (!b) return; deptSel = b.dataset.dept; renderDeptGuide(true); const n = $('deptTabs').querySelector(`[data-dept="${deptSel}"]`); if (n) n.focus(); });
 $('deptTabs').addEventListener('keydown', e => {

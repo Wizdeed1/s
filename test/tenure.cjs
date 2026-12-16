@@ -86,13 +86,13 @@ const ok = (c, m) => { if (!c) { console.log('✗ ' + m); process.exitCode = 1; 
   // rule 2: 4 days off the actual days for each Absent day
   await p.evaluate(w => { const M = window.__mc, r = M.state.history['2026-09'].rows.find(x => String(x.id) === w.id); Object.assign(r, { ks: 22, ka: 21, kat: 21, absent: 1, kr: 1, worked: 21 }); M.state.histVer++; }, who);
   R = await row();
-  ok(R.ka === 21 && R.earned === 955, `22 scheduled, 1 absent, no penalty: 21 days, ${R.earned} SR`);
+  ok(R.ka === 21 && Math.round(R.earned) === 955, `22 scheduled, 1 absent, no penalty: 21 days, ${R.earned} SR`);
   await p.evaluate(() => { const d = document.querySelector('details[data-det="cnt"]'); if (d && !d.open) d.querySelector('summary').click(); });
   const penHelp = await p.$eval('[data-cnt="absentExtra"]', i => i.closest('.cntrow').textContent.replace(/\s+/g, ' '));
   ok(/Only Absent days count, never SL, AL or another leave/.test(penHelp), 'the absence penalty says only Absent days count');
   await p.fill('[data-cnt="absentExtra"]', '3'); await p.press('[data-cnt="absentExtra"]', 'Tab');
   await p.waitForTimeout(300); R = await row();
-  ok(R.ka === 18 && R.earned === 818, `3 more days off per absent day (4 in all): 21 - 3 = ${R.ka} days counted of 22, ${R.earned} SR`);
+  ok(R.ka === 18 && Math.round(R.earned) === 818, `3 more days off per absent day (4 in all): 21 - 3 = ${R.ka} days counted of 22, ${R.earned} SR`);
   await p.screenshot({ path: path.join(out, 'tenure-penalty.png') });
   await p.keyboard.press('Escape');
 

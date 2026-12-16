@@ -53,9 +53,10 @@ function objList(f = {}) {
 const objOpen = k => objList({ k, st: ['open', 'escalated'] });
 const objSpvOf = o => { const p = state.roster.find(x => x._id === o.pid); return (p && p.spv) || o.spv || ''; };
 /** the objection is the signed-in supervisor's to see to: an agent they lead themselves (their to-dos and reminders) */
-const objIsMine = o => roleNow() !== 'spv' || objSpvOf(o) === (Auth.user() || {}).pid;
-/** ... or anywhere under them: a manager over supervisors can answer and correct for the whole department */
-const objInCare = o => objIsMine(o) || isUnder(o.pid, (Auth.user() || {}).pid);
+const objIsMine = o => roleNow() !== 'spv' || (objSpvOf(o) === (Auth.user() || {}).pid && inMyLine(o.pid));
+/** ... or anywhere under them: a manager over supervisors can answer and correct for the whole department; nobody under another
+    supervisor or manager, even one who was the agent's when they asked (the reporting line, portal.js) */
+const objInCare = o => inMyLine(o.pid);
 /** who corrects it once it is accepted */
 function objFixer(o) {
   const it = o.item || {};

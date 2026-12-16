@@ -548,6 +548,8 @@ const Auth = (() => {
   }
   async function rejectAgent(id) {
     const a = await getAcct(id); if (!a || !user) return false;
+    // the reporting line: a supervisor turns off only an account that named them or someone under them (or named nobody)
+    if (user.role === 'spv' && a.wantSpv && !(user.pid && (a.wantSpv === user.pid || isUnder(a.wantSpv, user.pid)))) { toast('Only the supervisor this agent named, or a manager above them, can turn this account off.'); return false; }
     await putAcct({ ...noGrants(a), disabled: true, wantSpv: a.wantSpv || '' }); await writeDir(id, { role: 'pending', pid: '' }).catch(() => {});
     return true;
   }

@@ -1260,6 +1260,52 @@ the WFM manager and the admin's View as (nothing applied). `test/attupd.cjs` pas
 **Code.** `js/spvupd.js` (the box, the note), `js/team.js` (above the Team page), `js/ui3_body.html`, `js/ui6/83_upd.css`,
 `js/attupd.js` (the list's name).
 
+## After the six phases · the reporting line, enforced (16 December 2026)
+
+Asked for by the analyst, with the corrections box: a supervisor sees and changes only the agents assigned to them, a manager only
+the agents of their own teams, and neither edits, changes or manages an agent assigned to another supervisor or manager; the tool
+enforces it by itself.
+
+| | What it does |
+|---|---|
+| The rule | `inMyLine` (`js/portal.js`): for a supervisor's account linked to a name on the roster, the people under that name on the roster's Supervisor column (a manager: their supervisors and their teams too), never themselves; for an account not linked to a name, the teams the admin gave it (as its Team page has always listed). Every other role: as before |
+| Where a supervisor sees | The Team page and its two exports (no other export runs for them), an agent's page (*Not in your team.*), the hover card, search, the attendance templates |
+| Where a supervisor acts | Forms (open, save, the form switch, send the final, arrange one or several one-to-ones, email the PDF, Undo and Redo), attendance days, the corrections after the review, questions (answer, correct, and the to-do list), an agent's own page shared, an agent's account approved or turned off |
+| The write itself | `queueWrite` asks `lineRefusal` before every write, and so do this browser's store (`localDb`) and the shared folder's (`FolderStore`, before any key is asked for). A supervisor's write of a record that is one person's (`att/<month>/edits/<person>`, `dedfix/<month>/edits/<person>`, `forms/<kind>_<month>_<person>`, `final/<month>/forms/…`, `agent/<person>/…`, `leaves/<person>`) for someone outside their line is refused and not kept to try again, and so is any `roster/` record (who leads whom) and another supervisor's `spvdone/<month>_<supervisor>`: *Not saved: Hala E. is not in your team.*, with a line in the browser's console for each |
+
+**The decision of 16 December 2026 (a permission, the second).** The reporting line is the boundary of everything a supervisor's or
+a manager's account sees and changes about an agent. Most places already kept to it (the Team page, attendance days, the
+corrections box, approving an agent's account); now every place does, and the write queue and the data stores refuse what falls
+outside it, whatever asks for it (a page, Undo, the console). Narrowed from before: nothing stopped a form from being opened, saved
+or arranged for any agent (the page offered only a supervisor's own); an agent's page opened for someone in the teams an older
+account had been given beside the people under it; the supervisor an agent had when they asked a question could still answer it
+after the agent moved to another team or lost their supervisor on the roster; nothing stopped a supervisor from turning off an
+account waiting for approval that named another supervisor (the page listed only their own); and a supervisor with nobody under
+them on the roster was offered every department's attendance template, with the people and their National IDs (now the WFM team
+links their agents to them on People, or sends them their department's template). The WFM team, the senior manager, the quality
+team, the admin and the agents keep their rules; no record kind and no calculation changes. The check is the tool's: in the shared
+folder every staff account holds the team's data key (`js/store.js`), so it binds everything done in Cadence, not a program
+written to change the folder's files by other means.
+
+**Proof.** `test/teamline.cjs` (made-up people: a manager over a supervisor, a supervisor beside them, one with nobody under him on
+the roster, an account not linked to a name, the WFM analyst): the supervisor's own people in (two departments), their manager's
+own agent, another supervisor's, their manager and themselves out; their Team page lists their people only; another team's
+agent's page says *Not in your team*; a form for them does not open, and one switched to them as from the console is not saved,
+with the message; no one-to-one arranged, no attendance day, no agent's page shared, no question answered for them (nor for an agent
+who moved or has no supervisor any more), while their own agent's form, attendance day and page are saved; 11 records refused by the write queue
+(9 of people outside the line, a roster record, another supervisor's Finish my team), their own people's and records of no one
+person saved, and the refused ones not in the store; both data stores refusing by themselves (the shared folder's in the
+browser's private folder, before any key); the templates: their own part only, the manager's supervisor's part, none for a team
+all from Genesys, none (where every department's was offered) for the supervisor with nobody under him, and no template bar; the
+manager saving a form and a day for an agent of their supervisor, not for another manager's team; the account not linked to a
+name: the CT team the admin gave it; the WFM analyst: anyone and the roster, as before; no page errors. Every other suite passes as
+before (`test/managers.cjs`, `test/spvupd.cjs`, `test/viewas.cjs`, `test/spvagent.cjs` among them).
+
+**Code.** `js/portal.js` (`inMyLine`, `lineWhy`, `pathPerson`, `lineRefusal`, `lineRefused`; the agent's page, the hover card,
+arranging, the exports), `js/ui3.js` (`queueWrite`, `localDb`, the forms), `js/store.js` (the shared folder's store),
+`js/objections.js`, `js/extras.js` (`publishAgent`), `js/team.js` (emailing a form), `js/auth.js` (turning an account off),
+`js/attui.js` (the templates).
+
 ## After the six phases · the WFM Daily Review's draft carries the day's exports (16 December 2026)
 
 Asked for by the analyst: the daily email *Daily WFM & Performance Review for <day>* goes out with the day's exports attached (ten

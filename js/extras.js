@@ -728,7 +728,7 @@ function applyDistribution(plan) {
 /** write one agent's profile, month row and forms for a month: the agent's page reads only these */
 async function publishAgent(pid, k, opts = {}) {
   if (!state.db || !Auth.user() || !Auth.STAFF.has(roleNow())) return false;
-  const p = state.roster.find(x => x._id === pid); if (!p) return false;
+  const p = state.roster.find(x => x._id === pid); if (!p || !inMyLine(p)) return false;   // a supervisor shares only their own people's pages
   const pp = effP(pid) || p, sp = supOfP(p);
   const prof = { name: gname(pp) || p.name, nid: Core.cleanId(pp.nid) || '', brand: p.brand || '', team: p.team || '', teamName: DEP_NAMES[p.team] || '', email: normSpace(p.email || ''),
     spv: sp ? sp._id : '', spvName: sp ? gname(sp) || sp.name : '', spvEmail: sp ? normSpace(sp.email || '') : '', at: new Date().toISOString() };

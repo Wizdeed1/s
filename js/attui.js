@@ -18,12 +18,19 @@ function tplGroups() {
   }
   return out;
 }
-/** a supervisor's templates: their own parts; every department's when their account is not linked to any agent yet; none when their
-    team is all in the departments that come from Genesys */
+/** a supervisor's templates: their own parts; none when their team is all in the departments that come from Genesys. With nobody
+    under them on the roster: none for the supervisor themselves (the reporting line, 16 December 2026: a template lists its people
+    and their National IDs), every department's for the WFM team looking at that supervisor. An account not linked to a name on the
+    roster (pid ''): the parts of the people the admin gave it */
 function tplFor(pid) {
-  const G = tplGroups(), own = G.filter(g => g.pid === pid || isUnder(g.pid, pid));   // a manager: their supervisors' parts too
+  const G = tplGroups(), spv = roleNow() === 'spv';
+  if (!pid) {
+    const sc = (Auth.user() || {}).scope, own = spv ? G.map(g => ({ ...g, people: g.people.filter(p => inScope(p, sc)) })).filter(g => g.people.length) : [];
+    return own.length ? { list: own, why: 'own' } : { list: [], why: myTeam().some(p => p.status !== 'Inactive') ? 'genesys' : 'nobody' };
+  }
+  const own = G.filter(g => g.pid === pid || isUnder(g.pid, pid));   // a manager: their supervisors' parts too
   if (own.length) return { list: own, why: 'own' };
-  return teamAll(pid).some(p => p.status !== 'Inactive') ? { list: [], why: 'genesys' } : { list: G, why: 'unlinked' };
+  return teamAll(pid).some(p => p.status !== 'Inactive') ? { list: [], why: 'genesys' } : spv ? { list: [], why: 'nobody' } : { list: G, why: 'unlinked' };
 }
 function tplMonths() {
   const t = new Date(), S = new Set([monthKey(), ...wsMonths()]);
@@ -56,6 +63,7 @@ async function tplDownloadAll(k, G) {
 }
 /** the templates the drawer lists: every one for the WFM team, a supervisor's own (see tplFor) */
 function tplShown() {
+  if (roleNow() === 'spv') return tplFor((Auth.user() || {}).pid || '');   // the reporting line: a supervisor's own, whatever was asked
   if (state.tplOwn) return tplFor(state.tplOwn);
   return { list: tplGroups(), why: 'all' };
 }
@@ -70,14 +78,14 @@ function renderAttTpl() {
     <label class="field"><span class="lbl">Weekly days off</span><input class="cell" id="tplOff" value="${esc(state.tplOff)}" spellcheck="false" aria-describedby="tplOffH"><small id="tplOffH">Filled in for everyone on the Team sheet; the supervisor changes it for anyone whose days off differ, or empties it when they change every week.</small></label></div>
     ${note}${G.length ? `<ul class="ilist tpllist">${G.map(g => `<li><span class="tpldep" aria-hidden="true">${esc(g.dep)}</span><span class="tplwho"><b dir="auto">${esc(depName(g.dep))}${g.split ? ` · ${esc(g.spv)}` : ''}</b><small dir="auto">${plural(g.people.length, 'person', 'people')}${!g.split && g.spv ? ` · ${esc(g.spv)}` : ''}</small></span><button class="btn sm" data-tpldl="${esc(g.key)}" aria-label="Download the ${esc(g.dep)} template${g.split ? ` for ${esc(g.spv)}` : ''}"><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>Download</button></li>`).join('')}</ul>
       ${G.length > 1 ? `<div class="acts"><button class="btn primary" data-tplall><svg width="16" height="16" aria-hidden="true"><use href="#i-down"/></svg>All ${G.length} as one .zip</button></div>` : ''}`
-    : `<p class="subtle">${why === 'genesys' ? 'Your team\'s days come from Genesys (CC and SM), so there is nothing to send.' : 'Nobody on the roster is in these departments yet. Check the Dep column of the roster, or the departments in Settings.'}</p>`}`;
+    : `<p class="subtle">${why === 'genesys' ? 'Your team\'s days come from Genesys (CC and SM), so there is nothing to send.' : why === 'nobody' ? 'Nobody is under you on the roster yet, so there is no template of yours. The WFM team links your agents to you on People (their Supervisor); until then, they can send you your department\'s template.' : 'Nobody on the roster is in these departments yet. Check the Dep column of the roster, or the departments in Settings.'}</p>`}`;
 }
 function openAttTpl(own) { state.tplOwn = own || ''; renderAttTpl(); openDrawer('dAttTpl'); }
 /** on the Team page's Attendance tab: the templates for the team being looked at */
 function attTplBar(k) {
   const u = Auth.user() || {}, r = roleNow(), spv = r === 'spv' ? u.pid : state.wsSpv || '';
   if (!(r === 'spv' || isBuilder()) || !tplTeams().length) return '';
-  const { list, why } = spv ? tplFor(spv) : { list: tplGroups(), why: 'all' };
+  const { list, why } = r === 'spv' ? tplFor(u.pid || '') : spv ? tplFor(spv) : { list: tplGroups(), why: 'all' };
   if (!list.length) return '';
   const deps = [...new Set(list.map(g => g.dep))].join(', '), n = list.reduce((a, g) => a + g.people.length, 0);
   const what = why === 'unlinked' ? `Every department's template (${esc(deps)}): download your department's.` : `${plural(n, 'person', 'people')} in ${esc(deps)}: one row per late, absent, leave or day off; every other day counts as a working day.`;

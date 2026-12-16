@@ -168,6 +168,21 @@ sheet with none takes them from the fingerprint report (`test/punchshift.cjs`).
 midnight; a call before 8 AM is left out, and an outcome, milestone or data-action export by the hour is cut the same way
 (`test/rb158.cjs`).
 
+**The reporting line, enforced (16 December 2026).** A supervisor sees and changes only the agents they lead; a manager over
+supervisors, only the agents under them (their supervisors' teams too); neither sees, changes or manages an agent under another
+supervisor or manager. One rule (`inMyLine`, `js/portal.js`) decides it wherever a supervisor works: the Team page and its exports,
+an agent's page and hover card, search, forms (open, save, send the final, arrange a one-to-one, email it, Undo and Redo),
+attendance days, the corrections after the review, questions (answer, correct), an agent's own page shared, an agent's account
+approved or turned off, and the attendance templates. The write itself is checked too: the write queue and both data stores (this
+browser's and the shared folder's) refuse a supervisor's write of a record that is one person's (attendance and deduction
+corrections, forms and their final copies, the agent's page and questions, annual leave) when that person is outside their line,
+and of the roster (who leads whom) or another supervisor's Finish my team, whatever asks for it (a page, Undo, the console): *Not
+saved: Hala E. is not in your team.* An account not linked to a name on the roster keeps the teams the admin gave it; the other
+roles are as before. What a supervisor could do before and no longer can: answer a question from an agent who has since moved to
+another team or has no supervisor on the roster any more, and, with nobody under them on the roster, download every department's
+attendance template (it lists the people and their National IDs): the WFM team links their agents to them on People, or sends
+them their department's template. `test/teamline.cjs` checks it.
+
 **The WFM Daily Review's draft carries the day's exports (16 December 2026).** **Open in Outlook (.eml)** on WFM team › Report
 builder › WFM Daily Review now attaches the files the review was made from, as the WFM team sends it: the agent performance and
 status summaries, the Interactions export, the three HistoricalAdherence exports, the Virgin, FRiENDi and FRiENDi Pay calls
@@ -868,6 +883,7 @@ node test/mcibook.cjs "final/Cadence.html" test/shots           # Build › the 
 node test/absgrid.cjs "final/Cadence.html" test/shots           # the deduction email's Absenteeism table: every cell on one line at any window width, fixed widths, the email as wide as the table
 node test/weekly.cjs "final/Cadence.html" test/shots           # WFM team › Weekly commercial: the month from the history, the sheet read (another file refused, a drop read once), the exports' numbers, the complaints email's numbers first (another email refused), outages typed, pasted and undone, settings, the deck and the email to the VP, another day, the shared settings and outages, the senior manager without the tab, phone width
 node test/attupd.cjs "final/Cadence.html" test/shots           # Emails › Deduction and absences › Corrections after the review: a champion's table pasted, typed lines (choose between two people, a range's OFF day, clear), exceptions as the supervisors list them (the deduction, the email and its workbook follow), Apply, Undo, Remove, an .eml chosen and dropped, a picture refused, a final month, text as text, the senior manager without the box
+node test/teamline.cjs "final/Cadence.html" test/shots         # the reporting line: a supervisor's and a manager's own people only (pages, forms, attendance, questions, agents' pages, templates); the write queue and both data stores refuse a record of someone outside it, the roster too; the WFM team as before
 node test/wfmeml.cjs "final/Cadence.html" test/shots           # WFM team › Report builder › WFM Daily Review's .eml: the day's exports attached byte for byte, in the order dropped (poster and HTML), a file taken out, a newer Virgin PostPaid export, Clear, a name in Arabic letters
 node test/spvupd.cjs "final/Cadence.html" test/shots           # Team › Corrections after the review for a supervisor and a manager: no box before the review, typing only, the directions after 1.5 seconds (mouse and keyboard, Escape, a screen reader), their own people and the period only, Apply (a final month: the deduction's own), Undo, Remove of their own, the WFM team's box and the email follow, no box once the final is made, text as text, View as
 node test/perfrev.cjs "final/Cadence.html" test/shots          # WFM team › Performance Review: a made-up .msg chosen and one dropped, its tables listed, the deck and the email to the VP, a made-up Call history (.xlsx, and an .xls) counted and kept with the shared days, what counts, Clear and Undo, a pasted text, a picture refused, the senior manager without the tab, phone width

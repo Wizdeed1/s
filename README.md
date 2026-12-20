@@ -193,6 +193,17 @@ media export) do not go. The line under the buttons and the message after saving
 only: nothing new is stored. With **Mask customer numbers** on (off by default), the Interactions export is not attached, since it
 has each call's number and caller and the review masks them; the note and the message say so. `test/wfmeml.cjs` checks it.
 
+**The WFM Daily Review reads each day's own exports (20 December 2026).** On Sunday the WFM team drops Thursday to Saturday at
+once. The agent performance and status summaries, the Interactions export and the three HistoricalAdherence exports are one day's
+each; before, the first of each kind served every day's review, and the adherence files went to the brands in the order they came
+(their numbers do not follow the brands from one day to the next). Now each of them is kept with its day (the summaries' Interval
+Start, the Interactions export's Date, the date in the adherence file's name, "12_19"), each day's review reads that day's own, and
+each day's three adherence files are paired with Virgin, FRiENDi and FRiENDi Pay by their agents: how the agents' calls split
+between the brands' queues in the Interactions exports, all the days' together, the placement that agrees with the most of them
+(FRiENDi Pay's agents answer FRiENDi's queues too). A day without one of its exports has that slot empty and says so, never
+another day's; each day's .eml carries that day's files only. One day dropped on its own works as before. `test/wfmdays.cjs`
+checks it.
+
 ## No real names or addresses in the code (November 2026)
 
 The code no longer carries a colleague's name or work address as a default value. Those values live only in the shared data,
@@ -886,6 +897,7 @@ node test/weekly.cjs "final/Cadence.html" test/shots           # WFM team › We
 node test/attupd.cjs "final/Cadence.html" test/shots           # Emails › Deduction and absences › Corrections after the review: a champion's table pasted, typed lines (choose between two people, a range's OFF day, clear), exceptions as the supervisors list them (the deduction, the email and its workbook follow), Apply, Undo, Remove, an .eml chosen and dropped, a picture refused, a final month, text as text, the senior manager without the box
 node test/teamline.cjs "final/Cadence.html" test/shots         # the reporting line: a supervisor's and a manager's own people only (pages, forms, attendance, questions, agents' pages, templates); the write queue and both data stores refuse a record of someone outside it, the roster too; the WFM team as before
 node test/wfmeml.cjs "final/Cadence.html" test/shots           # WFM team › Report builder › WFM Daily Review's .eml: the day's exports attached byte for byte, in the order dropped (poster and HTML), a file taken out, a newer Virgin PostPaid export, Clear, a name in Arabic letters, Mask customer numbers on (the Interactions export not attached)
+node test/wfmdays.cjs "final/Cadence.html" test/shots          # WFM team › Report builder › WFM Daily Review, a Sunday's drop (Thursday to Saturday at once): each day's review reads its own summaries, Interactions and adherence (paired with the brands by their agents), its .eml carries its own files, a day without one of them has that slot empty
 node test/spvupd.cjs "final/Cadence.html" test/shots           # Team › Corrections after the review for a supervisor and a manager: no box before the review, typing only, the directions after 1.5 seconds (mouse and keyboard, Escape, a screen reader), their own people and the period only, Apply (a final month: the deduction's own), Undo, Remove of their own, the WFM team's box and the email follow, no box once the final is made, text as text, View as
 node test/perfrev.cjs "final/Cadence.html" test/shots          # WFM team › Performance Review: a made-up .msg chosen and one dropped, its tables listed, the deck and the email to the VP, a made-up Call history (.xlsx, and an .xls) counted and kept with the shared days, what counts, Clear and Undo, a pasted text, a picture refused, the senior manager without the tab, phone width
 node test/viewas.cjs "final/Cadence.html" test/shots           # the admin's View as (every role, a supervisor's team, the complaint manager's team, an agent's page, nothing saved while viewing, no daily report in a preview) and the Showcase (sections, figures, Present)

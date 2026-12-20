@@ -328,7 +328,8 @@ function parseDT(str, order, base){
 /* ══ 4 · FILE SLOTS AND DETECTION ══ */
 const state = { files:{}, unmatched:[], model:null, html:'', date:'', userDate:false, periodDays:[],
                 dirty:true, checks:[], checkSummary:null, buildNote:'',
-                raw:{}, extra:{} };   // Cadence: each dropped file's bytes by its name, and the files kept only to go with the email
+                raw:{}, extra:{},   // Cadence: each dropped file's bytes by its name, and the files kept only to go with the email
+                days:{}, extraDays:{} };   // Cadence: the one-day exports by their day ('*': a file with no day), and the days of those extra files
 
 const SLOTS = [
   { key:'perf',         label:()=>'Agent performance',        req:true  },
@@ -381,18 +382,66 @@ function detectSlot(t, fileName){
 /** The shapes only this report reads — anything else is left to the brand reports. */
 const WFM_ONLY = /^(perf|status|interactions|schedule|adh[ABC])$/;
 
-function markDirty(){ state.dirty = true; state.html = ''; state.model = null; }
+function markDirty(){ state.dirty = true; state.html = ''; state.model = null; useDay(); }
 /** Cadence (16 December 2026): the file a table was read from, kept as it was dropped, so the .eml carries the day's exports. */
 function keepRaw(t){ if(t && t.raw){ state.raw[t.fileName] = t.raw; delete t.raw; } }
+
+/* Cadence (20 December 2026): a Sunday's drop holds three days (Thursday to Saturday). The exports that are one day's (the agent
+ * performance and status summaries, the Interactions export, the three HistoricalAdherence exports) are kept by their day, and the
+ * review of a day reads that day's own; before, the first of each kind served every day and the adherence files went to the brands
+ * in the order they came. The calls exports stack by day as before, and the month's schedule serves every day. */
+const DAY_GROUPS = [['perf'], ['status'], ['interactions'], ['adhA','adhB','adhC']];
+const DAY_RE = /^(perf|status|interactions|adh[ABC])$/;
+const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const MON3 = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const dayWords = d => { const p = String(d || '').split('-'); return p.length === 3 ? `${+p[2]} ${MON3[+p[1] - 1]}` : ''; };
+/** the days a table's rows fall on, the most rows first: the summaries' Interval Start, the calls exports' Interval Start, the
+ *  Interactions export's Date */
+function rowDays(t, names){
+  const c = col(t, ...names); if(c < 0) return [];
+  const order = detectOrder(t, c), base = { y:2000, m:0, d:1 }, n = {};
+  for(const r of t.data){ const d = parseDT(cell(t,r,c), order, base); if(d) n[isoDay(d)] = (n[isoDay(d)] || 0) + 1; }
+  return Object.keys(n).sort((a,b) => n[b] - n[a] || (a < b ? -1 : 1));
+}
+/** the month and the day in a file's name ("HistoricalAdherence 12_19 (1).csv": 19 December), in the year that puts it nearest
+ *  the review day (or today); '' when the name has none */
+function nameDay(name){
+  const m = /(?:^|[^0-9])(\d{1,2})[_.-](\d{1,2})(?=[^0-9]|$)/.exec(String(name || '').replace(/\.[a-z0-9]+$/i, ''));
+  if(!m || +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31) return '';
+  const ref = state.date ? new Date(state.date + 'T12:00:00') : new Date();
+  let best = null;
+  [-1, 0, 1].forEach(o => { const d = new Date(ref.getFullYear() + o, +m[1] - 1, +m[2], 12); if(d.getMonth() === +m[1] - 1 && (!best || Math.abs(d - ref) < Math.abs(best - ref))) best = d; });
+  return best ? isoDay(best) : '';
+}
+/** the day of a one-day export: an adherence export has no date column, so the day in its name */
+function tableDay(t, slot){
+  if(/^adh/.test(slot)) return nameDay(t.fileName);
+  return rowDays(t, slot === 'interactions' ? ['date','starttime','start'] : ['intervalstart'])[0] || '';
+}
+const daySet = d => state.days[d] || (state.days[d] = {});
+/** the slots the review reads, from the days held: a kind held for one day only serves every review day, as before; a kind held
+ *  for several days serves each review day with that day's own (a file with no day when the day has none), and a day without
+ *  one of them has that slot empty, never another day's */
+function useDay(){
+  for(const g of DAY_GROUPS){
+    const held = Object.keys(state.days).filter(d => g.some(k => state.days[d][k]));
+    if(!held.length) continue;
+    const from = held.length === 1 ? state.days[held[0]] : (state.days[state.date] || {}), any = held.length > 1 ? (state.days['*'] || {}) : {};
+    g.forEach(k => { const t = from[k] || any[k]; if(t) state.files[k] = t; else delete state.files[k]; });
+  }
+}
+/** the set of days that holds a table (for the × and the Move buttons) */
+const setOf = t => Object.values(state.days).find(s => Object.keys(s).some(k => s[k] === t)) || null;
 
 /** Calls exports are dated, so several days of one brand stack into one table;
  *  the review day is picked out by its interval when the report is built. */
 function addQueue(k, t){
   keepRaw(t);
-  const key = 'queue' + k, held = state.files[key];
+  const key = 'queue' + k, held = state.files[key], days = rowDays(t, ['intervalstart']);   // its days: the .eml carries a day's own
   if(!held){
-    state.files[key] = Object.assign({}, t, { data: t.data.slice(), parts:[t.fileName] });
+    state.files[key] = Object.assign({}, t, { data: t.data.slice(), parts:[t.fileName], partDays:{ [t.fileName]: days } });
   }else{
+    held.partDays = held.partDays || {}; held.partDays[t.fileName] = days;
     const map = held.headers.map(h => t.idx[normKey(h)]);
     const seen = new Set(held.data.map(r => JSON.stringify(r)));
     t.data.forEach(r => {
@@ -409,11 +458,12 @@ function addQueue(k, t){
 }
 
 /** A table the report should read. `forced` is a slot picked by the caller or by hand. */
-function addTable(t, forced){
+function addTable(t, forced, detected){   // detected: `forced` is the slot detect() gave the caller, not one picked by hand
   keepRaw(t);
   const slot = forced || detectSlot(t, t.fileName);
   if(!slot){ state.unmatched.push(t); markDirty(); return { slot:null }; }
   if(/^queue[ABC]$/.test(slot)) return addQueue(slot.slice(-1), t);
+  if(DAY_RE.test(slot)) return addDayTable(t, slot, detected ? null : forced);
   const held = state.files[slot];
   // Never let a second file of the same shape silently erase the first.
   // Re-dropping the SAME filename is a deliberate refresh and replaces it;
@@ -430,17 +480,42 @@ function addTable(t, forced){
   return { slot, label:slotLabel(slot) };
 }
 
+/** a one-day export: kept with its day. Its slot within the day: the adherence brand its name or management unit says, else the
+ *  day's first adherence slot still free (the agents decide after, pairAdhAll); a second file of the same kind for the same day
+ *  goes to the manual pile, as one did before, and the same file dropped again replaces itself */
+function addDayTable(t, slot, forced){
+  if(t._day === undefined) t._day = tableDay(t, slot);
+  const set = daySet(t._day || '*');
+  let key = slot;
+  if(/^adh/.test(slot) && !forced && t._brandHow === 'order')
+    key = TEAM_KEYS.map(k => 'adh' + k).find(k => !set[k] || set[k].fileName === t.fileName) || slot;
+  const held = set[key];
+  if(held && held.fileName !== t.fileName && !forced){
+    t.clashedWith = held.fileName; t.clashedSlot = key;
+    state.unmatched.push(t); markDirty();
+    return { slot:key, clash:true, day:t._day };
+  }
+  if(forced && /^adh/.test(key)){ t._brandHow = 'hand'; set._hand = true; }
+  set[key] = t;
+  if(/^(adh|interactions)/.test(key)) pairAdhAll();
+  markDirty();
+  return { slot:key, label:slotLabel(key), day:t._day };
+}
+
 function clearFiles(){
-  state.files = {}; state.unmatched = []; state.raw = {}; state.extra = {}; markDirty();
+  state.files = {}; state.unmatched = []; state.raw = {}; state.extra = {}; state.days = {}; state.extraDays = {}; markDirty();
 }
 /** Cadence (16 December 2026): the files the review was built from, in the order they were dropped: every file in a slot (each of
  *  a brand's calls exports), and the files given only to go with the email (the Virgin Postpaid calls export). `missing`: files in
  *  a slot whose bytes the review does not have (not dropped in this page), so not attached. `masked`: with Mask customer numbers
- *  on (16 December 2026), the Interactions export, which has each call's number and caller: not attached, as the review masks them. */
+ *  on (16 December 2026), the Interactions export, which has each call's number and caller: not attached, as the review masks them.
+ *  Several days dropped together (20 December 2026): only the review day's files go, the one-day exports by their day (useDay)
+ *  and the calls exports and the Virgin Postpaid export by the days their rows are on. */
 function attachments(){
-  const used = [], it = state.files.interactions;
-  Object.values(state.files).forEach(t => (t.parts || [t.fileName]).forEach(n => { if(used.indexOf(n) < 0) used.push(n); }));
-  Object.keys(state.extra).forEach(n => { if(used.indexOf(n) < 0) used.push(n); });
+  useDay();
+  const used = [], it = state.files.interactions, onDay = ds => !state.date || !ds || !ds.length || ds.indexOf(state.date) >= 0;
+  Object.values(state.files).forEach(t => (t.parts || [t.fileName]).forEach(n => { if(used.indexOf(n) < 0 && onDay(t.partDays && t.partDays[n])) used.push(n); }));
+  Object.keys(state.extra).forEach(n => { if(used.indexOf(n) < 0 && onDay(state.extraDays[n])) used.push(n); });
   const masked = SET.optMask && it ? (it.parts || [it.fileName]).filter(n => used.indexOf(n) >= 0) : [];
   const go = used.filter(n => masked.indexOf(n) < 0);
   const files = Object.keys(state.raw).filter(n => go.indexOf(n) >= 0).map(n => ({ name:n, bytes:state.raw[n] }));
@@ -449,57 +524,78 @@ function attachments(){
 /** what the note and the message after saving add when the Interactions export stays out (Mask customer numbers on) */
 const maskedWords = A => A.masked.length ? `${A.masked.length > 1 ? 'the Interactions exports' : 'the Interactions export'}, as Mask customer numbers is on` : '';
 
-/** After the files are in, check which adherence file belongs to which brand.
- *  1. the agent → brand map saved from a previous build, else
- *  2. the brand of the queue each agent answered on in the interactions export.
- *  Files are re-paired only when every one clearly holds another brand's agents. */
-function reconcileAdhTeams(){
-  const F = state.files;
-  const present = TEAM_KEYS.filter(k => F['adh' + k]);
-  if(present.length < 2) return;
-  const cfg = readConfig();
-  let agentTeam = new Map();
-
-  try{
-    const stored = JSON.parse(localStorage.getItem('wfm.agentTeams.v1') || 'null');
-    if(stored && Object.keys(stored).length >= 10){
-      for(const [k,v] of Object.entries(stored)) agentTeam.set(k, v);
-    }
-  }catch(e){}
-
-  if(!agentTeam.size && F.interactions){
-    const T = F.interactions;
+/** How each agent's calls split between the brands ({ A, B, C }: shares of their calls): the queues they answered on in the
+ *  Interactions exports held (every day's), then the agent → brand map kept from a build before for the agents those do not have. */
+function agentTeamsMap(){
+  const cfg = readConfig(), votes = new Map(), tables = new Set();
+  Object.values(state.days).forEach(s => { if(s.interactions) tables.add(s.interactions); });
+  if(state.files.interactions) tables.add(state.files.interactions);
+  for(const T of tables){
     const cQ = col(T,'queue'), cU = col(T,'users');
-    if(cQ >= 0 && cU >= 0){
-      for(const r of T.data){
-        const tk = teamOfText(cell(T,r,cQ).split(';')[0] || '', cfg);
-        if(!tk) continue;
-        cell(T,r,cU).split(';').forEach(p => {
-          const u = p.replace(/\s*\(.*?\)/g,'').trim();
-          if(u) agentTeam.set(u.toLowerCase(), tk);
-        });
-      }
+    if(cQ < 0 || cU < 0) continue;
+    for(const r of T.data){
+      const tk = teamOfText(cell(T,r,cQ).split(';')[0] || '', cfg);
+      if(!tk) continue;
+      cell(T,r,cU).split(';').forEach(p => {
+        const u = p.replace(/\s*\(.*?\)/g,'').trim().toLowerCase(); if(!u) return;
+        const v = votes.get(u) || { A:0, B:0, C:0 }; v[tk]++; votes.set(u, v);
+      });
     }
   }
-  if(!agentTeam.size) return;
-
-  const majority = t => {
-    const ci = col(t,'agent','agentname','user'); const n = { A:0, B:0, C:0 };
-    for(const r of t.data){ const k = agentTeam.get(cell(t,r,ci).toLowerCase()); if(n[k] !== undefined) n[k]++; }
-    const tot = n.A + n.B + n.C;
-    const best = TEAM_KEYS.slice().sort((a,b) => n[b] - n[a])[0];
-    return tot >= 3 && n[best] * 2 > tot ? best : null;
-  };
+  const map = new Map();
+  for(const [u, v] of votes){ const n = v.A + v.B + v.C; if(n) map.set(u, { A: v.A / n, B: v.B / n, C: v.C / n }); }
+  try{
+    const stored = JSON.parse(localStorage.getItem('wfm.agentTeams.v1') || 'null');
+    if(stored) for(const [k,v] of Object.entries(stored)) if(!map.has(k) && TEAM_KEYS.indexOf(v) >= 0) map.set(k, { A: +(v === 'A'), B: +(v === 'B'), C: +(v === 'C') });
+  }catch(e){}
+  return map;
+}
+/** One day's adherence files (set: adhA, adhB, adhC) paired with their brands by their agents: each file goes to the brand most of
+ *  its agents answer for; when every file but one is clear, that one takes the brand left. Nothing moves unless the result is one
+ *  file a brand, and a day whose files were placed by hand stays as it is. true when files moved. */
+function pairAdh(set, agentTeam){
+  const present = TEAM_KEYS.filter(k => set['adh' + k]);
+  if(present.length < 2 || !agentTeam.size || set._hand) return false;
+  // each file's agents by the brands they answer for: the shares of their calls, averaged over the file's agents the Interactions know
+  const share = {}; let seen = 0;
+  present.forEach(k => {
+    const t = set['adh' + k], ci = col(t,'agent','agentname','user'), n = { A:0, B:0, C:0 }; let tot = 0;
+    for(const r of t.data){ const v = agentTeam.get(cell(t,r,ci).toLowerCase()); if(v){ tot++; TEAM_KEYS.forEach(b => { n[b] += v[b]; }); } }
+    seen += tot;
+    share[k] = { A: tot ? n.A / tot : 0, B: tot ? n.B / tot : 0, C: tot ? n.C / tot : 0 };
+  });
+  if(seen < 3) return false;
+  // the placement (each file a brand of its own) that agrees with the most of their calls, taken only when it is clearly the best:
+  // FRiENDi Pay's agents answer FRiENDi's queues too, most of their calls even, but some of FRiENDi Pay's, and FRiENDi's agents none
+  const perms = [], permute = (i, acc) => { if(i === present.length){ perms.push(acc); return; } TEAM_KEYS.forEach(b => { if(acc.indexOf(b) < 0) permute(i + 1, acc.concat(b)); }); };
+  permute(0, []);
+  const ranked = perms.map(p => ({ p, s: p.reduce((s, b, i) => s + share[present[i]][b], 0) })).sort((a,b) => b.s - a.s);
+  if(ranked.length > 1 && ranked[0].s - ranked[1].s < 0.25) return false;   // no clear best: left as placed, and the check says how
   const want = {};
-  for(const k of present){ const m = majority(F['adh' + k]); if(!m) return; want[k] = m; }
-  const targets = present.map(k => want[k]);
-  if(new Set(targets).size !== targets.length) return;          // not a clean re-pairing
-  if(present.every(k => want[k] === k)) return;                 // already right
+  present.forEach((k, i) => { want[k] = ranked[0].p[i]; });
+  if(present.every(k => want[k] === k)){                                    // already right: the agents say so too
+    present.forEach(k => { if(set['adh' + k]._brandHow === 'order') set['adh' + k]._brandHow = 'agents'; });
+    return false;
+  }
   const moved = {};
-  present.forEach(k => { moved['adh' + want[k]] = F['adh' + k]; F['adh' + k]._brandHow = 'agents'; });
-  present.forEach(k => { delete F['adh' + k]; });
-  Object.assign(F, moved);
+  present.forEach(k => { moved['adh' + want[k]] = set['adh' + k]; set['adh' + k]._brandHow = 'agents'; });
+  present.forEach(k => { delete set['adh' + k]; });
+  Object.assign(set, moved);
+  return true;
+}
+/** every day's adherence files paired with their brands (each day on its own, the agents of every day's Interactions deciding) */
+function pairAdhAll(){
+  const map = agentTeamsMap(); let n = 0;
+  Object.values(state.days).forEach(s => { if(pairAdh(s, map)) n++; });
+  return n;
+}
+/** After the files are in, check which adherence file belongs to which brand (the files in the slots, one day's). Files are re-paired
+ *  only when every one clearly holds another brand's agents. */
+function reconcileAdhTeams(){
+  const F = state.files;
+  if(!pairAdh(F, agentTeamsMap())) return;
   markDirty();
+  const cfg = readConfig();
   if(H.toast) H.toast('Adherence files re-paired by agent: ' + TEAM_KEYS.filter(k => F['adh' + k])
     .map(k => teamName(cfg, k) + ' → ' + F['adh' + k].fileName).join(' · ') + '.');
 }
@@ -1896,9 +1992,19 @@ function runChecks(M){
   const out = [];
   const add = (tone, title, detail) => out.push({ tone, title, detail });
 
+  useDay();
   const missing = SLOTS.filter(s => s.req && !state.files[s.key]);
   if(missing.length) add('bad', 'Required exports missing', missing.map(s => s.label(cfg)).join(', ') + '. The report cannot be built without these.');
   else add('ok', 'All required exports loaded', 'Performance, status, interactions and the adherence files are in place.');
+  // several days dropped together (a Sunday's Thursday to Saturday): each review reads its own day's; a file of another day says so
+  const heldDays = Object.keys(state.days).filter(d => d !== '*').sort();
+  if(heldDays.length > 1)
+    add('ok', 'Each day reads its own exports', 'Held for ' + heldDays.map(dayWords).join(', ') + '. This review reads ' + (dayWords(cfg.date) || 'its day') + '\'s: '
+      + SLOTS.filter(s => DAY_RE.test(s.key) && state.files[s.key]).map(s => s.label(cfg) + ' ← ' + state.files[s.key].fileName).join('; ') + '.');
+  const offDay = SLOTS.filter(s => DAY_RE.test(s.key) && state.files[s.key] && state.files[s.key]._day && cfg.date && state.files[s.key]._day !== cfg.date);
+  if(offDay.length)
+    add('warn', 'Exports of another day', offDay.map(s => s.label(cfg) + ' is ' + dayWords(state.files[s.key]._day) + '\'s (' + state.files[s.key].fileName + ')').join('; ')
+      + ', not ' + dayWords(cfg.date) + '\'s. Drop ' + dayWords(cfg.date) + '\'s own, or pick its day above.');
 
   if(!state.files.adhC)
     add('warn', 'No ' + cfg.teamC + ' adherence export', cfg.teamC + ' agents are not on the roster, so its attendance and adherence stay blank. Its queue figures still show if the calls export is loaded.');
@@ -2020,6 +2126,7 @@ const isReady = () => SLOTS.filter(s => s.req).every(s => state.files[s.key]) &&
 function build(){
   const cfg = readConfig();
   if(!cfg.date) throw new Error('pick a review date first');
+  useDay();   // the review day's own exports
   const t0 = performance.now();
   const M = buildModel(cfg);
   const html = renderReport(M);
@@ -2425,7 +2532,8 @@ function renderChecks(){
 
 function renderSlots(){
   const el = host && host.querySelector('#wfmSlots'); if(!el) return;
-  const cfg = readConfig();
+  const cfg = readConfig(); useDay();
+  const many = Object.keys(state.days).filter(d => d !== '*').length > 1;   // several days held: each file says its day
   const moveTargets = key => {
     const m = /^(adh|queue)([ABC])$/.exec(key); if(!m) return '';
     return TEAM_KEYS.filter(k => k !== m[2]).map(k =>
@@ -2436,7 +2544,7 @@ function renderSlots(){
     return `<div class="wslot${t ? ' loaded' : ''}${s.req ? '' : ' optional'}">`
       + `<div class="nm"><span>${esc(s.label(cfg))}</span><span class="tag">${t ? '' : s.req ? 'Required' : 'Optional'}`
       + (t ? `<button type="button" class="x" data-drop="${s.key}" title="Remove this file">&times;</button>` : '') + `</span></div>`
-      + `<div class="fn" title="${t ? esc((t.parts || [t.fileName]).join('\n')) : ''}">${t ? esc(t.fileName) + ' · ' + t.rows.toLocaleString() + ' rows' : (/^queue/.test(s.key) ? 'Taken from the calls export' : 'Waiting for a file')}</div>`
+      + `<div class="fn" title="${t ? esc((t.parts || [t.fileName]).join('\n')) : ''}">${t ? esc(t.fileName) + ' · ' + t.rows.toLocaleString() + ' rows' + (many && t._day ? ' · ' + esc(dayWords(t._day)) : '') : (/^queue/.test(s.key) ? 'Taken from the calls export' : many && DAY_RE.test(s.key) ? 'None for ' + esc(dayWords(state.date) || 'this day') : 'Waiting for a file')}</div>`
       + (t ? `<div class="mv">${moveTargets(s.key)}</div>` : '')
       + `</div>`;
   }).join('');
@@ -2447,7 +2555,11 @@ function renderSlots(){
       + `<select data-assign="${i}"><option value="">Assign to…</option>${SLOTS.map(s => `<option value="${s.key}">${esc(s.label(cfg))}</option>`).join('')}</select>`
       + `</div>`).join('');
   el.innerHTML = h;
-  el.querySelectorAll('[data-drop]').forEach(b => b.onclick = () => { delete state.files[b.dataset.drop]; markDirty(); changed(true); toast('Removed.'); });
+  el.querySelectorAll('[data-drop]').forEach(b => b.onclick = () => {
+    const k = b.dataset.drop, t = state.files[k], s = t && setOf(t);
+    if(s) Object.keys(s).forEach(x => { if(s[x] === t) delete s[x]; });   // a day's file: gone from its day too
+    delete state.files[k]; markDirty(); changed(true); toast('Removed.');
+  });
   el.querySelectorAll('[data-discard]').forEach(b => b.onclick = () => { state.unmatched.splice(+b.dataset.discard, 1); changed(true); });
   el.querySelectorAll('[data-assign]').forEach(s => s.onchange = () => {
     if(!s.value) return;
@@ -2459,8 +2571,10 @@ function renderSlots(){
     const from = b.dataset.move, to = b.dataset.to;
     const a = state.files[from], other = state.files[to];
     let tm = null; try{ tm = localStorage.getItem('wfm.agentTeams.v1'); }catch(e){}
-    const how = { a: a._brandHow, o: other ? other._brandHow : undefined };
+    const how = { a: a._brandHow, o: other ? other._brandHow : undefined }, s0 = setOf(a), hand0 = s0 ? s0._hand : undefined;
     const move = () => {
+      const s = setOf(a);   // a day's files: moved within that day, and kept so (the agents no longer re-pair that day)
+      if(s){ if(other) s[from] = other; else delete s[from]; s[to] = a; s._hand = true; }
       if(other){ state.files[from] = other; other._brandHow = 'hand'; } else delete state.files[from];
       state.files[to] = a; a._brandHow = 'hand';
       try{ localStorage.removeItem('wfm.agentTeams.v1'); }catch(e){}
@@ -2472,6 +2586,7 @@ function renderSlots(){
       undo: () => {   // the files back in their places, with how each was placed and the agents' brands it had learnt
         if(state.files[to] !== a) throw Object.assign(new Error('the files have moved since'), { uhRefuse: true });
         state.files[from] = a; a._brandHow = how.a; if(other){ state.files[to] = other; other._brandHow = how.o; } else delete state.files[to];
+        if(s0){ s0[from] = a; if(other) s0[to] = other; else delete s0[to]; if(hand0) s0._hand = hand0; else delete s0._hand; }   // the day's places too
         if(tm != null){ try{ localStorage.setItem('wfm.agentTeams.v1', tm); }catch(e){} }
         markDirty(); changed(true);
       },
@@ -2625,17 +2740,19 @@ root.WFM = {
   isOwn: slot => !!slot && WFM_ONLY.test(slot),
   /** File a table: `slot` optional (detected when missing). Returns a short label for the file list. */
   add: (t, slot) => {
-    const r = addTable(t, slot);
-    if(r.clash) return 'WFM · ' + slotLabel(r.slot) + ' already loaded — pick a slot in the WFM tab';
+    const r = addTable(t, slot, true);   // the slot detect() gave the caller: detected, not placed by hand
+    const on = r.day ? ' · ' + dayWords(r.day) : '';   // a one-day export says its day; an adherence one its brand once its day is paired
+    if(r.clash) return 'WFM · ' + slotLabel(r.slot) + on + ' already loaded — pick a slot in the WFM tab';
     if(!r.slot) return 'WFM · needs a slot — assign it in the WFM tab';
-    return 'WFM · ' + r.label;
+    return 'WFM · ' + (r.day && /^adh/.test(r.slot) ? 'Adherence' : r.label) + on;
   },
   /** Cadence: a file that goes with the email without being read here (the Virgin Postpaid calls export), as it was dropped; with a
    *  kind ('postpaid'), it takes the place of the one of that kind dropped before. */
-  attach: (name, bytes, kind) => {
+  attach: (name, bytes, kind, days) => {   // days: the days its rows are on (a Sunday's drop holds three), so each review carries its day's
     if(!name || !bytes) return;
-    if(kind) Object.keys(state.extra).forEach(n => { if(n !== name && state.extra[n] === kind){ delete state.extra[n]; delete state.raw[n]; } });   // the newest of its kind, as a slot keeps it
-    state.raw[name] = bytes; state.extra[name] = kind || true; renderOutput();
+    const same = (a, b) => !a || !b || !a.length || !b.length || a.some(d => b.indexOf(d) >= 0);
+    if(kind) Object.keys(state.extra).forEach(n => { if(n !== name && state.extra[n] === kind && same(state.extraDays[n], days)){ delete state.extra[n]; delete state.raw[n]; delete state.extraDays[n]; } });   // the newest of its kind for its days, as a slot keeps it
+    state.raw[name] = bytes; state.extra[name] = kind || true; if(days && days.length) state.extraDays[name] = days.slice(); renderOutput();
   },
   /** Cadence: the names of the files the .eml carries, and of those in a slot it cannot carry. */
   attachments: () => { const A = attachments(); return { files: A.files.map(f => f.name), missing: A.missing, masked: A.masked }; },

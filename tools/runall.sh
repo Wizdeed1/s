@@ -52,6 +52,7 @@ attupd|$PAGE|$OUT
 spvupd|$PAGE|$OUT
 teamline|$PAGE|$OUT
 wfmeml|$PAGE|$OUT
+wfmdays|$PAGE|$OUT
 dedcycle|$PAGE|$OUT
 dedtail|$PAGE|$OUT
 legend|$PAGE|$EX|$OUT

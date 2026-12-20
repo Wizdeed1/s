@@ -180,7 +180,7 @@ async function rbAddFiles(list) {
       // the file as it was dropped goes with the table: the review's .eml carries the day's exports (16 December 2026), and the
       // Virgin Postpaid calls export, which the review does not read, goes with that email too
       if (wt) wt.raw = new Uint8Array(await f.arrayBuffer());
-      if (c.type === 'calls' && c.brand === 'postpaid' && window.WFM && window.WFM.attach) window.WFM.attach(f.name, wt ? wt.raw : new Uint8Array(await f.arrayBuffer()), 'postpaid');
+      if (c.type === 'calls' && c.brand === 'postpaid' && window.WFM && window.WFM.attach) window.WFM.attach(f.name, wt ? wt.raw : new Uint8Array(await f.arrayBuffer()), 'postpaid', E.splitByDay(payload.rows).dates);   // its day: a Sunday's drop holds three
       if (wslot && window.WFM.isOwn(wslot)) { notes.push({ name: f.name, label: window.WFM.add(wt, wslot) + ' · ' + E.fmtInt(wt.rows) + ' rows', wfm: true }); continue; }
       if (wt && c.type === 'calls' && /^(virgin|friendi|fpay)$/.test(c.brand || '')) window.WFM.addCalls(c.brand, wt);
       if (c.type === 'fpayTickets') rbTicketSheet(f.name, E.isFpayTicketSummary(payload.headers) ? E.parseFpayTicketSummary(payload) : E.parseTicketSheet(payload), notes);

@@ -1346,6 +1346,39 @@ names and types. `test/rb158.cjs` and `test/dailyrun.cjs` pass as before.
 `js/rbx.js` (each dropped file's bytes to the review; the Virgin PostPaid export attached), `js/ui3.js` and `js/make_rb.py` (the
 save says how it went).
 
+## After the six phases · the WFM Daily Review reads each day's own exports (20 December 2026)
+
+Reported by the analyst with the files of a Sunday (Thursday to Saturday, dropped at once): the daily report was not reading the
+data well. Every file was recognised and the brand emails and the calls numbers were right, but the WFM Daily Review was made for
+one day's files: of the agent performance and status summaries, the Interactions export and the HistoricalAdherence exports, the
+first of each kind served the review of every day (a second one for the same slot was set aside), and the adherence exports, whose
+names say the day but not the brand, went to the brands in the order they came, while their numbers ((1), (2), (3)) do not follow
+the brands from one day to the next.
+
+| | Now |
+|---|---|
+| A day's exports | Kept with their day: the summaries by their Interval Start, the Interactions export by the day most of its rows are on, an adherence export by the date in its name ("HistoricalAdherence 12_19 (1).csv"); a file with no day serves any day |
+| Each review | Reads its own day's: a kind held for one day only serves every day, as before; held for several days, each day reads its own, and a day without one has that slot empty ("None for 18 Dec"; the review cannot be built without its required files), never another day's. The checks say which day's files the review reads, and a file of another day in a slot is named as such |
+| The adherence brands | Paired per day by the agents: how each agent's calls split between the brands' queues in the Interactions exports held (every day's), the agent → brand map kept from a build before for the others; the placement of the day's files (one a brand) that agrees with the most of their calls, taken only when it is clearly the best (FRiENDi Pay's agents answer FRiENDi's queues too, most of their calls even, so a vote by majority gave two files to FRiENDi). A day placed by hand (Move) stays as placed |
+| The file list | Each one-day export says its day ("WFM · Agent performance · 18 Dec"); an adherence export says Adherence and its day, its brand being decided once its day's files are in |
+| The .eml | Only the review day's files: its summaries, Interactions and adherence, the calls exports and the Virgin PostPaid export whose rows are on that day, and the schedule |
+
+**The decision of 20 December 2026 (a correction).** Nothing the review counts changes; it counts each day from that day's files.
+Fixed on the way: the Report builder passed each file's detected slot as if picked by hand, so the adherence files were never
+paired by their agents when dropped together.
+
+**Proof.** `test/wfmdays.cjs` (made-up people and exports, Thursday to Saturday dropped at once in a mixed order, Friday's adherence
+numbered (1) FRiENDi Pay, (3) Virgin): every file read with its day; each day's review reads its own summaries, Interactions and
+adherence, matched by their agents; Thursday's absence and Friday's late sign-on in their own day only; each day's .eml with its
+own 11 files; Saturday's files moved by hand stay so, Thursday's untouched; Friday without its status summary: that slot empty,
+Build off, Saturday's still its own. On the build before, 10 of its 12 checks fail. Checked privately on the analyst's files of
+the three days (nothing of them in the repository): each day's review now reads its own files, and the review of the first day
+gives what its email gave when it was made from that day's files alone. `test/wfmeml.cjs`, `rb158`, `dailyrun`, `dailyhist`,
+`peek`, `ux2`, `xss`, `uploads` and `recog` pass as before.
+
+**Code.** `dt/wfm.js` (`rowDays`, `nameDay`, `tableDay`, `useDay`, `addDayTable`, `agentTeamsMap`, `pairAdh`, `pairAdhAll`, the
+checks, the slots, `attachments`, `WFM.add`, `WFM.attach` with the days), `js/rbx.js` (the Virgin PostPaid export's days).
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the

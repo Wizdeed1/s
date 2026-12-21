@@ -1415,6 +1415,26 @@ Performance Summary dropped on Import is named in Review › Checks, and gone wh
 **Code.** `js/ui3.js` (`withGenesys`, the attendance card, `hmsOf`, the check), `js/extras.js` (`LATE_GRACE`), `js/core.js`
 (`judgeDay`'s note), `js/writer_mci.js` (the order, as it was), `js/mcibook.js` (`mciLongAht`, the card).
 
+## After the six phases · the SM team's nights (21 December 2026)
+
+The Activities exports came again with the SM team's schedules (they were not in them before), so its shifts are known, nights
+(22:00–06:00) among them, and Cadence read a night shift wrong. The final October 2026 workbook was compared again, with the punches
+against those shifts, privately (nothing of it here).
+
+| | Before | Now |
+|---|---|---|
+| A scheduled shift's punch in | The calendar day's first punch. After a night shift that is the night's punch out (about 06:00), so every night after the first of a run looked on time | The shift's own punch in: the first punch from two hours before the shift's start (an exception that opens it included) to its end (`shiftPunch`) |
+| A punch only after the shift's end | Taken as a start three hours or more late: Absent | A punch out alone, not the shift's punch in: Genesys has the day (attended, or absent with no sign-on) |
+| An SM agent the month's report does not have | Their Genesys late sign-ons dropped (the SM team's minutes come from the report) | Counted from Genesys, their late sign-ons too, as their adherence already was |
+| No schedule (the SM team not in the export) | The day's first punch against the nearest of 06:00 and 14:00: the morning after a night shift read as a late 06:00 start | The days they punched in (`punchIns`: a punch more than 12 hours after the one that opened their last visit opens a new one), against the nearest of 06:00 and 14:00; a night's late start needs the schedule, as the attendance card says |
+
+**Proof.** `test/punchshift.cjs`: an SM agent on nights (22:00–06:00) is late 7 on the night they punched in at 22:07, not on time by
+that morning's punch out; the morning after the last night is not a working day; a punch only after the shift's end leaves the day
+attended by Genesys; an SM agent the report does not have keeps every Genesys day, its late sign-ons too; with no schedule, an SM
+agent's nights give no late 06:00 starts from the mornings' punches out. On the build before, 7 of its checks fail.
+
+**Code.** `js/extras.js` (`punchIndex`'s `times`, `shiftPunch`, `punchIns`, `autoAttendance`), `js/ui3.js` (the attendance card).
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the

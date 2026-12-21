@@ -102,8 +102,9 @@ tiles follow the filters, and "CC · all brands" filters a department across the
 names the KPI, base or days behind each difference. A fingerprint report belongs to the month most of its punches are in: it is kept
 in Saved uploads under that month, a report of another month than Build's is not counted into Build's, and choosing its month on
 Results counts it. Late minutes from a punch are whole minutes (the seconds dropped), as the workbook counts them. The SM team's late
-minutes come from the fingerprint report against the scheduled shift: the Genesys start, or with no Genesys schedule the SM shift start
-nearest the first punch (06:00 or 14:00); on a day the report covers, a Genesys sign-on is never late for them. On a supervisor's
+minutes come from the fingerprint report against the scheduled shift: the Genesys start (by the shift's own punch in, since
+21 December 2026: below), or with no Genesys schedule the SM shift start nearest the punch in (06:00 or 14:00); on a day the report
+covers, a Genesys sign-on is never late for them. On a supervisor's
 attendance sheet too: the sheet keeps the leaves and days off, the punches give the late minutes.
 `test/recbook.cjs`, `test/monthups.cjs`, `test/punchshift.cjs` and `test/unit.cjs` check it.
 
@@ -217,6 +218,15 @@ workbook for higher management keeps the final October 2026 workbook's order, th
 An agent whose AHT reads over an hour (no handle time) is named in Review › Checks and on the workbook's card, to be checked in the
 Agent Performance Summary before the workbooks go out; the AHT sheets show it as it was read. `test/lategrace.test.cjs`,
 `test/punchshift.cjs`, `test/mcibook.cjs` and `test/nosched.cjs` check it.
+
+**The SM team's nights; an SM agent the fingerprint report does not have (21 December 2026).** The Activities exports have the SM
+team's schedules now, and it works nights too (22:00–06:00). A scheduled shift's late minutes come from the shift's own punch in:
+the first punch from two hours before its start to its end, not the day's first punch, which after a night shift is that night's
+punch out (it made every night after the first look on time). A punch only after the shift's end is a punch out alone: Genesys has
+the day. An SM agent the month's fingerprint report does not have at all is counted from Genesys, their late sign-ons too (before,
+they had none). With no schedule, an SM agent's days are the days they punched in, against the day shift start nearest the punch
+(06:00 or 14:00): the punch out the morning after a night shift is no day of theirs, and a night's late start needs the schedule.
+Checked privately on the final October 2026 workbook. `test/punchshift.cjs` checks it.
 
 ## No real names or addresses in the code (November 2026)
 

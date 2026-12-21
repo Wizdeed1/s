@@ -354,15 +354,17 @@ let autoMemo = null;
 // ---------------------------------------------------------------- the fingerprint reports (the SM team's attendance)
 let punchMemo = null;
 /** the month's punches by person: { byPid: Map(pid -> Map(day -> first punch time)), spans: Map(pid -> Map(day -> { a: first punch,
-    b: last punch })), byFile: Map(file -> { people, matched, punches }), first, last (the days of the month the reports cover),
-    left: [names not on the roster] } */
+    b: last punch })), times: Map(pid -> [every punch time, in order, the day before and after the month too]), byFile: Map(file ->
+    { people, matched, punches }), first, last (the days of the month the reports cover), left: [names not on the roster] } */
 function punchIndex(Y, M) {
   const D = punchDets(), key = D.map(d => d._uid).join(',') + '|' + Y + '-' + M + '|' + state.roster.length + '|' + state.ver + '|' + state.memoVer;
   if (punchMemo && punchMemo.key === key) return punchMemo.out;
-  const byPid = new Map(), spans = new Map(), byFile = new Map(), left = new Set(), who = punchWho(rosterRows()); let first = 0, last = 0;
+  const byPid = new Map(), spans = new Map(), times = new Map(), byFile = new Map(), left = new Set(), who = punchWho(rosterRows()); let first = 0, last = 0;
+  const t0 = Date.UTC(Y, M - 1, 1) - 864e5, t1 = Date.UTC(Y, M, 1) + 864e5;   // a night shift's punch in can be the day before the 1st
   for (const d of D) {
     const F = byFile.get(d.file) || { people: new Set(), matched: new Set(), punches: 0 }; byFile.set(d.file, F);
     for (const x of d.data.punches) {
+      if (x.t >= t0 && x.t < t1) { const pid = who(x.name); if (pid) { if (!times.has(pid)) times.set(pid, []); times.get(pid).push(x.t); } }
       const t = new Date(x.t); if (t.getUTCFullYear() !== Y || t.getUTCMonth() + 1 !== M) continue;
       const day = t.getUTCDate(); F.punches++; F.people.add(x.name); if (!first || day < first) first = day; if (day > last) last = day;
       const pid = who(x.name); if (!pid) { left.add(x.name); continue; }
@@ -372,7 +374,8 @@ function punchIndex(Y, M) {
       const s = spans.get(pid), o = s.get(day); if (!o) s.set(day, { a: x.t, b: x.t }); else { if (x.t < o.a) o.a = x.t; if (x.t > o.b) o.b = x.t; }   // and the last: when they left
     }
   }
-  const out = { byPid, spans, byFile: new Map([...byFile].map(([f, v]) => [f, { people: v.people.size, matched: v.matched.size, punches: v.punches }])), first, last, left: [...left] };
+  for (const L of times.values()) L.sort((a, b) => a - b);
+  const out = { byPid, spans, times, byFile: new Map([...byFile].map(([f, v]) => [f, { people: v.people.size, matched: v.matched.size, punches: v.punches }])), first, last, left: [...left] };
   punchMemo = { key, out }; return out;
 }
 /** a fingerprint name -> the roster person: an attendance link made before, the same name (or system name, or a name they go by),
@@ -387,11 +390,35 @@ function punchWho(R) {
     memo.set(k, pid); return pid;
   };
 }
-// the team whose late minutes come from the fingerprint report, and its shifts: the SM team works 06:00–14:00 or 14:00–22:00. A day
-// with a punch is late from the scheduled start (Genesys), or with no schedule from the start nearest the first punch, in whole
-// minutes; on a day the report covers, a Genesys sign-on is never late. The October 2026 workbook counts the SM team's lateness this
-// way (8 of the 9 SM agents in October's fingerprint report give its Tardiness exactly)
+// the team whose late minutes come from the fingerprint report, and its day shifts: the SM team works 06:00–14:00 and 14:00–22:00,
+// and nights too, 22:00–06:00 (its schedules, in the Activities exports since 21 December 2026). A scheduled shift is late from its
+// start by the shift's own punch in, in whole minutes (shiftPunch); with no schedule, from the day shift start nearest the day's punch
+// in (punchIns, punchDay: a night shift's late start needs the schedule). On a day the report covers, a Genesys sign-on is never late
+// for someone in the report; someone of the team the report does not have at all is counted from Genesys. The final October 2026
+// workbook counts the SM team's lateness this way
 const PUNCH_SHIFTS = { SM: [6 * 60, 14 * 60] };
+// a scheduled shift's punch in: the first punch from two hours before its start (an exception that opens it included) to its end. Not
+// the calendar day's first punch: a night shift (22:00–06:00) is punched out the next morning, and that is no punch in for the
+// shift of that day; a punch after the shift's end is none either (a punch out alone: Genesys has the day)
+const PUNCH_BEFORE = 2 * 3600000;
+function shiftPunch(o, L, TH) {
+  if (!L || o.start == null) return undefined;
+  const a = (o.start0 ?? o.start) - PUNCH_BEFORE, b = Math.max(o.end ?? o.start, o.start + TH.absentAfter * 60000);
+  for (const t of L) { if (t >= b) break; if (t >= a) return t; }
+  return undefined;
+}
+// with no schedule, the days someone punched in: a punch more than 12 hours after the one that opened their last visit opens a new one,
+// the punches in between are that visit's (the punch out), so the morning after a night shift is not a day of theirs
+const PUNCH_VISIT = 12 * 3600000;
+function punchIns(L, Y, M) {
+  const out = new Map(); let v = -Infinity;
+  for (const t of L || []) {
+    if (t - v <= PUNCH_VISIT) continue;
+    v = t; const d = new Date(t), day = d.getUTCDate();
+    if (d.getUTCFullYear() === Y && d.getUTCMonth() + 1 === M && !out.has(day)) out.set(day, t);
+  }
+  return out;
+}
 // a Genesys sign-on's late minutes for the attendance count: every minute counts (rounded), less the minutes of an exception that
 // opens the shift (Core.judgeDay). The 2 minutes once forgiven (10 December 2026, as the October 2026 attendance sheets seemed to
 // count it) are not, since 21 December 2026: the WFM team wants each employee's actual minutes
@@ -423,22 +450,27 @@ function autoAttendance(ctx) {
     const days = new Array(ND).fill(null), auto = new Array(ND).fill(null); let noSch = false;
     if (rv) {
       // a fingerprint report, for the team whose late minutes come from it (the SM team): a scheduled day with a punch is attended
-      // (late from the first punch); a day the timeline does not reach yet is the report's: no punch on a scheduled day it covers is
-      // Absent. Everyone else in the Genesys schedule is counted from Genesys, punches or not (the building's whole report has them
+      // (late from the shift's punch in); a day the timeline does not reach yet is the report's: no punch on a scheduled day it covers
+      // is Absent. Everyone else in the Genesys schedule is counted from Genesys, punches or not (the building's whole report has them
       // all: a CC agent's late minutes are their Genesys sign-on's)
-      const fpTeam = !!punchStarts(p), pq = fpTeam ? pp : null, ad = raw.get(ek), upto = pq ? Math.max(last, PI.last) : last;
+      const fpTeam = !!punchStarts(p), pq = fpTeam ? pp : null, pts = pq ? PI.times.get(p._id) : null, ad = raw.get(ek), upto = pq ? Math.max(last, PI.last) : last;
       for (const o of rv.days) {
         if (o.day > upto) continue;
-        const pt = pq ? pq.get(o.day) : undefined;
+        const pt = pts ? shiftPunch(o, pts, TH) : undefined;
         if (o.day > last && pt == null) { auto[o.day - 1] = o.leave ? leaveCode(o.leave) : !(o.sched > 0) ? 'OFF' : o.day >= PI.first ? 'Absent' : null; continue; }
         const j = Core.judgeDay(pt != null ? { ...o, punch: pt } : o, ad ? ad[o.day - 1] ?? null : null, TH);
         // the SM team's late minutes come from the fingerprint report, against the scheduled shift: on a day the report covers, a
-        // sign-on late in Genesys with no punch is not late
-        const fpOnly = fpTeam && pt == null && PI.first && o.day >= PI.first && o.day <= PI.last;
+        // sign-on late in Genesys with no punch is not late. Someone of the team with no punch in the month (not in the report) is
+        // counted from Genesys, their late sign-ons too
+        const fpOnly = !!pq && pt == null && PI.first && o.day >= PI.first && o.day <= PI.last;
         auto[o.day - 1] = j.leave ? leaveCode(j.leave) : j.none ? 'OFF' : j.absent ? 'Absent' : j.late && !fpOnly ? j.late : 'Attend';
       }
       for (let i = 0; i < upto; i++) if (auto[i] == null) auto[i] = 'OFF';
-    } else if (pp) { const st = punchStarts(p); if (st) { noSched++; noSch = true; } for (const [day, t] of pp) auto[day - 1] = punchDay(day, t, st, TH); }   // no schedule for them: the days they came (late from their team's shift)
+    } else if (pp) {
+      // no schedule for them: the days they came; with their team's shifts (SM), the days they punched in, late from the shift start
+      const st = punchStarts(p); if (st) { noSched++; noSch = true; }
+      for (const [day, t] of st ? punchIns(PI.times.get(p._id), Y, M) : pp) auto[day - 1] = punchDay(day, t, st, TH);
+    }
     for (let i = 0; i < ND; i++) days[i] = auto[i];
     if (ed && ed.days) for (const [d, e] of Object.entries(ed.days)) { const i = +d - 1; if (i >= 0 && i < ND) days[i] = editedDay(days[i], e); }
     const t = days.reduce((a, v) => a + (typeof v === 'number' ? v : 0), 0);

@@ -918,7 +918,8 @@ typed, so the final % and the amount were too high. Settled with the senior mana
 sign-ons, added up over the calendar month, every minute counted.
 
 **How the WFM team counts a day** (read off October's Virgin attendance sheet and its Login Check tab, and checked day by day): the
-whole minutes, rounded, from the shift's scheduled start to the first login; up to 2 minutes late is on time (Attend); an exception
+whole minutes, rounded, from the shift's scheduled start to the first login; up to 2 minutes late is on time (until 21 December
+2026, when the grace went: every minute counts since; see below) (Attend); an exception
 that opens the shift in the Genesys schedule (Tardy - PC Loading, Tardy - PC Shortage, Excuse, Exceptions) takes its minutes off, an
 Excuse up to 180 minutes a day; whatever is left over the 2 minutes counts in full (a login 17 minutes late with a 10-minute
 exception is 7). A mid-shift exception does not cover a late start.
@@ -1378,6 +1379,31 @@ gives what its email gave when it was made from that day's files alone. `test/wf
 
 **Code.** `dt/wfm.js` (`rowDays`, `nameDay`, `tableDay`, `useDay`, `addDayTable`, `agentTeamsMap`, `pairAdh`, `pairAdhAll`, the
 checks, the slots, `attachments`, `WFM.add`, `WFM.attach` with the days), `js/rbx.js` (the Virgin PostPaid export's days).
+
+## After the six phases · late minutes as they are, Virgin first, an AHT over an hour (21 December 2026)
+
+From the analyst's review of the workbook for higher management against October's: it is October's 15 sheets with their
+headings, cards and formulas and the approval form (the 4-sheet file compared before was the incentive data workbook, another
+file). What was left:
+
+| | What Cadence does now |
+|---|---|
+| Late minutes from Genesys | Every minute counts: the whole minutes (rounded) from the shift's scheduled start to the first sign-on, less the minutes of an exception that opens the shift (Tardy - PC Loading, Tardy - PC Shortage, Excuse, Exceptions). The 2 minutes forgiven since 10 December 2026 are not, as the WFM team asked: each employee's late minutes are their actual ones. The SM team's, from the fingerprint report (whole minutes, seconds dropped), never had a grace |
+| Adherence | Unchanged: the workbook shows the adherence of the export the month was built from. Two files built from two Genesys exports differ; the month is to be built from the final export, once the exceptions are approved |
+| The workbook's first sheets | Virgin, then the approval form, then FRiENDi, as October's (the approval form came first before) |
+| An AHT over an hour | No handle time (one agent's once read many hours): named in Review › Checks ("an AHT over an hour", with the person, h:mm:ss and seconds) and on the workbook's card ("Check first: …"), to be checked in the Agent Performance Summary before the workbooks go out. The AHT sheets still show it as it was read; a card that ranks the brand's AHT is not touched by it |
+
+**The decision of 21 December 2026 (a rule).** A late sign-on from Genesys counts every minute. A month built before keeps its late
+minutes until it is built again from its exports: October's actual minutes come from building October again (its Schedule and Agent
+Status Timeline exports, and for the SM team its fingerprint report).
+
+**Proof.** `test/lategrace.test.cjs`: 2 minutes late is 2 now (on time with the old grace), 3 is 3, 152 late with 150 excused leaves 2,
+and the tool's grace is 0. `test/mci.test.cjs` and `test/mcibook.cjs`: the 15 sheets in October's order, Virgin first; a made-up AHT
+of 98,765 seconds named on the card as 27:26:05. `test/nosched.cjs`: the same in an Agent Performance Summary dropped on Import is
+named in Review › Checks, and gone when the export is dropped again as it was.
+
+**Code.** `js/extras.js` (`LATE_GRACE`), `js/core.js` (`judgeDay`'s note), `js/writer_mci.js` (the sheets' order), `js/mcibook.js`
+(`mciLongAht`, the card), `js/ui3.js` (`hmsOf`, the check).
 
 ## Open points and inputs
 

@@ -392,9 +392,10 @@ function punchWho(R) {
 // minutes; on a day the report covers, a Genesys sign-on is never late. The October 2026 workbook counts the SM team's lateness this
 // way (8 of the 9 SM agents in October's fingerprint report give its Tardiness exactly)
 const PUNCH_SHIFTS = { SM: [6 * 60, 14 * 60] };
-// a Genesys sign-on up to 2 minutes late is on time for the attendance count, as the WFM team's October 2026 attendance sheets count
-// it: past that, every minute counts (rounded), less the minutes of an exception that opens the shift (Core.judgeDay)
-const LATE_GRACE = 2;
+// a Genesys sign-on's late minutes for the attendance count: every minute counts (rounded), less the minutes of an exception that
+// opens the shift (Core.judgeDay). The 2 minutes once forgiven (10 December 2026, as the October 2026 attendance sheets seemed to
+// count it) are not, since 21 December 2026: the WFM team wants each employee's actual minutes
+const LATE_GRACE = 0;
 const punchStarts = p => { const t = normSpace(p && p.team).toUpperCase(); return PUNCH_SHIFTS[t === 'SOCIAL MEDIA' ? 'SM' : t] || null; };
 /** a day with a punch and no schedule: the late minutes, or 'Attend'. The shift is inferred, so a first punch three hours or more past
     the nearest start is not taken as a late start (it is a punch out alone, most likely): attended, as with no shifts at all */

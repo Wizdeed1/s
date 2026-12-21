@@ -4,7 +4,9 @@
 // 2. The workbook is the month as the final result form has it: the list's Virgin people by final %, highest first (zero earners
 //    included, with why), its FRiENDi people by name; people off the list, and names on it not yet linked, are left out.
 // 3. Built from its own button: "Member Care Monthly incentive - Sep 2026.xlsx", 15 sheets, every formula giving back the number
-//    Cadence worked out, a name with markup kept as text; the card says when it was saved; it is kept in Saved workbooks.
+//    Cadence worked out, a name with markup kept as text; the card says when it was saved; it is kept in Saved workbooks; Virgin is
+//    its first sheet, the approval form its second, as October's (21 December 2026).
+// 4. An AHT over an hour (made up) is named on the card, to be checked before the workbook goes out.
 // Rendering the card stores nothing. Made-up people only. Usage: node test/mcibook.cjs page.html outDir
 const { chromium } = require('playwright');
 const fs = require('node:fs'), path = require('node:path');
@@ -74,17 +76,21 @@ const x = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>
   const [d] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#buildMci')]);
   const f = path.join(out, d.suggestedFilename()); await d.saveAs(f); await p.waitForTimeout(800);
   const Z = unzip(fs.readFileSync(f)), B = book(Z), names = B.map(s => s.name);
-  ok(d.suggestedFilename() === 'Member Care Monthly incentive - Sep 2026.xlsx' && names.length === 15 && names[0] === 'Approval Forms' && names[14] === 'Tardiness+attendenced', `${d.suggestedFilename()}: ${names.length} sheets, ${names[0]} … ${names[14]}`);
+  ok(d.suggestedFilename() === 'Member Care Monthly incentive - Sep 2026.xlsx' && names.length === 15 && names[0] === 'Virgin' && names[1] === 'Approval Forms' && names[14] === 'Tardiness+attendenced', `${d.suggestedFilename()}: ${names.length} sheets, ${names[0]} … ${names[14]}`);
   ok(Object.entries(Z).every(([n, t]) => !/\.(xml|rels)$/.test(n) || wellFormed(t)), 'every part well formed');
   const [n, badF] = recheck(B);
   ok(n > 1000 && !badF.length, `every formula gives back the number Cadence worked out (${n} formulas${badF.length ? `; ${badF.length} differ: ${badF.slice(0, 3).join(' | ')}` : ''})`);
-  const af = B[0], vs = B[1], afNames = m.v.map((_, i) => (af.cells.get('B' + (3 + i)) || {}).v);
+  const af = B.find(q => q.name === 'Approval Forms'), vs = B.find(q => q.name === 'Virgin'), afNames = m.v.map((_, i) => (af.cells.get('B' + (3 + i)) || {}).v);
   ok(afNames.join('|') === m.v.map(q => q.name).join('|') && m.v.every((q, i) => (af.cells.get('D' + (3 + i)) || {}).v === q.earned), 'the approval form: the Virgin sheet\'s people in its order, zero earners with 0');
   ok(af.xml.includes(x('<b>Huda</b> Example')) && !af.xml.includes('<b>Huda'), 'a name with markup stays text');
   const vRow = m.v.findIndex(q => q.ok === false) + 2;
   ok((vs.cells.get('E' + vRow) || {}).v === 0 && !(vs.cells.get('E' + vRow) || {}).f && /under/.test((vs.cells.get('F' + vRow) || {}).v || ''), 'Virgin: not eligible, 0 typed and why in Comment');
   c = await card();
   ok(/^Saved Member Care Monthly incentive - Sep 2026\.xlsx /.test(c.note), `the card says it was saved: "${c.note}"`);
+  // an AHT over an hour (made up): no handle time, so the card names it, to be checked before the workbook goes out
+  await p.evaluate(() => { const M = window.__mc, S = M.state, r = S.history['2026-09'].rows.find(x => typeof x.aht === 'number'); r.aht = 98765; S.histVer++; M.setStep('export'); });
+  await p.waitForTimeout(300); c = await card();
+  ok(/ Check first: .+ has an AHT of 27:26:05 \(98,765 seconds\), over an hour, so not a handle time/.test(c.note), `an AHT over an hour is named on the card: "${c.note.slice(c.note.indexOf('Check first'))}"`);
   await p.waitForSelector('#repCard:not([hidden]) .uplist li', { timeout: 10000 }).catch(() => {});
   const rep = await p.evaluate(() => [...document.querySelectorAll('#repCard .uplist li')].map(li => li.textContent.replace(/\s+/g, ' ').trim()));
   ok(rep.some(t => /^Member Care Monthly incentive - Sep 2026\.xlsx\s*Sep 2026 · Workbook for higher management · /.test(t)), `kept in Saved workbooks: ${rep.map(t => `"${t.slice(0, 90)}"`).join(', ') || 'nothing'}`);

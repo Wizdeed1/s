@@ -47,7 +47,7 @@ as its own button makes. **3 Deduction
 email**'s corrections have **Apply and rebuild**. The roster and the history are under Keep. The rules of 2 December 2026 are in:
 earned keeps its decimals and is shown as whole SR, totals add the exact amounts (R15); the bands are read as numbers (R11).
 The **workbook for higher management** ("Member Care Monthly incentive - <Mon> <YYYY>", 3 December 2026) is the final October 2026
-workbook's 15 sheets, built the same every month: the approval form, Virgin and FRiENDi (the incentive list's people), the seven
+workbook's 15 sheets, built the same every month: Virgin, the approval form and FRiENDi (the incentive list's people), the seven
 department sheets reading the data sheets by National ID, with the final rank, final %, days %, target and earned as live
 formulas that give back Cadence's own numbers, and the data sheets. It has its own card on Build, is in Build all and in the month
 close's stage E, and is kept in Saved workbooks. Only the October file's layout is in the code. `test/resolve.cjs`,
@@ -158,8 +158,8 @@ leave is not counted. The KPI card lists the days under 95%, the person page sho
 (`test/fpadh.cjs`).
 
 **Late sign-ons as the WFM team counts them (10 December 2026).** A CC agent's Tardiness from Genesys is now counted the way the WFM
-team's attendance sheets count it: the whole minutes (rounded) from the scheduled start to the first sign-on, up to 2 minutes on
-time, an exception that opens the shift (Tardy - PC, Excuse up to 180 minutes, Exceptions) taken off. A supervisor's sheet with the
+team's attendance sheets count it: the whole minutes (rounded) from the scheduled start to the first sign-on (every minute since
+21 December 2026; up to 2 minutes was on time before), an exception that opens the shift (Tardy - PC, Excuse up to 180 minutes, Exceptions) taken off. A supervisor's sheet with the
 minutes typed still wins. Checked on October's Virgin sheet day by day (`test/lategrace.test.cjs`). The CT team, which has no
 Genesys adherence, has no day under 95% (`test/fpadh.cjs`). An SM supervisor's sheet with late minutes typed keeps them; a
 sheet with none takes them from the fingerprint report (`test/punchshift.cjs`).
@@ -203,6 +203,14 @@ between the brands' queues in the Interactions exports, all the days' together, 
 (FRiENDi Pay's agents answer FRiENDi's queues too). A day without one of its exports has that slot empty and says so, never
 another day's; each day's .eml carries that day's files only. One day dropped on its own works as before. `test/wfmdays.cjs`
 checks it.
+
+**Late minutes as they are, Virgin first, an AHT over an hour named (21 December 2026).** A late sign-on from Genesys counts every
+minute now (the whole minutes, rounded, from the scheduled start to the first sign-on, less an exception that opens the shift): the
+2 minutes it forgave are not, so each employee's late minutes are their actual ones (`js/extras.js` `LATE_GRACE`, 0). The SM team's
+from the fingerprint report were never forgiven. The workbook for higher management starts with Virgin, then the approval form, as
+October's does. An agent whose AHT reads over an hour (no handle time) is named in Review › Checks and on the workbook's card, to be
+checked in the Agent Performance Summary before the workbooks go out; the AHT sheets show it as it was read. `test/lategrace.test.cjs`,
+`test/mci.test.cjs`, `test/mcibook.cjs` and `test/nosched.cjs` check it.
 
 ## No real names or addresses in the code (November 2026)
 

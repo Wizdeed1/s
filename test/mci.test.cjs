@@ -118,7 +118,7 @@ const P = name => md.people.find(p => p.name === name);
 ok('its name, and the 15 sheets in the final October 2026 workbook\'s order', () => {
   assert.equal(WriterMCI.fileName(2026, 10), 'Member Care Monthly incentive - Oct 2026.xlsx');
   assert.equal(WriterMCI.fileName(2027, 1), 'Member Care Monthly incentive - Jan 2027.xlsx');
-  assert.deepEqual(B.map(s => s.name), ['Approval Forms', 'Virgin', 'FRiENDi', 'Operation', 'WF', 'Quality', 'TS and Digital', 'Complaint team', 'SM Team', 'CC', 'NPS', 'QA results', 'AHT', 'Adherance & Utilization', 'Tardiness+attendenced']);
+  assert.deepEqual(B.map(s => s.name), ['Virgin', 'Approval Forms', 'FRiENDi', 'Operation', 'WF', 'Quality', 'TS and Digital', 'Complaint team', 'SM Team', 'CC', 'NPS', 'QA results', 'AHT', 'Adherance & Utilization', 'Tardiness+attendenced']);
 });
 ok('every part is well formed, and a name with markup stays text', () => {
   for (const [n, x] of Object.entries(Z)) if (/\.(xml|rels)$/.test(n)) assert.ok(wellFormed(x), n + ' is not well formed');

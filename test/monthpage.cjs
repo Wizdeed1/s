@@ -118,8 +118,8 @@ const unzip = async buf => { const z = await Core.readZip(buf), o = {}; for (con
   if (wbn) {   // the workbook (Master Document 6.3): its 15 sheets, the list's Virgin people on the approval form, its FRiENDi people on theirs
     const W = await unzip(Z[wbn]), sheets = [...W['xl/workbook.xml'].toString().matchAll(/<sheet name="([^"]+)"/g)].map(x => x[1]);
     const L = await s.evaluate(() => { const m = window.__mc.mciModel('2026-09'); return { v: m.virgin.map(p => p.name), f: m.friendi.map(p => p.name) }; });
-    const x = n => n.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'), af = W['xl/worksheets/sheet1.xml'].toString(), fr = W['xl/worksheets/sheet3.xml'].toString();
-    ok(sheets.length === 15 && sheets[0] === 'Approval Forms' && L.v.length + L.f.length === 4 && L.v.every(n => af.includes(x(n))) && L.f.every(n => fr.includes(x(n))), `the workbook: ${sheets.length} sheets, the list's ${L.v.length} Virgin people on the approval form, ${L.f.length} on FRiENDi`);
+    const x = n => n.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'), af = W['xl/worksheets/sheet2.xml'].toString(), fr = W['xl/worksheets/sheet3.xml'].toString();   // Virgin first, then the approval form (21 December 2026)
+    ok(sheets.length === 15 && sheets[0] === 'Virgin' && sheets[1] === 'Approval Forms' && L.v.length + L.f.length === 4 && L.v.every(n => af.includes(x(n))) && L.f.every(n => fr.includes(x(n))), `the workbook: ${sheets.length} sheets, the list's ${L.v.length} Virgin people on the approval form, ${L.f.length} on FRiENDi`);
   }
   ok(sentE.final && sentE.incFinal, 'both are recorded as made');
   await s.evaluate(() => window.__mc.setWs('month')); await s.waitForSelector('#monBody .monstage'); G = await stages(s);

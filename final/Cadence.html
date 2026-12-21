@@ -12365,7 +12365,8 @@ function judgeDay(o, adh, T) {
   if ((noAct || flat) && !r.off) { r.absent = true; return r; }
   if (o.start != null && o.firstOn != null && T.lateGrace != null) {
     // the attendance count, as the WFM team counts a late sign-on: the whole minutes (rounded) from the shift's scheduled start to the
-    // first sign-on, less the minutes of the exceptions that open the shift; within the grace (2 minutes) it is not late
+    // first sign-on, less the minutes of the exceptions that open the shift; within the grace (T.lateGrace minutes: none since
+    // 21 December 2026, every minute counts) it is not late
     const s0 = o.start0 ?? o.start, raw = Math.round((o.firstOn - s0) / 60000), rem = raw - (o.start0 != null ? o.excAt || 0 : 0);
     if (rem >= T.absentAfter && !r.off) { r.absent = true; return r; }
     if (rem > T.lateGrace) r.late = rem; else if (raw > T.lateGrace && o.start0 != null) { r.excused = raw; r.code = o.excused || 'Exceptions'; }
@@ -16059,8 +16060,9 @@ async function build(md) {
     AF.merge(r2, 1, r2 + n - 1, 2); AF.merge(r2, 3, r2 + n - 1, 3); AF.merge(r2, 4, r2 + n - 1, 4); AF.merge(r2, 5, r2 + n - 1, 5); r2 += n;
   });
 
-  // the October file's order: the approval form, the two brands, the department sheets, the data sheets
-  return W.pack([AF, VS, FS, ...DEPTS.map(D => deptAt.get('#' + D.name)), NP, QA, AH, AD, TA], S);
+  // the October file's order: Virgin, then the approval form (21 December 2026: the approval form came first before), FRiENDi, the
+  // department sheets, the data sheets
+  return W.pack([VS, AF, FS, ...DEPTS.map(D => deptAt.get('#' + D.name)), NP, QA, AH, AD, TA], S);
 }
 return { build, fileName, bandTexts, DEPTS, HEAD, FIGS, LQ_HEAD };
 })(typeof Core !== 'undefined' ? Core : require('./core.js'), typeof Writer2 !== 'undefined' ? Writer2 : require('./writer2.js'), typeof Kpi !== 'undefined' ? Kpi : require('./kpi.js'));
@@ -24966,6 +24968,8 @@ const state = {
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
 const pct = (v, d = 2) => (v == null ? '–' : (v * 100).toFixed(d) + '%');
 const mss = s => { if (s == null) return '–'; const t = Math.round(s); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+/** seconds as h:mm:ss (an AHT too long to be one, said as it was read) */
+const hmsOf = s => { const t = Math.round(s); return `${Math.floor(t / 3600)}:${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
 const plural = (n, a, b) => `${n} ${n === 1 ? a : (b || a + 's')}`;
 /** an amount as it is shown: whole SR (the amount itself keeps its decimals, R15) */
 const srWhole = v => (v == null || !Number.isFinite(+v) ? v : Math.round(+v));
@@ -27606,6 +27610,9 @@ function computeNotes() {
     sysLinkNotes(add);
     if (state.issues.length) add({ id: 'gen-unm', sev: 'warn', group: 'Genesys', title: `${plural(state.issues.length, 'name')} in the Genesys exports ${state.issues.length === 1 ? 'is' : 'are'} not on the roster`, body: 'They are left out of the reports.', go: 'issues', list: state.issues.map(x => x.name + (x.sugg ? ` – looks like ${x.sugg.name}` : x.several ? ' – several people fit' : '')) });
     if (state.slots.schedule && state.slots.timeline && c.checks.noTimeline.length) add({ id: 'notl', sev: 'warn', group: 'Genesys', title: `${plural(c.checks.noTimeline.length, 'scheduled agent')} with no status timeline`, body: 'Their Actual is 0, so their deduction is 0 every day.', list: c.checks.noTimeline });
+    // an AHT over an hour is no handle time (21 December 2026: a value of many hours was once read for one agent and went to the AHT sheets)
+    const longAht = c.rawAht.filter(x => typeof x.sec === 'number' && x.sec > 3600);
+    if (longAht.length) add({ id: 'ahtlong', sev: 'warn', group: 'Genesys', title: `${plural(longAht.length, 'agent')} with an AHT over an hour`, body: 'Not a handle time: check their row in the Agent Performance Summary before the incentive workbooks go out. The AHT sheets show it as it was read.', list: longAht.map(x => `${x.name}: ${hmsOf(x.sec)} (${Math.round(x.sec).toLocaleString('en-US')} seconds)`) });
     const multi = c.rawAht.filter(x => (x.alt || []).length > 1);
     if (multi.length) add({ id: 'ahtmulti', sev: 'info', group: 'Genesys', title: `${plural(multi.length, 'agent')} with more than one AHT row (one per media type)`, body: 'The voice AHT is used. They are marked in the incentive AHT tab.', list: multi.map(x => `${x.name}: ${x.alt.map(a => `${a.media || '?'} ${mss(a.sec)}`).join(', ')}`) });
     expDupNotes(c, add);   // one display name twice inside an export
@@ -33014,9 +33021,10 @@ function punchWho(R) {
 // minutes; on a day the report covers, a Genesys sign-on is never late. The October 2026 workbook counts the SM team's lateness this
 // way (8 of the 9 SM agents in October's fingerprint report give its Tardiness exactly)
 const PUNCH_SHIFTS = { SM: [6 * 60, 14 * 60] };
-// a Genesys sign-on up to 2 minutes late is on time for the attendance count, as the WFM team's October 2026 attendance sheets count
-// it: past that, every minute counts (rounded), less the minutes of an exception that opens the shift (Core.judgeDay)
-const LATE_GRACE = 2;
+// a Genesys sign-on's late minutes for the attendance count: every minute counts (rounded), less the minutes of an exception that
+// opens the shift (Core.judgeDay). The 2 minutes once forgiven (10 December 2026, as the October 2026 attendance sheets seemed to
+// count it) are not, since 21 December 2026: the WFM team wants each employee's actual minutes
+const LATE_GRACE = 0;
 const punchStarts = p => { const t = normSpace(p && p.team).toUpperCase(); return PUNCH_SHIFTS[t === 'SOCIAL MEDIA' ? 'SM' : t] || null; };
 /** a day with a punch and no schedule: the late minutes, or 'Attend'. The shift is inferred, so a first punch three hours or more past
     the nearest start is not taken as a late start (it is a punch out alone, most likely): attended, as with no shifts at all */
@@ -35426,6 +35434,13 @@ function mciBlocker(k) {
   if (!mciListPids(k).length) return incListNow().some(it => it.pid) ? `nobody on the incentive list is in ${ymLabel(k)}'s results` : 'the incentive list is empty (the senior manager adds the people on the month close)';
   return '';
 }
+/** the people of a month whose AHT is over an hour: no handle time (21 December 2026: a value of many hours was once read for one agent and
+    went to the AHT sheet as it was). The workbook still shows it as read; the Build page names them, to be checked before it goes out */
+function mciLongAht(k) {
+  const map = k && monthData(k) ? rowsByPid(k) : new Map(), out = [];
+  for (const [pid, r] of map) if (typeof r.aht === 'number' && r.aht > 3600) { const p = state.roster.find(x => x._id === pid); out.push({ name: p ? gname(effP(pid) || p) || p.name : pid, sec: r.aht }); }
+  return out.sort((a, b) => b.sec - a.sec);
+}
 /** Build all: why the workbook will not be among its files ('' when it will). Build all puts the month in the history first, so until
     the month is there only the incentive list can stop it */
 function mciWhyAll(k) { return monthData(k) ? mciBlocker(k) : incListNow().some(it => it.pid) ? '' : 'the incentive list is empty (the senior manager adds the people on the month close)'; }
@@ -35524,8 +35539,9 @@ function renderMciCard() {
   $('mciName').textContent = WriterMCI.fileName(state.y, state.m);
   b.disabled = !!why || !!state.mciBuilding || !!SAVESET;
   b.innerHTML = state.mciBuilding ? '<span class="spin" aria-hidden="true"></span>Building…' : '<svg width="18" height="18" aria-hidden="true"><use href="#i-down"/></svg>Build the workbook';
-  const n = $('mciNote'); n.classList.toggle('warnline', !!why && !!monthData(k));
-  n.textContent = why ? `Not yet: ${why}.` : B ? `Saved ${B.fn} ${fmtWhen(B.at)}.` : `The 15 sheets of the final October 2026 workbook, with ${ymLabel(k)}'s results as the final result form has them: the approval form, Virgin and FRiENDi, the seven department sheets with live formulas, and the data sheets they read by National ID.`;
+  const n = $('mciNote'), long = why ? [] : mciLongAht(k); n.classList.toggle('warnline', (!!why && !!monthData(k)) || long.length > 0);
+  n.textContent = (why ? `Not yet: ${why}.` : B ? `Saved ${B.fn} ${fmtWhen(B.at)}.` : `The 15 sheets of the final October 2026 workbook, with ${ymLabel(k)}'s results as the final result form has them: Virgin, the approval form and FRiENDi, the seven department sheets with live formulas, and the data sheets they read by National ID.`)
+    + (long.length ? ` Check first: ${long.map(x => `${x.name} has an AHT of ${hmsOf(x.sec)} (${Math.round(x.sec).toLocaleString('en-US')} seconds)`).join('; ')}, over an hour, so not a handle time; the AHT sheet shows it as it was read.` : '');   // 21 December 2026
 }
 $('buildMci').addEventListener('click', () => buildMci(monthKey()));
 

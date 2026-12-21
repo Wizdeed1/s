@@ -26,6 +26,23 @@ print(json.dumps(out))`, file]).toString());
   const ctm = await p.evaluate(() => { const M = window.__mc.state.model.filter(x => x.p.team === 'CT'); return { all: M.length, noRow: M.filter(x => !x.found.sch).length, ns: M.filter(x => x.noSched).length }; });
   ok(ctm.noRow > 0 && ctm.ns === 0, `CT (Settings: no Genesys data) is never left out: ${ctm.noRow} of ${ctm.all} with no schedule row, ${ctm.ns} left out`);
   ok(await p.evaluate(() => { window.__mc.setStep('checks'); return !!document.querySelector('#checksBody [data-chk="nosched"]'); }), 'Review › Checks names the people left out');
+  // an AHT over an hour in the export (made up, 21 December 2026): no handle time, so Review › Checks names it with its seconds; the
+  // export as it was dropped again after, so the workbook below is as before
+  const perfF = fs.readdirSync(exp).find(f => /Performance Summary/i.test(f)), perfIn = fs.readFileSync(path.join(exp, perfF), 'utf8').split(/\r?\n/);
+  const longName = perfIn[1].split(',')[3]; perfIn[1] = perfIn[1].replace(/,[^,]*$/, ',27:26:05');
+  fs.mkdirSync(path.join(out, 'longaht'), { recursive: true }); fs.writeFileSync(path.join(out, 'longaht', perfF), perfIn.join('\r\n'));
+  const seen = async () => { await p.waitForTimeout(400); return p.evaluate(async () => {
+    window.__mc.setStep('checks'); await new Promise(f => setTimeout(f, 50));
+    const h = document.querySelector('#checksBody [data-chk="ahtlong"]'); if (!h) return '';
+    h.click(); await new Promise(f => setTimeout(f, 50));
+    return document.querySelector('#checksBody [data-chk="ahtlong"]').closest('li').textContent.replace(/\s+/g, ' ').trim();
+  }); };
+  await p.evaluate(() => window.__mc.setStep('import')); await p.setInputFiles('#picker', [path.join(out, 'longaht', perfF)]);
+  const longT = await seen();
+  await p.evaluate(() => window.__mc.setStep('import')); await p.setInputFiles('#picker', [path.join(exp, perfF)]);
+  const backT = await seen();
+  ok(/1 agent with an AHT over an hour/.test(longT) && longT.includes(`${longName}: 27:26:05 (98,765 seconds)`) && backT === '',
+    `an AHT over an hour in the export is named in Review › Checks ("${longT.slice(0, 150)}"), and gone with the export as it was`);
   // the workbook
   await p.evaluate(() => window.__mc.setStep('export')); await p.click('#build'); await p.waitForSelector('#buildGo');
   const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#buildGo')]);

@@ -63,6 +63,8 @@ const state = {
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
 const pct = (v, d = 2) => (v == null ? '–' : (v * 100).toFixed(d) + '%');
 const mss = s => { if (s == null) return '–'; const t = Math.round(s); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+/** seconds as h:mm:ss (an AHT too long to be one, said as it was read) */
+const hmsOf = s => { const t = Math.round(s); return `${Math.floor(t / 3600)}:${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
 const plural = (n, a, b) => `${n} ${n === 1 ? a : (b || a + 's')}`;
 /** an amount as it is shown: whole SR (the amount itself keeps its decimals, R15) */
 const srWhole = v => (v == null || !Number.isFinite(+v) ? v : Math.round(+v));
@@ -1556,6 +1558,9 @@ function computeNotes() {
     sysLinkNotes(add);
     if (state.issues.length) add({ id: 'gen-unm', sev: 'warn', group: 'Genesys', title: `${plural(state.issues.length, 'name')} in the Genesys exports ${state.issues.length === 1 ? 'is' : 'are'} not on the roster`, body: 'They are left out of the reports.', go: 'issues', list: state.issues.map(x => x.name + (x.sugg ? ` – looks like ${x.sugg.name}` : x.several ? ' – several people fit' : '')) });
     if (state.slots.schedule && state.slots.timeline && c.checks.noTimeline.length) add({ id: 'notl', sev: 'warn', group: 'Genesys', title: `${plural(c.checks.noTimeline.length, 'scheduled agent')} with no status timeline`, body: 'Their Actual is 0, so their deduction is 0 every day.', list: c.checks.noTimeline });
+    // an AHT over an hour is no handle time (21 December 2026: a value of many hours was once read for one agent and went to the AHT sheets)
+    const longAht = c.rawAht.filter(x => typeof x.sec === 'number' && x.sec > 3600);
+    if (longAht.length) add({ id: 'ahtlong', sev: 'warn', group: 'Genesys', title: `${plural(longAht.length, 'agent')} with an AHT over an hour`, body: 'Not a handle time: check their row in the Agent Performance Summary before the incentive workbooks go out. The AHT sheets show it as it was read.', list: longAht.map(x => `${x.name}: ${hmsOf(x.sec)} (${Math.round(x.sec).toLocaleString('en-US')} seconds)`) });
     const multi = c.rawAht.filter(x => (x.alt || []).length > 1);
     if (multi.length) add({ id: 'ahtmulti', sev: 'info', group: 'Genesys', title: `${plural(multi.length, 'agent')} with more than one AHT row (one per media type)`, body: 'The voice AHT is used. They are marked in the incentive AHT tab.', list: multi.map(x => `${x.name}: ${x.alt.map(a => `${a.media || '?'} ${mss(a.sec)}`).join(', ')}`) });
     expDupNotes(c, add);   // one display name twice inside an export

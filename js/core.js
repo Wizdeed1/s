@@ -945,7 +945,8 @@ function judgeDay(o, adh, T) {
   if ((noAct || flat) && !r.off) { r.absent = true; return r; }
   if (o.start != null && o.firstOn != null && T.lateGrace != null) {
     // the attendance count, as the WFM team counts a late sign-on: the whole minutes (rounded) from the shift's scheduled start to the
-    // first sign-on, less the minutes of the exceptions that open the shift; within the grace (2 minutes) it is not late
+    // first sign-on, less the minutes of the exceptions that open the shift; within the grace (T.lateGrace minutes: none since
+    // 21 December 2026, every minute counts) it is not late
     const s0 = o.start0 ?? o.start, raw = Math.round((o.firstOn - s0) / 60000), rem = raw - (o.start0 != null ? o.excAt || 0 : 0);
     if (rem >= T.absentAfter && !r.off) { r.absent = true; return r; }
     if (rem > T.lateGrace) r.late = rem; else if (raw > T.lateGrace && o.start0 != null) { r.excused = raw; r.code = o.excused || 'Exceptions'; }

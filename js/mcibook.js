@@ -14,6 +14,13 @@ function mciBlocker(k) {
   if (!mciListPids(k).length) return incListNow().some(it => it.pid) ? `nobody on the incentive list is in ${ymLabel(k)}'s results` : 'the incentive list is empty (the senior manager adds the people on the month close)';
   return '';
 }
+/** the people of a month whose AHT is over an hour: no handle time (21 December 2026: a value of many hours was once read for one agent and
+    went to the AHT sheet as it was). The workbook still shows it as read; the Build page names them, to be checked before it goes out */
+function mciLongAht(k) {
+  const map = k && monthData(k) ? rowsByPid(k) : new Map(), out = [];
+  for (const [pid, r] of map) if (typeof r.aht === 'number' && r.aht > 3600) { const p = state.roster.find(x => x._id === pid); out.push({ name: p ? gname(effP(pid) || p) || p.name : pid, sec: r.aht }); }
+  return out.sort((a, b) => b.sec - a.sec);
+}
 /** Build all: why the workbook will not be among its files ('' when it will). Build all puts the month in the history first, so until
     the month is there only the incentive list can stop it */
 function mciWhyAll(k) { return monthData(k) ? mciBlocker(k) : incListNow().some(it => it.pid) ? '' : 'the incentive list is empty (the senior manager adds the people on the month close)'; }
@@ -112,7 +119,8 @@ function renderMciCard() {
   $('mciName').textContent = WriterMCI.fileName(state.y, state.m);
   b.disabled = !!why || !!state.mciBuilding || !!SAVESET;
   b.innerHTML = state.mciBuilding ? '<span class="spin" aria-hidden="true"></span>Building…' : '<svg width="18" height="18" aria-hidden="true"><use href="#i-down"/></svg>Build the workbook';
-  const n = $('mciNote'); n.classList.toggle('warnline', !!why && !!monthData(k));
-  n.textContent = why ? `Not yet: ${why}.` : B ? `Saved ${B.fn} ${fmtWhen(B.at)}.` : `The 15 sheets of the final October 2026 workbook, with ${ymLabel(k)}'s results as the final result form has them: the approval form, Virgin and FRiENDi, the seven department sheets with live formulas, and the data sheets they read by National ID.`;
+  const n = $('mciNote'), long = why ? [] : mciLongAht(k); n.classList.toggle('warnline', (!!why && !!monthData(k)) || long.length > 0);
+  n.textContent = (why ? `Not yet: ${why}.` : B ? `Saved ${B.fn} ${fmtWhen(B.at)}.` : `The 15 sheets of the final October 2026 workbook, with ${ymLabel(k)}'s results as the final result form has them: Virgin, the approval form and FRiENDi, the seven department sheets with live formulas, and the data sheets they read by National ID.`)
+    + (long.length ? ` Check first: ${long.map(x => `${x.name} has an AHT of ${hmsOf(x.sec)} (${Math.round(x.sec).toLocaleString('en-US')} seconds)`).join('; ')}, over an hour, so not a handle time; the AHT sheet shows it as it was read.` : '');   // 21 December 2026
 }
 $('buildMci').addEventListener('click', () => buildMci(monthKey()));

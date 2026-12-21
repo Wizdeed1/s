@@ -1435,6 +1435,18 @@ agent's nights give no late 06:00 starts from the mornings' punches out. On the 
 
 **Code.** `js/extras.js` (`punchIndex`'s `times`, `shiftPunch`, `punchIns`, `autoAttendance`), `js/ui3.js` (the attendance card).
 
+## After the six phases · the data to another copy of Cadence (21 December 2026)
+
+Asked: to export the data and import it in another copy of Cadence, so the two match (the day's emails, sent or not, among them).
+WFM team › Data already does it (`js/backup.js`): **Export all data** writes every record the copy keeps (its shared data folder, or
+its browser) in one file locked with a password chosen there, the uploads and saved workbooks too when "Also the files kept with
+the tool" is ticked; **Import data** on the other copy opens the file with its password, says what is in it, and writes every record
+back (the same records replaced, nothing else removed), then Reload. The day's emails (`dailymail`), their sent marks and SLA
+insights (`dailytool`), the months, the roster, the forms, the rules and the settings go with it; accounts, passwords and keys never
+do. What was missing: the search did not find the tab ("export data" found only people): its words were another tab's. Now
+"export data", "import data", "backup", "another copy" and the like find **WFM team › Data: export all the data, or import it (to
+match another copy of Cadence)**. `test/datafolder.cjs`: the search finds it first and opens it (on the build before, it does not).
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the

@@ -72,7 +72,13 @@ async function lockBackup(D, pw, iter, like) {
   await p.evaluate(async fx => { eval(fx); const db = window.__mc.state.db; let i = 0; for (const r of window.__FIX__.roster) await db.doc('roster/p' + i).set({ order: i++, ...r }); }, fixture);
   await p.waitForFunction(() => window.__mc.state.roster.length > 100, null, { timeout: 30000 });
   const nRoster = await p.evaluate(() => window.__mc.state.roster.length), name0 = await p.evaluate(() => window.__mc.state.roster.find(x => x._id === 'p0').name);
-  // ---- 3. WFM team › Data
+  // ---- 3. WFM team › Data, found by the search (21 December 2026: "export data" found nothing there before)
+  await p.keyboard.press('Control+k'); await p.waitForSelector('#findQ'); await p.fill('#findQ', 'export data'); await p.waitForTimeout(1200);
+  const fd = await p.$$eval('#findList li[role="option"]', L => L.map(li => li.textContent.replace(/\s+/g, ' ').trim()));
+  const fi = fd.findIndex(t => /WFM team › Data: export all the data, or import it/.test(t));
+  ok(fi >= 0 && fi < 3, `the search "export data" finds WFM team › Data among its first results (${fi + 1}: ${fd.slice(0, 3).join(' | ').slice(0, 160)})`);
+  if (fi >= 0) { await p.click(`#findList li[data-fi="${fi}"]`); await p.waitForSelector('#bkGo', { timeout: 10000 }).catch(() => {}); } else await p.keyboard.press('Escape');
+  ok(!!(await p.$('#bkGo')), 'and opens it: Export all data and Import data');
   await p.evaluate(() => window.__mc.setWs('wfm')); await p.waitForSelector('#wfmTabs [data-wt="data"]', { timeout: 10000 });
   await p.click('#wfmTabs [data-wt="data"]'); await p.waitForSelector('#bkGo', { timeout: 10000 });
   await p.fill('#bkPw', 'short'); await p.fill('#bkPw2', 'short'); await p.click('#bkGo');

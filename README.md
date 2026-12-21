@@ -228,6 +228,13 @@ they had none). With no schedule, an SM agent's days are the days they punched i
 (06:00 or 14:00): the punch out the morning after a night shift is no day of theirs, and a night's late start needs the schedule.
 Checked privately on the final October 2026 workbook. `test/punchshift.cjs` checks it.
 
+**The data to another copy of Cadence (21 December 2026).** WFM team › Data has it: **Export all data** (one file locked with a
+password you choose; tick "Also the files kept with the tool" for the uploads and saved workbooks too) on one copy, **Import data**
+(the file and its password, Open the file, Import, then Reload) on the other: the same records are replaced, nothing else removed.
+The day's emails with their sent marks and SLA insights, the months, the roster, the settings and the rest go with it; accounts,
+passwords and keys do not. The search finds it now ("export data", "import data", "backup", "another copy"): before, the Data tab's
+search words were another tab's. `test/datafolder.cjs` checks it.
+
 ## No real names or addresses in the code (November 2026)
 
 The code no longer carries a colleague's name or work address as a default value. Those values live only in the shared data,

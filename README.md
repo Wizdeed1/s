@@ -47,7 +47,7 @@ as its own button makes. **3 Deduction
 email**'s corrections have **Apply and rebuild**. The roster and the history are under Keep. The rules of 2 December 2026 are in:
 earned keeps its decimals and is shown as whole SR, totals add the exact amounts (R15); the bands are read as numbers (R11).
 The **workbook for higher management** ("Member Care Monthly incentive - <Mon> <YYYY>", 3 December 2026) is the final October 2026
-workbook's 15 sheets, built the same every month: Virgin, the approval form and FRiENDi (the incentive list's people), the seven
+workbook's 15 sheets, built the same every month: the approval form, Virgin and FRiENDi (the incentive list's people), the seven
 department sheets reading the data sheets by National ID, with the final rank, final %, days %, target and earned as live
 formulas that give back Cadence's own numbers, and the data sheets. It has its own card on Build, is in Build all and in the month
 close's stage E, and is kept in Saved workbooks. Only the October file's layout is in the code. `test/resolve.cjs`,
@@ -204,13 +204,17 @@ between the brands' queues in the Interactions exports, all the days' together, 
 another day's; each day's .eml carries that day's files only. One day dropped on its own works as before. `test/wfmdays.cjs`
 checks it.
 
-**Late minutes as they are, Virgin first, an AHT over an hour named (21 December 2026).** A late sign-on from Genesys counts every
+**Late minutes from Genesys, as they are; an AHT over an hour named (21 December 2026).** A late sign-on from Genesys counts every
 minute now (the whole minutes, rounded, from the scheduled start to the first sign-on, less an exception that opens the shift): the
-2 minutes it forgave are not, so each employee's late minutes are their actual ones (`js/extras.js` `LATE_GRACE`, 0). The SM team's
-from the fingerprint report were never forgiven. The workbook for higher management starts with Virgin, then the approval form, as
-October's does. An agent whose AHT reads over an hour (no handle time) is named in Review › Checks and on the workbook's card, to be
-checked in the Agent Performance Summary before the workbooks go out; the AHT sheets show it as it was read. `test/lategrace.test.cjs`,
-`test/mci.test.cjs`, `test/mcibook.cjs` and `test/nosched.cjs` check it.
+2 minutes it forgave are not (`js/extras.js` `LATE_GRACE`, 0). And the late minutes come from Genesys for everyone it has, the
+people on a supervisor's sheet too (the SM team's from the fingerprint report), as the WFM team decided: before, a sheet's days and
+its Tardy column counted for everyone it listed. The sheets are still read: they keep each day's leave, absence and day off, every
+day Genesys has nothing for (no sign-on, or three hours or more late: absent for Genesys), and everyone Genesys does not have; a
+sheet's Tardy column no longer counts for someone Genesys has. The supervisors correct the days in Cadence, on top of either. The
+workbook for higher management keeps the final October 2026 workbook's order, the approval form first (checked on that workbook).
+An agent whose AHT reads over an hour (no handle time) is named in Review › Checks and on the workbook's card, to be checked in the
+Agent Performance Summary before the workbooks go out; the AHT sheets show it as it was read. `test/lategrace.test.cjs`,
+`test/punchshift.cjs`, `test/mcibook.cjs` and `test/nosched.cjs` check it.
 
 ## No real names or addresses in the code (November 2026)
 

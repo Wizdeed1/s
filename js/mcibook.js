@@ -120,7 +120,7 @@ function renderMciCard() {
   b.disabled = !!why || !!state.mciBuilding || !!SAVESET;
   b.innerHTML = state.mciBuilding ? '<span class="spin" aria-hidden="true"></span>Building…' : '<svg width="18" height="18" aria-hidden="true"><use href="#i-down"/></svg>Build the workbook';
   const n = $('mciNote'), long = why ? [] : mciLongAht(k); n.classList.toggle('warnline', (!!why && !!monthData(k)) || long.length > 0);
-  n.textContent = (why ? `Not yet: ${why}.` : B ? `Saved ${B.fn} ${fmtWhen(B.at)}.` : `The 15 sheets of the final October 2026 workbook, with ${ymLabel(k)}'s results as the final result form has them: Virgin, the approval form and FRiENDi, the seven department sheets with live formulas, and the data sheets they read by National ID.`)
+  n.textContent = (why ? `Not yet: ${why}.` : B ? `Saved ${B.fn} ${fmtWhen(B.at)}.` : `The 15 sheets of the final October 2026 workbook, with ${ymLabel(k)}'s results as the final result form has them: the approval form, Virgin and FRiENDi, the seven department sheets with live formulas, and the data sheets they read by National ID.`)
     + (long.length ? ` Check first: ${long.map(x => `${x.name} has an AHT of ${hmsOf(x.sec)} (${Math.round(x.sec).toLocaleString('en-US')} seconds)`).join('; ')}, over an hour, so not a handle time; the AHT sheet shows it as it was read.` : '');   // 21 December 2026
 }
 $('buildMci').addEventListener('click', () => buildMci(monthKey()));

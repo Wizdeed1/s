@@ -16060,9 +16060,9 @@ async function build(md) {
     AF.merge(r2, 1, r2 + n - 1, 2); AF.merge(r2, 3, r2 + n - 1, 3); AF.merge(r2, 4, r2 + n - 1, 4); AF.merge(r2, 5, r2 + n - 1, 5); r2 += n;
   });
 
-  // the October file's order: Virgin, then the approval form (21 December 2026: the approval form came first before), FRiENDi, the
-  // department sheets, the data sheets
-  return W.pack([VS, AF, FS, ...DEPTS.map(D => deptAt.get('#' + D.name)), NP, QA, AH, AD, TA], S);
+  // the October file's order: the approval form, the two brands, the department sheets, the data sheets (checked again on the final
+  // October 2026 workbook on 21 December 2026: the approval form is its first sheet, Virgin its second)
+  return W.pack([AF, VS, FS, ...DEPTS.map(D => deptAt.get('#' + D.name)), NP, QA, AH, AD, TA], S);
 }
 return { build, fileName, bandTexts, DEPTS, HEAD, FIGS, LQ_HEAD };
 })(typeof Core !== 'undefined' ? Core : require('./core.js'), typeof Writer2 !== 'undefined' ? Writer2 : require('./writer2.js'), typeof Kpi !== 'undefined' ? Kpi : require('./kpi.js'));
@@ -27689,28 +27689,27 @@ function noteItemHtml(n, opts = {}) {
 function withGenesys(R, A) {
   const byPerson = new Map(R.byPerson), gen = [], T = new Set(tplTeams());
   for (const [pid, a] of A.byPerson) if (!byPerson.has(pid)) { byPerson.set(pid, a); gen.push(pid); }
-  // the SM team's late minutes come from the fingerprint report against the scheduled shift, for someone on a supervisor's sheet too:
-  // the sheet keeps each day (a leave, OFF, Absent); a day it has attended takes the punch's late minutes (as the Genesys count judged
-  // the punch: the scheduled start, or the SM shift nearest the first punch); a day the report covers with no punch is not late.
-  // A sheet with late minutes typed for anyone is the supervisor's own count (as October 2026's SM sheet and its workbook): it keeps
-  // its minutes, and the punches are not counted for the people on it
-  const PI = punchIndex(state.y, state.m); let fpSheet = 0, ownSheet = 0;
-  const counted = new Set(); for (const a of R.byPerson.values()) if (a.days.some(v => typeof v === 'number')) for (const s of a.srcs || []) counted.add(s);
+  // the late minutes come from Genesys (the first sign-on against the scheduled start, every minute, less an exception that opens the
+  // shift) and for the SM team from the fingerprint report, for someone on a supervisor's sheet too (21 December 2026, the WFM team's
+  // decision: before, a sheet's days and its Tardy column counted for everyone it listed, and an SM agent's punches only when the sheet
+  // had no minutes typed). The sheet keeps each day's leave, OFF and Absent, and every day Genesys has nothing for; a day the sheet has
+  // as attended (Attend, or minutes typed) takes Genesys's: Attend, or its late minutes. The sheet's Tardy column does not count for
+  // them. The supervisors correct the days in Cadence: their corrections are on both, so they stand whichever counts
+  let fromGen = 0, fromFp = 0;
   for (const [pid, a] of R.byPerson) {
-    const g = A.byPerson.get(pid), pp = PI.byPid.get(pid), p = state.roster.find(q => q._id === pid);
-    if (!g || !pp || !p || !punchStarts(p)) continue;
-    if ([...(a.srcs || [])].some(s => counted.has(s))) { ownSheet++; continue; }
+    const g = A.byPerson.get(pid); if (!g || !Array.isArray(g.auto) || !g.auto.some(v => v != null)) continue;   // nothing of theirs in Genesys
     const days = a.days.slice();
     for (let i = 0; i < days.length; i++) {
-      const v = days[i], day = i + 1; if (!(v === 'Attend' || typeof v === 'number')) continue;
-      if (pp.has(day)) days[i] = typeof g.days[i] === 'number' ? g.days[i] : 'Attend';
-      else if (typeof v === 'number' && day >= PI.first && day <= PI.last) days[i] = 'Attend';
+      const v = days[i], gv = g.days[i]; if (g.auto[i] == null) continue;   // Genesys has nothing that day: the sheet's
+      if (v == null) days[i] = gv;   // the sheet has nothing that day: Genesys's
+      else if ((v === 'Attend' || typeof v === 'number') && (gv === 'Attend' || typeof gv === 'number')) days[i] = gv;   // attended: Genesys's minutes
     }
-    byPerson.set(pid, { ...a, days, tardyFile: null, dayTardy: days.reduce((t, v) => t + (typeof v === 'number' ? v : 0), 0), srcs: [...new Set([...(a.srcs || []), 'Fingerprint'])] });
-    fpSheet++;
+    const fp = (g.srcs || []).includes('Fingerprint');
+    byPerson.set(pid, { ...a, days, tardyFile: null, dayTardy: days.reduce((t, v) => t + (typeof v === 'number' ? v : 0), 0), srcs: [...new Set([...(a.srcs || []), ...(g.srcs || ['Genesys'])])] });
+    if (fp) fromFp++; else fromGen++;
   }
   const tardy = [...byPerson.values()].reduce((t, a) => t + (a.dayTardy || a.tardyFile || 0), 0);
-  return { ...R, byPerson, missing: R.missing.filter(p => !byPerson.has(p._id) && T.has(normSpace(p.team))), genesys: gen.length, last: A.last, stats: { ...R.stats, people: byPerson.size, tardy, fpSheet, ownSheet, noSched: gen.filter(pid => A.byPerson.get(pid).noSched).length } };
+  return { ...R, byPerson, missing: R.missing.filter(p => !byPerson.has(p._id) && T.has(normSpace(p.team))), genesys: gen.length, last: A.last, stats: { ...R.stats, people: byPerson.size, tardy, fromGen, fromFp, noSched: gen.filter(pid => A.byPerson.get(pid).noSched).length } };
 }
 const tplBtn = () => (tplTeams().length ? '<button class="btn sm" id="attTplBtn">Attendance templates</button>' : '');
 function renderAttCard() {
@@ -27744,8 +27743,7 @@ function renderAttCard() {
     <div class="kv"><div><b>${F.length}</b><span>files</span></div><div><b>${R ? R.stats.people - (R.genesys || 0) : 0}</b><span>people in them</span></div><div><b>${R && R.genesys ? R.genesys : 0}</b><span>from Genesys</span></div><div><b>${(R ? R.stats.tardy : 0).toLocaleString('en-US')}</b><span>tardy minutes</span></div><div><b>${fixes.toLocaleString('en-US')}</b><span>cells fixed</span></div></div>
     <ul class="attfiles">${rows}</ul>
     ${R && R.stats.noSched ? `<p class="hint">${plural(R.stats.noSched, 'SM agent has', 'SM agents have')} no Genesys schedule and is on no sheet: their days are the days they punched, late from the shift start nearest the first punch (06:00 or 14:00).</p>` : ''}
-    ${R && R.stats.fpSheet ? `<p class="hint">${plural(R.stats.fpSheet, 'SM agent on a supervisor\'s sheet takes', 'SM agents on a supervisor\'s sheet take')} their late minutes from the fingerprint report, against the scheduled shift (06:00 or 14:00 with no Genesys schedule); the sheet keeps their leaves and days off.</p>` : ''}
-    ${R && R.stats.ownSheet ? `<p class="hint" data-ownsheet>${plural(R.stats.ownSheet, 'SM agent is', 'SM agents are')} on a supervisor's sheet with late minutes typed: the sheet's minutes count, not the fingerprint report's.</p>` : ''}
+    ${R && (R.stats.fromGen || R.stats.fromFp) ? `<p class="hint" data-fromgen>${plural((R.stats.fromGen || 0) + (R.stats.fromFp || 0), 'person on the sheets takes', 'people on the sheets take')} their late minutes from Genesys${R.stats.fromFp ? ` (${R.stats.fromFp} of the SM team from the fingerprint report, against the scheduled shift)` : ''}, not from the sheets' Tardy: the sheets keep their leaves, absences and days off, and the days Genesys has nothing for. The supervisors correct the days in Cadence.</p>` : ''}
     ${R && R.genesys ? `<p class="hint">Everyone the files do not list (CC and SM, ${plural(R.genesys, 'person', 'people')}) is counted from the Schedule and the Agent Status Timeline.</p>` : state.ctx && !(state.slots.schedule && state.slots.timeline) ? '<p class="hint">Add the Schedule and the Agent Status Timeline to count CC and SM from Genesys.</p>' : ''}
     <div class="acts">${tplBtn()}<button class="btn sm" id="attPick">Add files</button><button class="btn sm ${open ? 'primary' : ''}" id="attNotes">Open the checks</button></div>`;
 }
@@ -35540,7 +35538,7 @@ function renderMciCard() {
   b.disabled = !!why || !!state.mciBuilding || !!SAVESET;
   b.innerHTML = state.mciBuilding ? '<span class="spin" aria-hidden="true"></span>Building…' : '<svg width="18" height="18" aria-hidden="true"><use href="#i-down"/></svg>Build the workbook';
   const n = $('mciNote'), long = why ? [] : mciLongAht(k); n.classList.toggle('warnline', (!!why && !!monthData(k)) || long.length > 0);
-  n.textContent = (why ? `Not yet: ${why}.` : B ? `Saved ${B.fn} ${fmtWhen(B.at)}.` : `The 15 sheets of the final October 2026 workbook, with ${ymLabel(k)}'s results as the final result form has them: Virgin, the approval form and FRiENDi, the seven department sheets with live formulas, and the data sheets they read by National ID.`)
+  n.textContent = (why ? `Not yet: ${why}.` : B ? `Saved ${B.fn} ${fmtWhen(B.at)}.` : `The 15 sheets of the final October 2026 workbook, with ${ymLabel(k)}'s results as the final result form has them: the approval form, Virgin and FRiENDi, the seven department sheets with live formulas, and the data sheets they read by National ID.`)
     + (long.length ? ` Check first: ${long.map(x => `${x.name} has an AHT of ${hmsOf(x.sec)} (${Math.round(x.sec).toLocaleString('en-US')} seconds)`).join('; ')}, over an hour, so not a handle time; the AHT sheet shows it as it was read.` : '');   // 21 December 2026
 }
 $('buildMci').addEventListener('click', () => buildMci(monthKey()));

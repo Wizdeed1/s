@@ -1380,30 +1380,38 @@ gives what its email gave when it was made from that day's files alone. `test/wf
 **Code.** `dt/wfm.js` (`rowDays`, `nameDay`, `tableDay`, `useDay`, `addDayTable`, `agentTeamsMap`, `pairAdh`, `pairAdhAll`, the
 checks, the slots, `attachments`, `WFM.add`, `WFM.attach` with the days), `js/rbx.js` (the Virgin PostPaid export's days).
 
-## After the six phases · late minutes as they are, Virgin first, an AHT over an hour (21 December 2026)
+## After the six phases · late minutes from Genesys, as they are; an AHT over an hour (21 December 2026)
 
 From the analyst's review of the workbook for higher management against October's: it is October's 15 sheets with their
 headings, cards and formulas and the approval form (the 4-sheet file compared before was the incentive data workbook, another
-file). What was left:
+file). Then the final October 2026 workbook itself, compared with the month as Cadence had it, privately (nothing of it here): the
+two differ in the late minutes of many people, most of them CC and SM agents with minutes in the final workbook and none in
+Cadence, whose days came from supervisors' sheets with no minutes for them.
 
 | | What Cadence does now |
 |---|---|
-| Late minutes from Genesys | Every minute counts: the whole minutes (rounded) from the shift's scheduled start to the first sign-on, less the minutes of an exception that opens the shift (Tardy - PC Loading, Tardy - PC Shortage, Excuse, Exceptions). The 2 minutes forgiven since 10 December 2026 are not, as the WFM team asked: each employee's late minutes are their actual ones. The SM team's, from the fingerprint report (whole minutes, seconds dropped), never had a grace |
-| Adherence | Unchanged: the workbook shows the adherence of the export the month was built from. Two files built from two Genesys exports differ; the month is to be built from the final export, once the exceptions are approved |
-| The workbook's first sheets | Virgin, then the approval form, then FRiENDi, as October's (the approval form came first before) |
-| An AHT over an hour | No handle time (one agent's once read many hours): named in Review › Checks ("an AHT over an hour", with the person, h:mm:ss and seconds) and on the workbook's card ("Check first: …"), to be checked in the Agent Performance Summary before the workbooks go out. The AHT sheets still show it as it was read; a card that ranks the brand's AHT is not touched by it |
+| Where the late minutes come from | From Genesys for everyone it has, the people on a supervisor's sheet too (the WFM team's decision): each day a sheet has as attended (Attend, or minutes typed) takes Genesys's day, Attend or its late minutes; for the SM team, the fingerprint report's (as before for the SM agents on no sheet). The sheets are still read: each day's leave, absence and day off stays, and so does every day Genesys has nothing for (no sign-on, or three hours or more late, which is absent for Genesys) and everyone Genesys does not have (CT, OP, QA, the management group). A sheet's Tardy column no longer counts for someone Genesys has. The supervisors correct the days in Cadence: their corrections are on top of either. Before, a sheet's days and its Tardy column counted for everyone it listed, and an SM agent's punches only when their sheet had no minutes typed |
+| Late minutes from Genesys | Every minute counts: the whole minutes (rounded) from the shift's scheduled start to the first sign-on, less the minutes of an exception that opens the shift (Tardy - PC Loading, Tardy - PC Shortage, Excuse, Exceptions). The 2 minutes forgiven since 10 December 2026 are not, as the WFM team asked. The fingerprint report's (whole minutes, seconds dropped) never had a grace |
+| Adherence | Unchanged: the workbook shows the adherence of the export the month was built from; the month is to be built from the final export, once the exceptions are approved |
+| The workbook's first sheets | Unchanged: the approval form, then Virgin and FRiENDi, as the final October 2026 workbook has them (checked on it). The review had read Virgin first; for a moment Cadence did, then went back |
+| An AHT over an hour | No handle time (one agent's once read many hours): named in Review › Checks ("an AHT over an hour", with the person, h:mm:ss and seconds) and on the workbook's card ("Check first: …"), to be checked in the Agent Performance Summary before the workbooks go out. The AHT sheets still show it as it was read |
 
-**The decision of 21 December 2026 (a rule).** A late sign-on from Genesys counts every minute. A month built before keeps its late
-minutes until it is built again from its exports: October's actual minutes come from building October again (its Schedule and Agent
-Status Timeline exports, and for the SM team its fingerprint report).
+**The decisions of 21 December 2026 (rules).** The late minutes come from Genesys (the SM team's from the fingerprint report) for
+everyone it has, every minute; the supervisors' sheets keep the leaves, absences and days off and what Genesys does not have, and the
+supervisors correct in Cadence. A month built before keeps its days until it is built again from its exports (its Schedule and Agent
+Status Timeline, the fingerprint report, the sheets). The deduction's own box (the files dropped on the deduction email's page) still
+reads the sheets dropped in it, as before.
 
-**Proof.** `test/lategrace.test.cjs`: 2 minutes late is 2 now (on time with the old grace), 3 is 3, 152 late with 150 excused leaves 2,
-and the tool's grace is 0. `test/mci.test.cjs` and `test/mcibook.cjs`: the 15 sheets in October's order, Virgin first; a made-up AHT
-of 98,765 seconds named on the card as 27:26:05. `test/nosched.cjs`: the same in an Agent Performance Summary dropped on Import is
-named in Review › Checks, and gone when the export is dropped again as it was.
+**Proof.** `test/punchshift.cjs`: a CC agent on a sheet with 99 minutes in its Tardy column takes every attended day from Genesys
+(its late days and minutes), keeps the sheet's AL and days off, and the 99 does not count; a supervisor's correction in Cadence on
+top of a Genesys late day stands; an SM agent on a sheet with minutes typed takes the punches' minutes, and a day Genesys has as
+absent keeps the sheet's; the attendance card says it. On the build before, 5 of these checks fail. `test/lategrace.test.cjs`:
+2 minutes late is 2, 152 late with 150 excused leaves 2, the grace is 0. `test/mci.test.cjs`, `test/mcibook.cjs`, `test/monthpage.cjs`:
+the approval form first; a made-up AHT of 98,765 seconds named on the card as 27:26:05. `test/nosched.cjs`: the same in an Agent
+Performance Summary dropped on Import is named in Review › Checks, and gone when the export is dropped again as it was.
 
-**Code.** `js/extras.js` (`LATE_GRACE`), `js/core.js` (`judgeDay`'s note), `js/writer_mci.js` (the sheets' order), `js/mcibook.js`
-(`mciLongAht`, the card), `js/ui3.js` (`hmsOf`, the check).
+**Code.** `js/ui3.js` (`withGenesys`, the attendance card, `hmsOf`, the check), `js/extras.js` (`LATE_GRACE`), `js/core.js`
+(`judgeDay`'s note), `js/writer_mci.js` (the order, as it was), `js/mcibook.js` (`mciLongAht`, the card).
 
 ## Open points and inputs
 

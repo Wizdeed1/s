@@ -397,9 +397,9 @@ async function build(md) {
     AF.merge(r2, 1, r2 + n - 1, 2); AF.merge(r2, 3, r2 + n - 1, 3); AF.merge(r2, 4, r2 + n - 1, 4); AF.merge(r2, 5, r2 + n - 1, 5); r2 += n;
   });
 
-  // the October file's order: Virgin, then the approval form (21 December 2026: the approval form came first before), FRiENDi, the
-  // department sheets, the data sheets
-  return W.pack([VS, AF, FS, ...DEPTS.map(D => deptAt.get('#' + D.name)), NP, QA, AH, AD, TA], S);
+  // the October file's order: the approval form, the two brands, the department sheets, the data sheets (checked again on the final
+  // October 2026 workbook on 21 December 2026: the approval form is its first sheet, Virgin its second)
+  return W.pack([AF, VS, FS, ...DEPTS.map(D => deptAt.get('#' + D.name)), NP, QA, AH, AD, TA], S);
 }
 return { build, fileName, bandTexts, DEPTS, HEAD, FIGS, LQ_HEAD };
 })(typeof Core !== 'undefined' ? Core : require('./core.js'), typeof Writer2 !== 'undefined' ? Writer2 : require('./writer2.js'), typeof Kpi !== 'undefined' ? Kpi : require('./kpi.js'));

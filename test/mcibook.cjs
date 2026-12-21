@@ -4,8 +4,8 @@
 // 2. The workbook is the month as the final result form has it: the list's Virgin people by final %, highest first (zero earners
 //    included, with why), its FRiENDi people by name; people off the list, and names on it not yet linked, are left out.
 // 3. Built from its own button: "Member Care Monthly incentive - Sep 2026.xlsx", 15 sheets, every formula giving back the number
-//    Cadence worked out, a name with markup kept as text; the card says when it was saved; it is kept in Saved workbooks; Virgin is
-//    its first sheet, the approval form its second, as October's (21 December 2026).
+//    Cadence worked out, a name with markup kept as text; the card says when it was saved; it is kept in Saved workbooks; the approval
+//    form is its first sheet, Virgin its second, as the final October 2026 workbook's.
 // 4. An AHT over an hour (made up) is named on the card, to be checked before the workbook goes out.
 // Rendering the card stores nothing. Made-up people only. Usage: node test/mcibook.cjs page.html outDir
 const { chromium } = require('playwright');
@@ -76,7 +76,7 @@ const x = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>
   const [d] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#buildMci')]);
   const f = path.join(out, d.suggestedFilename()); await d.saveAs(f); await p.waitForTimeout(800);
   const Z = unzip(fs.readFileSync(f)), B = book(Z), names = B.map(s => s.name);
-  ok(d.suggestedFilename() === 'Member Care Monthly incentive - Sep 2026.xlsx' && names.length === 15 && names[0] === 'Virgin' && names[1] === 'Approval Forms' && names[14] === 'Tardiness+attendenced', `${d.suggestedFilename()}: ${names.length} sheets, ${names[0]} … ${names[14]}`);
+  ok(d.suggestedFilename() === 'Member Care Monthly incentive - Sep 2026.xlsx' && names.length === 15 && names[0] === 'Approval Forms' && names[1] === 'Virgin' && names[14] === 'Tardiness+attendenced', `${d.suggestedFilename()}: ${names.length} sheets, ${names[0]} … ${names[14]}`);
   ok(Object.entries(Z).every(([n, t]) => !/\.(xml|rels)$/.test(n) || wellFormed(t)), 'every part well formed');
   const [n, badF] = recheck(B);
   ok(n > 1000 && !badF.length, `every formula gives back the number Cadence worked out (${n} formulas${badF.length ? `; ${badF.length} differ: ${badF.slice(0, 3).join(' | ')}` : ''})`);

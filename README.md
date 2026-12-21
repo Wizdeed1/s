@@ -210,7 +210,9 @@ minute now (the whole minutes, rounded, from the scheduled start to the first si
 people on a supervisor's sheet too (the SM team's from the fingerprint report), as the WFM team decided: before, a sheet's days and
 its Tardy column counted for everyone it listed. The sheets are still read: they keep each day's leave, absence and day off, every
 day Genesys has nothing for (no sign-on, or three hours or more late: absent for Genesys), and everyone Genesys does not have; a
-sheet's Tardy column no longer counts for someone Genesys has. The supervisors correct the days in Cadence, on top of either. The
+sheet's Tardy column no longer counts for someone Genesys has. Someone Genesys has in the Schedule with no sign-on all month (the
+Agent Status Timeline does not have them) keeps their sheet, its Tardy too, and Review › Checks names them. The supervisors correct
+the days in Cadence, on top of either. The
 workbook for higher management keeps the final October 2026 workbook's order, the approval form first (checked on that workbook).
 An agent whose AHT reads over an hour (no handle time) is named in Review › Checks and on the workbook's card, to be checked in the
 Agent Performance Summary before the workbooks go out; the AHT sheets show it as it was read. `test/lategrace.test.cjs`,

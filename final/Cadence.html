@@ -27609,6 +27609,9 @@ function computeNotes() {
     for (const a of state.autoLinks) add({ id: 'alink:' + a.pid, sev: 'fixed', group: 'Genesys', title: `${a.roster} is "${a.name}" in Genesys`, body: 'Saved as the system name, so the exports match.', unlink: a.pid });
     sysLinkNotes(add);
     if (state.issues.length) add({ id: 'gen-unm', sev: 'warn', group: 'Genesys', title: `${plural(state.issues.length, 'name')} in the Genesys exports ${state.issues.length === 1 ? 'is' : 'are'} not on the roster`, body: 'They are left out of the reports.', go: 'issues', list: state.issues.map(x => x.name + (x.sugg ? ` – looks like ${x.sugg.name}` : x.several ? ' – several people fit' : '')) });
+    // people on the sheets whom Genesys has scheduled with no sign-on in the month: their sheet counts (withGenesys), said here (21 December 2026)
+    const noSign = (state.attRes && state.attRes.noSign) || [];
+    if (noSign.length) add({ id: 'nosign', sev: 'warn', group: 'Genesys', title: `${plural(noSign.length, 'person', 'people')} on the sheets with no Genesys sign-on this month`, body: 'They are in the Schedule but not in the Agent Status Timeline, so their late minutes cannot come from Genesys: their sheet\'s days and Tardy count. Check that the Agent Status Timeline is the whole month\'s, for every team.', list: noSign.map(pid => { const p = state.roster.find(q => q._id === pid); return p ? p.name : pid; }) });
     if (state.slots.schedule && state.slots.timeline && c.checks.noTimeline.length) add({ id: 'notl', sev: 'warn', group: 'Genesys', title: `${plural(c.checks.noTimeline.length, 'scheduled agent')} with no status timeline`, body: 'Their Actual is 0, so their deduction is 0 every day.', list: c.checks.noTimeline });
     // an AHT over an hour is no handle time (21 December 2026: a value of many hours was once read for one agent and went to the AHT sheets)
     const longAht = c.rawAht.filter(x => typeof x.sec === 'number' && x.sec > 3600);
@@ -27695,21 +27698,25 @@ function withGenesys(R, A) {
   // had no minutes typed). The sheet keeps each day's leave, OFF and Absent, and every day Genesys has nothing for; a day the sheet has
   // as attended (Attend, or minutes typed) takes Genesys's: Attend, or its late minutes. The sheet's Tardy column does not count for
   // them. The supervisors correct the days in Cadence: their corrections are on both, so they stand whichever counts
-  let fromGen = 0, fromFp = 0;
+  // Someone Genesys has scheduled with no sign-on in the whole month (the Agent Status Timeline does not have them, or not that month)
+  // gives no late minutes to take: their sheet stands, its Tardy column too, and Review › Checks names them (noSign)
+  let fromGen = 0, fromFp = 0; const noSign = [];
   for (const [pid, a] of R.byPerson) {
     const g = A.byPerson.get(pid); if (!g || !Array.isArray(g.auto) || !g.auto.some(v => v != null)) continue;   // nothing of theirs in Genesys
+    const att = v => v === 'Attend' || typeof v === 'number';
+    if (!g.days.some((v, i) => g.auto[i] != null && att(v))) { noSign.push(pid); continue; }   // not one sign-on: the sheet's
     const days = a.days.slice();
     for (let i = 0; i < days.length; i++) {
       const v = days[i], gv = g.days[i]; if (g.auto[i] == null) continue;   // Genesys has nothing that day: the sheet's
       if (v == null) days[i] = gv;   // the sheet has nothing that day: Genesys's
-      else if ((v === 'Attend' || typeof v === 'number') && (gv === 'Attend' || typeof gv === 'number')) days[i] = gv;   // attended: Genesys's minutes
+      else if (att(v) && att(gv)) days[i] = gv;   // attended: Genesys's minutes
     }
     const fp = (g.srcs || []).includes('Fingerprint');
     byPerson.set(pid, { ...a, days, tardyFile: null, dayTardy: days.reduce((t, v) => t + (typeof v === 'number' ? v : 0), 0), srcs: [...new Set([...(a.srcs || []), ...(g.srcs || ['Genesys'])])] });
     if (fp) fromFp++; else fromGen++;
   }
   const tardy = [...byPerson.values()].reduce((t, a) => t + (a.dayTardy || a.tardyFile || 0), 0);
-  return { ...R, byPerson, missing: R.missing.filter(p => !byPerson.has(p._id) && T.has(normSpace(p.team))), genesys: gen.length, last: A.last, stats: { ...R.stats, people: byPerson.size, tardy, fromGen, fromFp, noSched: gen.filter(pid => A.byPerson.get(pid).noSched).length } };
+  return { ...R, byPerson, missing: R.missing.filter(p => !byPerson.has(p._id) && T.has(normSpace(p.team))), genesys: gen.length, last: A.last, noSign, stats: { ...R.stats, people: byPerson.size, tardy, fromGen, fromFp, noSign: noSign.length, noSched: gen.filter(pid => A.byPerson.get(pid).noSched).length } };
 }
 const tplBtn = () => (tplTeams().length ? '<button class="btn sm" id="attTplBtn">Attendance templates</button>' : '');
 function renderAttCard() {
@@ -27743,6 +27750,7 @@ function renderAttCard() {
     <div class="kv"><div><b>${F.length}</b><span>files</span></div><div><b>${R ? R.stats.people - (R.genesys || 0) : 0}</b><span>people in them</span></div><div><b>${R && R.genesys ? R.genesys : 0}</b><span>from Genesys</span></div><div><b>${(R ? R.stats.tardy : 0).toLocaleString('en-US')}</b><span>tardy minutes</span></div><div><b>${fixes.toLocaleString('en-US')}</b><span>cells fixed</span></div></div>
     <ul class="attfiles">${rows}</ul>
     ${R && R.stats.noSched ? `<p class="hint">${plural(R.stats.noSched, 'SM agent has', 'SM agents have')} no Genesys schedule and is on no sheet: their days are the days they punched, late from the shift start nearest the first punch (06:00 or 14:00).</p>` : ''}
+    ${R && R.stats.noSign ? `<p class="hint warnline" data-nosign>${plural(R.stats.noSign, 'person on the sheets has', 'people on the sheets have')} no sign-on in Genesys this month (in the Schedule, not in the Agent Status Timeline): their sheet's days and Tardy count. Review › Checks names them.</p>` : ''}
     ${R && (R.stats.fromGen || R.stats.fromFp) ? `<p class="hint" data-fromgen>${plural((R.stats.fromGen || 0) + (R.stats.fromFp || 0), 'person on the sheets takes', 'people on the sheets take')} their late minutes from Genesys${R.stats.fromFp ? ` (${R.stats.fromFp} of the SM team from the fingerprint report, against the scheduled shift)` : ''}, not from the sheets' Tardy: the sheets keep their leaves, absences and days off, and the days Genesys has nothing for. The supervisors correct the days in Cadence.</p>` : ''}
     ${R && R.genesys ? `<p class="hint">Everyone the files do not list (CC and SM, ${plural(R.genesys, 'person', 'people')}) is counted from the Schedule and the Agent Status Timeline.</p>` : state.ctx && !(state.slots.schedule && state.slots.timeline) ? '<p class="hint">Add the Schedule and the Agent Status Timeline to count CC and SM from Genesys.</p>' : ''}
     <div class="acts">${tplBtn()}<button class="btn sm" id="attPick">Add files</button><button class="btn sm ${open ? 'primary' : ''}" id="attNotes">Open the checks</button></div>`;

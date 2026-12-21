@@ -22,6 +22,10 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '�
   const dir = path.join(out, 'exports-11-punchshift'); execFileSync(process.execPath, [path.join(__dirname, 'exports.cjs'), dir, '11']);
   const files = fs.readdirSync(dir).filter(f => /\.csv$/i.test(f) && !/^Book1/.test(f)).map(f => path.join(dir, f));
   for (const f of files.filter(x => /Schedule/.test(x))) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').split('\r\n').filter(l => !l.startsWith(S.name + ',') && !l.startsWith(T.name + ',')).join('\r\n'));
+  // two CC agents in the Schedule for the CC sheet below (21 December 2026); the second taken out of the status timeline: in the
+  // Schedule with no sign-on all month
+  const CCs = agents.filter((x, i) => i > 15 && x.team === 'CC'), C3 = CCs[0], C4 = CCs[1];
+  for (const f of files.filter(x => /Timeline/.test(x))) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').split('\r\n').filter(l => !l.startsWith(C4.name + ',')).join('\r\n'));
   // the fingerprint report as the MCFP logs write it (every cell text, the dates month first)
   const punches = [[S.name, '2:07:36 PM', 3], [S.name, '10:05:44 PM', 3], [S.name, '1:51:22 PM', 2], [S.name, '10:04:13 PM', 2], [S.name, '6:03:33 AM', 4], [S.name, '2:02:19 PM', 4],
     [S.name, '5:57:12 AM', 5], [S.name, '2:01:46 PM', 5], [S.name, '10:06:47 PM', 9], [T.name, '2:20:52 PM', 3], [R.name, '9:04:37 AM', 3], [R.name, '8:58:14 AM', 4], [Q.name, '9:06:58 AM', 3], [Q.name, '8:59:01 AM', 4], [Q.name, '9:20:05 AM', 10], [Q2.name, '9:08:43 AM', 3], [C2.name, '9:41:27 AM', 3]];
@@ -42,12 +46,15 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '�
   const sheet2Path = path.join(out, 'Attendance SM2 Report Template Nov 2026.xlsx'); fs.writeFileSync(sheet2Path, Buffer.from(await Writer2.pack([AT2], AS2)));
   // a CC supervisor's sheet (21 December 2026): a CC agent in the Schedule, every working day Attend, Fri and Sat off, AL on the 12th,
   // and a Tardy column with 99 minutes typed: their late minutes come from Genesys now, the sheet keeps its leave and days off
-  const C3 = agents.find((x, i) => i > 15 && x.team === 'CC');
   const AS3 = new Writer2.Styles(), dSt3 = AS3.get({ numFmt: 'dd\\-mmm' }), AT3 = new Writer2.Sheet('Attendance Report Template');
   ['ID', 'Name', 'Team', 'Dep'].forEach((h, j) => AT3.set(1, j + 1, h)); for (let d = 1; d <= ND; d++) AT3.set(1, 4 + d, new Date(Date.UTC(2026, 10, d)), dSt3); AT3.set(1, 5 + ND, 'Tardy');
   [String(C3.nid), C3.name, C3.brand, 'CC'].forEach((v, j) => AT3.set(2, j + 1, v));
   for (let d = 1; d <= ND; d++) { const wd = new Date(Date.UTC(2026, 10, d)).getUTCDay(); AT3.set(2, 4 + d, [5, 6].includes(wd) ? 'OFF' : d === 12 ? 'AL' : 'Attend'); }
   AT3.set(2, 5 + ND, 99);
+  // and C4 (no sign-on in Genesys this month) with 55 minutes in the Tardy column: the sheet stands for them
+  [String(C4.nid), C4.name, C4.brand, 'CC'].forEach((v, j) => AT3.set(3, j + 1, v));
+  for (let d = 1; d <= ND; d++) { const wd = new Date(Date.UTC(2026, 10, d)).getUTCDay(); AT3.set(3, 4 + d, [5, 6].includes(wd) ? 'OFF' : 'Attend'); }
+  AT3.set(3, 5 + ND, 55);
   const sheet3Path = path.join(out, 'Attendance CC Report Template Nov 2026.xlsx'); fs.writeFileSync(sheet3Path, Buffer.from(await Writer2.pack([AT3], AS3)));
 
   const b = await chromium.launch(), errs = [];
@@ -112,8 +119,17 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '�
   await p.waitForFunction(([x, d]) => { const a = window.__mc.state.attRes.byPerson.get(x); return a && a.days[d - 1] === 'Attend'; }, [C3id, d1], { timeout: 20000 }).catch(() => {});
   const c3b = await ev(x => { const a = window.__mc.state.attRes.byPerson.get(x); return { days: a.days.slice(), t: a.dayTardy }; }, C3id);
   ok(c3b.days[d1 - 1] === 'Attend' && c3b.t === c3.t - was, `a supervisor's correction in Cadence stands on top: day ${d1} (${was} late by Genesys) corrected to Attend, ${c3b.t} minutes now (${c3.t} − ${was})`);
+  // C4 (CC, in the Schedule with no sign-on all month, on the sheet with 55 minutes in its Tardy column): no Genesys minutes to take,
+  // so the sheet stands, its 55 too, and Review › Checks names them
+  const C4id = await ev(n => window.__mc.state.roster.find(x => x.name === n)._id, C4.name);
+  const c4 = await ev(x => { const a = window.__mc.state.attRes.byPerson.get(x); return { days: a.days.filter(v => v != null), t: a.tardyFile, srcs: a.srcs }; }, C4id);
+  const chk4 = await ev(n => { window.__mc.setStep('checks'); const h = document.querySelector('#checksBody [data-chk="nosign"]'); if (!h) return ''; h.click(); return h.closest('li').textContent.replace(/\s+/g, ' ').trim(); }, C4.name);
+  await ev(() => window.__mc.setStep('import'));
+  ok(c4.t === 55 && c4.days.every(v => v === 'Attend' || v === 'OFF') && /1 person on the sheets with no Genesys sign-on this month/.test(chk4) && chk4.includes(C4.name),
+    `${C4.name} (CC, in the Schedule, no sign-on all month): the sheet stands, its Tardy 55 counts, and Review › Checks names them ("${chk4.slice(0, 90)}…")`);
   const card = (await p.textContent('#attCard')).replace(/\s+/g, ' ');
   ok(card.includes("3 people on the sheets take their late minutes from Genesys (2 of the SM team from the fingerprint report, against the scheduled shift), not from the sheets' Tardy: the sheets keep their leaves, absences and days off, and the days Genesys has nothing for. The supervisors correct the days in Cadence."), `the attendance card says where the late minutes come from: "${(card.match(/\d+ people on the sheets[^.]*\.[^.]*\./) || [''])[0]}"`);
+  ok(card.includes('1 person on the sheets has no sign-on in Genesys this month (in the Schedule, not in the Agent Status Timeline): their sheet\'s days and Tardy count.'), 'the attendance card says who has no sign-on in Genesys');
   ok(card.includes('1 SM agent has no Genesys schedule and is on no sheet: their days are the days they punched, late from the shift start nearest the first punch (06:00 or 14:00).'), 'the attendance card says it, with the sheets too');
   await p.screenshot({ path: path.join(out, 'punchshift.png') });
   ok(!errs.length, errs.length ? 'page errors: ' + errs.join(' | ') : 'no page errors');

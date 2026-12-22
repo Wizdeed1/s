@@ -70,6 +70,7 @@ leaves|$PAGE|$OUT
 incpaste|$PAGE|$OUT
 csatpunch|$PAGE|$OUT
 punchshift|$PAGE|$OUT
+sheetout|$PAGE|$OUT
 kpibook|$PAGE|$OUT
 figwarn|$PAGE|$OUT
 kpidefs|$PAGE|$OUT

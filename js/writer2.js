@@ -223,7 +223,7 @@ function peopleModel(ctx, R0 = 5) {
   people.forEach(p => { p.att = attCounts(people[p.attRow - 1]); });
   people.forEach(p => {
     p.attended = p.att.filled > 0 ? p.att.worked : p.adhDays;
-    p.shown = p.status !== 'Inactive' || p.attended >= set.inactiveMin ? 1 : 0;
+    p.shown = p.status !== 'Inactive' || p.attended >= Math.max(1, set.inactiveMin) ? 1 : 0;   // an inactive person with no attended day: never (22 December 2026)
     p.hasAdh = p.shown && p.adhRow ? 1 : 0; p.hasAht = p.shown && p.ahtRow && p.aht != null ? 1 : 0;
     p.inDed = p.shown && set.dedBrands.includes(C.normSpace(p.brand)) && set.dedTeams.includes(C.normSpace(p.team)) ? 1 : 0;
   });
@@ -378,7 +378,7 @@ async function build(ctx) {
       F: [`IF(E${r}="",0,COUNTIF(INDEX('Raw Adherence'!$B:$AF,E${r},0),">="&AdhFloor))`, p ? p.adhDays : 0],
       G: [`IF(${A}="","",IF(D${r}>0,COUNTIF(INDEX(${ATT.grid},C${r},0),"Attend")+COUNT(INDEX(${ATT.grid},C${r},0)),F${r}))`, p ? p.attended : ''],
       H: [`IF(${A}="","",IF(Roster!$F${r}="Inactive","Inactive","Active"))`, p ? p.status : ''],
-      I: [`IF(${A}="","",IF(OR(H${r}<>"Inactive",G${r}>=InactiveMin),1,0))`, p ? p.shown : ''],
+      I: [`IF(${A}="","",IF(OR(H${r}<>"Inactive",G${r}>=MAX(1,InactiveMin)),1,0))`, p ? p.shown : ''],
       J: [`IF(I${r}=1,COUNTIF(I$${R0}:I${r},1),"")`, p ? sumIdx[i] : ''],
       K: [`IF(AND(I${r}=1,E${r}<>""),1,0)`, p ? p.hasAdh : 0],
       L: [`IF(K${r}=1,COUNTIF(K$${R0}:K${r},1),"")`, p ? adhIdx[i] : ''],

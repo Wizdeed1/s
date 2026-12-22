@@ -333,7 +333,7 @@ function updatePerson(id, patch, opts = {}) {
   if (!isBuilder()) return;
   const p = state.roster.find(x => x._id === id); if (!p) return;
   const prev = {}; for (const k of Object.keys(patch)) prev[k] = p[k];
-  Object.assign(p, patch);
+  Object.assign(p, patch); outMemo = null;
   if (state.db) queueWrite('roster/' + id, () => state.db.doc('roster/' + id).update(patch));
   if (!opts.quiet) refresh({ table: opts.table ?? false, row: id });
   return prev;
@@ -364,6 +364,25 @@ function restorePeople(list) {
   refresh();
 }
 const rosterRows = () => state.roster.filter(p => normSpace(p.name));
+// someone left out of every sheet (their own setting, 22 December 2026: on the roster, but no report counts them, the department's
+// VP for one): not in the month's build, its workbooks, the deduction, the emails or the templates, and their rows in a month built
+// before them are left out too (monthData)
+const sheetRoster = () => rosterRows().filter(p => !p.out);
+let outMemo = null;
+/** the people left out of every sheet: { ids, names (every spelling they go by), any } */
+function outKeys() {
+  const sig = `${state.ver}|${state.roster.length}`;
+  if (outMemo && outMemo.sig === sig && outMemo.ros === state.roster) return outMemo;   // made again on every count (refresh) and every change of a person
+  const ids = new Set(), names = new Set();
+  for (const p of state.roster) {
+    if (!p.out) continue;
+    const id = Core.cleanId((effP(p._id) || p).nid); if (id) ids.add(id);
+    for (const n of [p.name, p.sys, ...akaOf(p)]) { const k = normName(n); if (k) names.add(k); }
+  }
+  outMemo = { sig, ros: state.roster, ids, names, any: ids.size + names.size > 0 }; return outMemo;
+}
+/** a month's row (or a sheet's line: { id, n }) that is someone left out of every sheet */
+const isOutRow = r => { const O = outKeys(); if (!O.any || !r) return false; const id = Core.cleanId(r.id); return (!!id && O.ids.has(id)) || O.names.has(normName(r.n)) || (!!r.gn && O.names.has(normName(r.gn))); };
 const savedWhere = () => (state.db && state.db.local ? 'Saved in this browser on this computer' : 'Saved with this page');
 
 // ---------------------------------------------------------------- local storage stand-in for the page database (HTML file opened outside Claude)
@@ -581,9 +600,9 @@ function slotView(kind) {
 
 // ---------------------------------------------------------------- derived data
 function refresh(o = {}) {
-  const dets = allDets(), ad = attDets(), ros = rosterRows();
+  outMemo = null; const dets = allDets(), ad = attDets(), ros = sheetRoster(), OUT = outKeys();
   loadAttState();
-  state.ctx = dets.length || ad.length ? Glue.makeContext(dets, ros, state.settings, state.y, state.m) : null;
+  state.ctx = dets.length || ad.length ? Glue.makeContext(dets, ros, state.settings, state.y, state.m, OUT.names) : null;   // the people left out of every sheet: not counted, their export rows set aside
   state.attRes = null; state.incModelCache = null; state.ctxEditsSig = null;
   if (state.ctx) {   // the supervisors' sheets and templates for the people they list, Genesys for everyone else (CC and SM), with the supervisors' corrections
     watchAttEdits(monthKey()); state.ctxEditsSig = attEditsSig(monthKey());   // the corrections this count has: new ones count the month again
@@ -591,6 +610,7 @@ function refresh(o = {}) {
     if (ad.length) {
       const nm = list => new Map(list.map(x => [normName(x.name), x.days]));
       const R = Att.merge(ad, ros, { y: state.y, m: state.m, undo: state.attUndo, picks: state.attPicks, links: state.attLinks, adh: nm(state.ctx.rawAdh), sched: nm(state.ctx.rawSched), floor: state.settings.floor });
+      if (OUT.any) R.unmatched = R.unmatched.filter(u => !isOutRow({ n: u.name, id: u.idRaw }));   // a sheet's line for someone left out of every sheet: set aside, not "not on the roster"
       const fills = new Map(R.idFills.map(f => [f.pid, f.id]));
       if (fills.size) state.ctx.roster = state.ctx.roster.map(p => (fills.has(p._id) ? { ...p, nid: fills.get(p._id) } : p));
       overlayAttEdits(R.byPerson);
@@ -674,7 +694,7 @@ function computeModel(ctx) {
     const attended = attC ? attC.worked : valid.length;
     // no schedule this month: the schedule export has no day for them and no attendance was filled (left out when the setting is on)
     const noSched = anySch && !(set.incFullAdhTeams || []).includes(normSpace(p.team)) && (!s || s.days.every(v => v == null)) && !(at && at.days && at.days.some(v => v != null && v !== ''));   // a team with no Genesys data (Settings) never
-    const shown = (status !== 'Inactive' || attended >= set.inactiveMin) && !(noSched && set.hideNoSched !== false);
+    const shown = (status !== 'Inactive' || attended >= Math.max(1, set.inactiveMin)) && !(noSched && set.hideNoSched !== false);   // an inactive person with no attended day this month is never in them (22 December 2026)
     const inDed = shown && set.dedBrands.includes(normSpace(p.brand)) && set.dedTeams.includes(normSpace(p.team));
     const sch = s ? s.days : null, act = t ? t.days : null, X = EX ? excOfEdits(EX.get(p._id), ctx.month) : null;
     const actX = act && X ? act.map((av, i) => excAct(sch ? sch[i] : null, av, X.exc[i])) : act;   // the Actual with the exceptions counted as worked (act stays as Genesys has it)
@@ -819,7 +839,8 @@ const opts = (vals, cur, titles) => vals.map(v => `<option value="${esc(v)}"${v 
 function statusCell(p) {
   const m = state.byId.get(p._id), on = p.status !== 'Inactive', nm = normSpace(p.name) || 'new person';
   const hid = m && !m.shown ? `<span class="pill warn ico" role="img" title="${m.noSched ? 'Hidden: no day in the Schedule export and no attendance, so left out of the reports (Settings › Leave out people with no schedule)' : `Hidden: inactive with ${m.attended} attended days (limit ${state.settings.inactiveMin}), so left out of the reports`}" aria-label="Hidden from the reports"><svg aria-hidden="true"><use href="#i-eyeoff"/></svg></span>` : '';
-  return `<span class="stcell"><button class="sw" role="switch" aria-checked="${on}" data-sw aria-label="Status of ${esc(nm)}"><i></i>${on ? 'Active' : 'Inactive'}</button>${hid}</span>`;
+  const out = p.out ? '<span class="pill ico" role="img" title="Left out of every sheet (their setting): no report, workbook, deduction, email or template counts them" aria-label="Left out of every sheet"><svg aria-hidden="true"><use href="#i-eyeoff"/></svg></span>' : '';
+  return `<span class="stcell"><button class="sw" role="switch" aria-checked="${on}" data-sw aria-label="Status of ${esc(nm)}"><i></i>${on ? 'Active' : 'Inactive'}</button>${out || hid}</span>`;
 }
 function badgesCell(p) {
   const m = state.byId.get(p._id);
@@ -1005,6 +1026,7 @@ function renderPerson() {
   const ae = document.activeElement, keep = ae && $('personBody').contains(ae) ? ['pf', 'phm', 'psw'].map(k => (ae.dataset && ae.dataset[k] != null ? `[data-${k}${k === 'psw' ? '' : `="${ae.dataset[k]}"`}]` : null)).find(Boolean) : null;
   const put = html => { $('personBody').innerHTML = html; if (keep) { const el = $('personBody').querySelector(keep); if (el) el.focus({ preventScroll: true }); } };
   let h = profileHtml(p);
+  if (p.out) { put(h + '<div class="banner info">Left out of every sheet: the month\'s build, its workbooks, the deduction, the emails and the templates do not have them (Edit › Leave out of every sheet).</div>'); return; }
   if (!m) { put(h + `<div class="banner info">${state.ctx ? (normSpace(p.name) ? 'Not found in this month\'s exports. Check the Genesys name above.' : 'Type a name first, so this person can be matched.') : 'Drop the exports on Import to see this month\'s numbers.'}</div>` + (normSpace(p.name) ? agentHistoryHtml(p) + formsListHtml(p._id) : '')); return; }
   h += `<div class="pexp">${badgesCell(p)}<span class="hint">Found in these exports</span></div>`;
   if (!m.shown) h += m.noSched ? `<div class="banner">Left out of the reports: no day in the Schedule export and no attendance this month. If they are in the Schedule export under another spelling, link the name; to keep everyone, turn off Settings › Leave out people with no schedule.</div>`
@@ -3547,6 +3569,7 @@ function profileHtml(p) {
       ${fld('spvName', 'Supervisor', supName(p.spv), 'list="supNames" dir="auto" placeholder="–"')}${fld('email', 'Work email', p.email || '', 'type="email" placeholder="name@company.com" spellcheck="false"')}
       ${fld('joined', 'Joining date', p.joined || '', `type="date" min="1990-01-01" max="2100-12-31" title="${(n => (n > 0 ? `The incentive starts the month after ${n} months in the job` : 'The rules do not count time in the job'))(rulesFor(monthKey()).elig.minMonths)}"`)}
       ${fld('base', 'Incentive base (SR)', p.base || '', `inputmode="numeric" placeholder="${(cp => (cp ? `${cp.base} (the scorecard's)` : `${basesNow()[normBrand(p.brand)] ?? 1000} (the brand's)`))(cardPay(p, null, monthKey()))}"`)}
+      <label class="check pfout"><input type="checkbox" data-pf="out"${p.out ? ' checked' : ''}> Leave out of every sheet: no report, workbook, deduction, email or template counts them (someone on the roster who is not counted, the department's VP for one)</label>
       <div class="pfoot"><span class="hint">Saved as you leave each field. The Genesys name is what the exports are matched on.</span><button class="btn sm ghost danger" data-premove>Remove from the roster</button></div></div></details></section>`;
 }
 
@@ -4662,6 +4685,12 @@ $('pgrid').addEventListener('click', e => { const b = e.target.closest('[data-op
 $('personBody').addEventListener('change', e => {
   const f = e.target.dataset && e.target.dataset.pf; if (!f || !state.personId) return;
   if (f === 'spvName') { commitSup(state.personId, normSpace(e.target.value), e.target); refresh(); return; }
+  if (f === 'out') {   // leave out of every sheet (22 December 2026)
+    const p = state.roster.find(x => x._id === state.personId), v = !!e.target.checked; if (!p || !!p.out === v) return;
+    updatePerson(p._id, { out: v });
+    undoable(v ? `${p.name} is left out of every sheet.` : `${p.name} is counted in the sheets again.`, { ...uhPatch(p._id, { out: !v }, { out: v }), label: `${p.name}: ${v ? 'left out of every sheet' : 'in the sheets again'}` });
+    renderPerson(); return;
+  }
   if (f === 'base') { const n = normSpace(e.target.value) === '' ? null : Math.round(+e.target.value); if (n != null && !(n > 0)) { toast('Type the base in SR, or leave it empty for the brand\'s.'); return; } const p0 = state.roster.find(x => x._id === state.personId), was = p0 ? p0.base ?? null : null; updatePerson(state.personId, { base: n }); if (p0) uhField(p0._id, 'base', was, n, `Incentive base of ${p0.name}: ${n == null ? 'the brand\'s' : n + ' SR'}`); return; }
   if (f === 'email' && normSpace(e.target.value) && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normSpace(e.target.value))) { toast('That does not look like an email address.'); return; }
   if (f === 'joined') {
@@ -4786,6 +4815,7 @@ window.__mc = { state, rep: () => REP, todayGo: g => todayGo(g), renderWs, setWs
 Object.assign(window.__mc, { cmpFiles, rcRun, rcPasted });   // reconcile: for testing
 Object.assign(window.__mc, { teamAll, isUnder, myTeam, editAttDay, waitingList, objCan: o => ({ answer: objCanAnswer(o), fix: objCanFix(o), mine: objIsMine(o) }), openDistPaste });   // managers: for testing
 Object.assign(window.__mc, { howHtml });   // How this was counted: for testing
+Object.assign(window.__mc, { mciMissing, mciCorrFile, mciCorrRead, isOutRow, sheetRoster, dedPeriodPeople, dedPeriod, tplGroups, incModel });   // the people left out, the incentive's gate and box (22 December 2026): for testing
 Object.assign(window.__mc, { inMyLine, lineRefusal, localDb, FolderStore, arrangeOneToOne, publishAgent, tplShown });   // the reporting line: for testing
 Object.assign(window.__mc, { watchDaily });   // the daily watch on a store (what connecting one does): for testing
 Object.assign(window.__mc, { recogFiles, recogOpen, recogUse, recogForget, recog: (name, tables) => Recog.recognise(name, tables, recogOpts()) });   // recognise: for testing

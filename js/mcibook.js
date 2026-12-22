@@ -23,7 +23,22 @@ function mciLongAht(k) {
 }
 /** Build all: why the workbook will not be among its files ('' when it will). Build all puts the month in the history first, so until
     the month is there only the incentive list can stop it */
-function mciWhyAll(k) { return monthData(k) ? mciBlocker(k) : incListNow().some(it => it.pid) ? '' : 'the incentive list is empty (the senior manager adds the people on the month close)'; }
+function mciWhyAll(k) { return monthData(k) ? mciBlocker(k) || mciGateWhy(k) : incListNow().some(it => it.pid) ? '' : 'the incentive list is empty (the senior manager adds the people on the month close)'; }
+/** the people of the workbook whose data is not complete (22 December 2026, the WFM team's decision: the workbook is not made until it
+    is complete for everyone): [{ pid, id, name, team, what: [the KPIs of their scorecard with no value] }], by team then name. A KPI
+    typed NA (it does not apply to them) is complete. { brand } too */
+function mciMissing(k) {
+  const md = k && !mciBlocker(k) ? mciModel(k) : null; if (!md) return [];
+  const out = [];
+  for (const q of md.people) {
+    const c = md.cards[q.card]; if (!c || !Array.isArray(c.kpis)) continue;
+    const what = c.kpis.filter(kk => q.vals[kk.id] == null).map(kk => kk.name);
+    if (what.length) out.push({ pid: q.pid, id: q.id, name: q.name, brand: q.brand, team: q.dep || q.card, what });
+  }
+  return out.sort((a, b) => a.team.localeCompare(b.team) || a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
+}
+/** why the gate keeps the workbook back ('' when everyone is complete) */
+function mciGateWhy(k) { const L = mciMissing(k); return L.length ? `the data of ${plural(L.length, 'employee')} is not complete yet (${L.slice(0, 3).map(x => `${x.name}: ${x.what.join(', ')}`).join('; ')}${L.length > 3 ? '; …' : ''})` : ''; }
 /** the month as plain data for WriterMCI: everyone in the month's rows (the data sheets), those with a card with each KPI's value,
     rank and weight as Cadence scored them (the department sheets), the incentive list's people (the Virgin and FRiENDi sheets) */
 function mciModel(k) {
@@ -39,7 +54,8 @@ function mciModel(k) {
     const id = idOf(p), name = nameOf(p), brand = normBrand(p.brand), dep = normSpace(p.team);
     // the data sheets: everyone in the month, each day's code as the month has it (with the supervisors' corrections)
     const days = daysOfRow(r, ND), cd = Kpi.countDays(days, CNT);
-    att.push({ id, name, team: brand, dep, days, tardy: num(r.tardy) || 0, counts: CNT.sched.map(c => cd.byCode[c] || 0), attend: cd.attended, sched: cd.sched, actual: cd.counted, extra: cd.extra });
+    const typed = num(((state.khand[k] || {})[pid] || {}).tardy);   // Tardiness typed by hand (a correction): the attendance sheet says the same
+    att.push({ id, name, team: brand, dep, days, tardy: typed ?? (num(r.tardy) || 0), counts: CNT.sched.map(c => cd.byCode[c] || 0), attend: cd.attended, sched: cd.sched, actual: cd.counted, extra: cd.extra });
     if (num(r.aht) != null) aht.push({ id, name, team: brand, sec: r.aht });
     if (num(r.adh) != null) adh.push({ id, name, team: brand, avg: r.adh });
     // a person's KPIs as their row keeps them: [name, weight %, target, result, rank, band] in the card's order, and the values
@@ -93,7 +109,7 @@ function mciModel(k) {
 }
 /** the workbook's bytes and name for a month (null, with why, when it cannot be made) */
 async function mciBytes(k) {
-  const why = mciBlocker(k); if (why) return { why };
+  const why = mciBlocker(k) || mciGateWhy(k); if (why) return { why };   // not until everyone's data is complete
   const md = mciModel(k), [y, m] = k.split('-').map(Number);
   return { fn: WriterMCI.fileName(y, m), bytes: await WriterMCI.build(md), md };
 }
@@ -115,12 +131,67 @@ async function buildMci(k, o = {}) {
 /** Build › the workbook for higher management: its name, what it needs, when it was built */
 function renderMciCard() {
   const b = $('buildMci'); if (!b) return;
-  const k = monthKey(), why = mciBlocker(k), B = state.mciBuilt && state.mciBuilt.k === k ? state.mciBuilt : null;
+  const k = monthKey(), why = mciBlocker(k), miss = why ? [] : mciMissing(k), B = state.mciBuilt && state.mciBuilt.k === k ? state.mciBuilt : null;
   $('mciName').textContent = WriterMCI.fileName(state.y, state.m);
-  b.disabled = !!why || !!state.mciBuilding || !!SAVESET;
+  b.disabled = !!why || miss.length > 0 || !!state.mciBuilding || !!SAVESET;
   b.innerHTML = state.mciBuilding ? '<span class="spin" aria-hidden="true"></span>Building…' : '<svg width="18" height="18" aria-hidden="true"><use href="#i-down"/></svg>Build the workbook';
-  const n = $('mciNote'), long = why ? [] : mciLongAht(k); n.classList.toggle('warnline', (!!why && !!monthData(k)) || long.length > 0);
-  n.textContent = (why ? `Not yet: ${why}.` : B ? `Saved ${B.fn} ${fmtWhen(B.at)}.` : `The 15 sheets of the final October 2026 workbook, with ${ymLabel(k)}'s results as the final result form has them: the approval form, Virgin and FRiENDi, the seven department sheets with live formulas, and the data sheets they read by National ID.`)
+  const n = $('mciNote'), long = why ? [] : mciLongAht(k); n.classList.toggle('warnline', (!!why && !!monthData(k)) || long.length > 0 || miss.length > 0);
+  n.textContent = (why ? `Not yet: ${why}.` : miss.length ? `Not yet: the data of ${plural(miss.length, 'employee')} is not complete, so the workbook waits. Every KPI of their scorecard needs a value, or NA where it does not apply: ${monthLocked(k) ? `${ymLabel(k)} is final, so the senior manager reopens it on Results first; then ` : ''}complete it below, or in Review › KPI results.` : B ? `Saved ${B.fn} ${fmtWhen(B.at)}.` : `The 15 sheets of the final October 2026 workbook, with ${ymLabel(k)}'s results as the final result form has them: the approval form, Virgin and FRiENDi, the seven department sheets with live formulas, and the data sheets they read by National ID.`)
     + (long.length ? ` Check first: ${long.map(x => `${x.name} has an AHT of ${hmsOf(x.sec)} (${Math.round(x.sec).toLocaleString('en-US')} seconds)`).join('; ')}, over an hour, so not a handle time; the AHT sheet shows it as it was read.` : '');   // 21 December 2026
+  renderMciCorr(k, why, miss);
 }
+// ---------------------------------------------------------------- the incentive's corrections box (22 December 2026)
+// On the workbook's card: who is not complete and what each is missing, and the box for the corrections file (a sheet called Cadence
+// corrections: National ID, Name, What, Value, Why; portal.js corrRead and corrApply, as Import takes it). The file comes down with what
+// is missing already in it, to fill and drop back. Each line is made as its own screen makes it; one Undo takes a whole file back.
+Object.assign(state, { mciCorrMsg: '' });
+function renderMciCorr(k, why, miss) {
+  const el = $('mciCorr'); if (!el) return;
+  const can = typeof canKx === 'function' && (canKx() || canCycle());
+  el.hidden = !can || !!why || !monthData(k); if (el.hidden) return;
+  const N = 12, more = miss.length - N;
+  el.innerHTML = `${miss.length ? `<p class="hint"><b>To complete before the workbook</b> (${plural(miss.length, 'employee')}):</p><ul class="ilist mcimiss">${miss.slice(0, N).map(x => `<li><span class="nm" dir="auto">${esc(x.name)}</span><span class="sg">${esc(x.team)} · ${esc(x.what.join(', '))}</span></li>`).join('')}${more > 0 ? `<li class="subtle">and ${more} more: every one of them is in the corrections file</li>` : ''}</ul>` : ''}
+    <div class="drop small" data-mcidrop role="button" tabindex="0" aria-describedby="mciCorrHelp"><strong>Corrections for the incentive: drop the file here</strong><span id="mciCorrHelp">A workbook with a sheet called Cadence corrections: National ID, Name, What (a KPI of their scorecard, Eligible, Final % or Earned SR), Value (a number, or NA) and Why. One Undo takes the whole file back.</span></div>
+    <div class="acts"><button type="button" class="btn sm" data-mcitpl><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>${miss.length ? 'Download it with what is missing' : 'Download the corrections file'}</button></div>
+    ${state.mciCorrMsg ? `<p class="hint mcicorrmsg" role="status">${esc(state.mciCorrMsg)}</p>` : ''}`;
+}
+/** the corrections file for a month, with what is missing in it: one line for each KPI an employee has no value for */
+async function mciCorrFile(k) {
+  const miss = mciMissing(k), S = new Writer2.Styles(), Sh = new Writer2.Sheet('Cadence corrections');
+  const hd = S.get({ font: { b: true, color: 'FFFFFFFF' }, fill: 'FF1F3864', border: 'FFBFBFBF' }), tx = S.get({ border: 'FFD9D9D9' }), tt = S.get({ font: { sz: 14, b: true } }), hn = S.get({ font: { i: true, color: 'FF595959' } });
+  Sh.set(1, 1, `Cadence corrections · ${ymLabel(k)}`, tt);
+  Sh.set(2, 1, 'One line for each value: What is a KPI of the person\'s scorecard as it is named there, and Value its number (94.35%, 152 seconds) or NA where it does not apply; or Eligible (Yes or No), Final % or Earned SR, which the senior manager decides.', hn);
+  ['National ID', 'Name', 'What', 'Value', 'Why'].forEach((h, j) => Sh.set(4, j + 1, h, hd));
+  let r = 5; for (const x of miss) for (const w of x.what) { Sh.set(r, 1, x.id || '', tx); Sh.set(r, 2, x.name, tx); Sh.set(r, 3, w, tx); Sh.set(r, 4, '', tx); Sh.set(r, 5, '', tx); r++; }
+  [[1, 16], [2, 30], [3, 30], [4, 12], [5, 40]].forEach(([c, w]) => Sh.width(c, w)); Sh.freeze = [4, 0];
+  return { fn: `Cadence corrections - ${ymLabel(k)}.xlsx`, bytes: await Writer2.pack([Sh], S), lines: r - 5 };
+}
+/** files dropped in the box: each read as a corrections file and made, what was made and what was not said under the box */
+async function mciCorrRead(files, k) {
+  const msgs = [];
+  for (const f of files) {
+    let sheets; try { sheets = await parseRaw(f.name, await f.arrayBuffer()); } catch (e) { msgs.push(`${f.name} could not be read`); continue; }
+    const C = corrRead(sheets); if (!C) { msgs.push(`${f.name} is not a corrections file: it needs a sheet called Cadence corrections`); continue; }
+    const kk = C.month || k; if (!monthData(kk)) { msgs.push(`${f.name} is for ${ymLabel(kk)}, which is not in the history yet`); continue; }
+    const res = corrApply(kk, C.rows, f.name);
+    msgs.push(res.what || `${f.name}: nothing new for ${ymLabel(kk)}${res.already ? ` (${plural(res.already, 'line')} already in)` : ''}`);
+    for (const t of res.skipped.slice(0, 6)) msgs.push(`not made, ${t}`);
+    if (res.skipped.length > 6) msgs.push(`and ${plural(res.skipped.length - 6, 'more line')} not made`);
+  }
+  state.mciCorrMsg = msgs.join(' · ');
+  if (typeof renderExport === 'function' && state.ws === 'build' && state.step === 'export') renderExport(); else renderMciCard();   // the card and Build all's list
+}
+(() => {
+  const card = $('mciCard'), pick = $('mciCorrPick'); if (!card || !pick) return;
+  const zone = e => e.target.closest && e.target.closest('[data-mcidrop]');
+  card.addEventListener('click', async e => {
+    if (zone(e)) { pick.click(); return; }
+    if (e.target.closest('[data-mcitpl]')) { const x = await mciCorrFile(monthKey()); await save(x.fn, new Blob([x.bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); }
+  });
+  card.addEventListener('keydown', e => { if (zone(e) && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick.click(); } });
+  pick.addEventListener('change', () => { const f = [...pick.files]; pick.value = ''; if (f.length) mciCorrRead(f, monthKey()); });
+  ['dragenter', 'dragover'].forEach(t => card.addEventListener(t, e => { const z = zone(e); if (z) { e.preventDefault(); z.classList.add('over'); } }));
+  card.addEventListener('dragleave', e => { const z = zone(e); if (z && !z.contains(e.relatedTarget)) z.classList.remove('over'); });
+  card.addEventListener('drop', e => { const z = zone(e); if (!z) return; e.preventDefault(); e.stopPropagation(); z.classList.remove('over'); const f = [...(e.dataTransfer ? e.dataTransfer.files : [])]; if (f.length) mciCorrRead(f, monthKey()); });
+})();
 $('buildMci').addEventListener('click', () => buildMci(monthKey()));

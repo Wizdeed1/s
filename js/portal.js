@@ -278,14 +278,14 @@ function monthLocked(k) { const F = state.finals[k]; return !!(F && F.status ===
 function finalBy(k) { const F = state.finals[k]; return F ? `finalized by ${F.byName || 'the senior manager'}${F.at ? ' on ' + fmtWhen(F.at) : ''}` : ''; }
 function monthData(k) {
   const F = state.finals[k], H = state.history[k];
-  if (F && F.status === 'final') return { rows: (F.rows || []).map(r => {
+  if (F && F.status === 'final') return { rows: (F.rows || []).filter(r => !isOutRow(r)).map(r => {   // someone left out of every sheet: not in it (isOutRow)
     const a = (F.adj || {})[rowKey(r)]; if (!a) return r;
     const out = { ...r, fin: a.fin ?? r.fin, earned: a.earned ?? r.earned, _adj: a };
     if (a.elig === true) { out._el = { ...(r._el || { why: [] }), ok: true, forced: true }; if (a.earned == null) out.earned = r.earnedCalc ?? r.earned; }
     if (a.elig === false) { out._el = { ok: false, why: (r._el && r._el.why && r._el.why.length) ? r._el.why : ['not eligible (senior manager)'], forced: true }; if (a.earned == null) out.earned = 0; }
     return out;
   }), final: F, rec: H || null };
-  return H ? { rows: H.rows, final: null, rec: H } : null;
+  return H ? { rows: outKeys().any ? H.rows.filter(r => !isOutRow(r)) : H.rows, final: null, rec: H } : null;
 }
 /** a draft month built by the tool is scored again with today's inputs: the quality team's numbers, the supervisors' attendance
     corrections, the incentive bases and the eligibility rules. Months from older incentive files keep their own numbers. */
@@ -321,7 +321,7 @@ function rowsByPid(k) {
   if (hit && hit.sig === sig) return hit.map;
   const rows = D.rows, byId = new Map(), byName = new Map(), used = new Set(), out = new Map(), rest = [];
   rows.forEach(r => { if (r.id) byId.set(String(r.id), r); if (!byName.has(normName(r.n))) byName.set(normName(r.n), r); });
-  for (const p of rosterRows()) {
+  for (const p of sheetRoster()) {   // someone left out of every sheet claims no row
     const id = Core.cleanId((effP(p._id) || p).nid);
     const r = (id && byId.get(id)) || byName.get(normName(p.name)) || (normSpace(p.sys) ? byName.get(normName(p.sys)) : null);
     if (r && !used.has(r)) { out.set(p._id, r); used.add(r); } else rest.push(p);

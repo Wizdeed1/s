@@ -8,7 +8,7 @@ const tplTeams = () => state.settings.attTplTeams || [];
 /** [{ key, dep, pid, spv, split, people }]: each template department in the Settings order, one supervisor's part of it when split */
 function tplGroups() {
   const T = tplTeams(), R = rosterRows(), names = new Map(supervisors().map(s => [s.pid, s.name])), by = new Map(T.map(d => [d, []]));
-  for (const p of R) if (p.status !== 'Inactive' && by.has(normSpace(p.team))) by.get(normSpace(p.team)).push(p);
+  for (const p of R) if (p.status !== 'Inactive' && !p.out && by.has(normSpace(p.team))) by.get(normSpace(p.team)).push(p);   // nor someone left out of every sheet
   const spvOf = p => (p.spv && names.has(p.spv) ? p.spv : ''), out = [];
   for (const [dep, P] of by) {
     if (!P.length) continue;

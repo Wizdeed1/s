@@ -100,7 +100,7 @@ function dedSegPeople(seg) {
   const inDed = x => set.dedBrands.includes(normSpace(x.brand)) && set.dedTeams.includes(normSpace(x.team));
   const keyOf = (pid, id, name) => (pid ? 'p:' + pid : 'r:' + (Core.cleanId(id) || 'N:' + normName(name)));
   const pidFor = (id, name) => { const c = Core.cleanId(id), nm = normName(name); const p = rosterRows().find(q => (c && Core.cleanId((effP(q._id) || q).nid) === c) || normName(q.name) === nm || (normSpace(q.sys) && normName(q.sys) === nm)); return p ? p._id : ''; };
-  const put = (key, o) => { if (!isLegend(o.who.name)) out.set(key, o); };
+  const put = (key, o) => { if (!isLegend(o.who.name) && !isOutRow({ id: o.who.id, n: o.who.name })) out.set(key, o); };   // nor someone left out of every sheet
   const byDay = d => (d || []).some(v => typeof v === 'number');
   // the late minutes on the month's days and on the period's part of them (a sheet's Tardy column is the sum of its day cells: then the
   // month's Tardy splits exactly at the period's first day)
@@ -194,12 +194,12 @@ function dedPeriodPeople(P) {
   for (const { M } of parts) if (M) for (const [key, x] of M) keys.set(key, { pid: x.pid, who: x.who });   // the latest month's brand and team
   for (const pid of new Set([...H.att.keys(), ...H.sch.keys(), ...(H.tail ? [...H.tail.att.keys(), ...H.tail.sch.keys()] : [])])) {   // someone with days only in the box (a joiner): from the roster
     const key = 'p:' + pid; if (keys.has(key)) continue;
-    const p = effP(pid); if (!p || isLegend(p.name)) continue;
+    const p = effP(pid); if (!p || isLegend(p.name) || (state.roster.find(q => q._id === pid) || {}).out) continue;
     keys.set(key, { pid, who: { id: idText(p.nid), name: p.name, brand: normSpace(p.brand), team: normSpace(p.team) } });
   }
   const set = state.settings;   // the rule's teams: everyone of the deduction's brands in them, sheet or not
   for (const p of rosterRows()) {
-    if (p.status === 'Inactive' || !dedRuleTeam(p) || !set.dedBrands.includes(normSpace(p.brand)) || isLegend(p.name)) continue;
+    if (p.status === 'Inactive' || p.out || !dedRuleTeam(p) || !set.dedBrands.includes(normSpace(p.brand)) || isLegend(p.name)) continue;
     const key = 'p:' + p._id; if (!keys.has(key)) keys.set(key, { pid: p._id, who: { id: idText(p.nid), name: p.name, brand: normSpace(p.brand), team: normSpace(p.team) } });
   }
   const out = [];
@@ -224,6 +224,9 @@ function dedPeriodPeople(P) {
       days.push(...d); sch.push(...sc); act.push(...ac);
     }
     if (dedRuleTeam(base.who)) notes.att.unshift(`${base.who.team}: no attendance sheet, so Attend Sunday to Thursday and OFF Friday and Saturday (Settings), with the corrections on top`);
+    // an inactive person with nothing over the period (no day attended, no minute signed on): not in the deduction (22 December 2026)
+    const rp = base.pid ? state.roster.find(q => q._id === base.pid) : null;
+    if (rp && rp.status === 'Inactive' && !days.some(v => v === 'Attend' || typeof v === 'number') && !act.some(v => typeof v === 'number' && v > 0)) continue;
     out.push({ key, pid: base.pid, who: base.who, days, sch, act, inDed, notes, noMin, tardy });
   }
   return out;

@@ -1447,6 +1447,38 @@ do. What was missing: the search did not find the tab ("export data" found only 
 "export data", "import data", "backup", "another copy" and the like find **WFM team › Data: export all the data, or import it (to
 match another copy of Cadence)**. `test/datafolder.cjs`: the search finds it first and opens it (on the build before, it does not).
 
+## After the six phases · left out of every sheet, inactive with no data, the incentive's corrections box and its gate (22 December 2026)
+
+Asked: Cadence to match the final workbook, with no difference from now on; an inactive person with no data in the month out of the
+incentive and the deduction; one person on the roster not on any sheet; a corrections box for the incentive; and no incentive
+workbook until every employee's data is complete, with a warning naming who to complete. Compared privately with the final October
+2026 workbook first (nothing of it here): among the people Cadence had and it did not were someone on the roster no report counts,
+and inactive agents.
+
+| | Now |
+|---|---|
+| Someone no sheet counts | A person's page, Edit: **Leave out of every sheet**. Not in the month's build (the context's roster: `sheetRoster`), so in no workbook made from it; their rows in a month already in the history left out (`monthData`, `isOutRow`), so not in the workbook for higher management, the incentive list, the deduction or the emails; not in the attendance or EVAL templates; their rows in the Genesys exports set aside (`Glue.makeContext`'s skip), not "not on the roster". The People table marks them; Undo brings them back |
+| Inactive with no data | An inactive person with no attended day in the month (no day attended in any attendance, no adherence day when there is none) is never shown, whatever Settings › Inactive days limit says (0 included): in the reports, the incentive data (its Roster sheet's formula too) and the deduction. In the deduction's own box too: an inactive person with no day attended and no minute signed on over the period is not listed |
+| The gate | The workbook for higher management is built only when every employee on it has a value for every KPI of their scorecard, or NA where it does not apply (`mciMissing`, `mciGateWhy`): its button waits, its card says how many and names them with what each is missing; Build all and the month close say why. A final month is reopened by the senior manager first |
+| The incentive's corrections box | On the same card: the Cadence corrections file (National ID, Name, What, Value, Why) comes down with one line for each missing value, filled and dropped back it is made as Import makes it (`corrRead`, `corrApply`: a KPI value typed by hand, Eligible, Final % or Earned SR, each only by who may make it), one Undo for the file, what was made and what was not said under the box |
+| A Tardiness typed by hand | The workbook's Tardiness+attendenced says the same as the department sheet (which reads it) |
+
+**What is left to match the final workbook.** The late minutes, by the rules decided on 21 December 2026 (Genesys first, every
+minute; the supervisors correct in Cadence): the final October workbook took many of them from the sheets, some with the old
+2-minute grace. They are the supervisors' corrections (or a corrections file) to make, not a rule to change; the box takes them.
+
+**Proof.** `test/sheetout.cjs`: an inactive agent still in the Schedule export with no sign-on is out of the reports, the incentive
+data and the deduction with the limit at 0, an inactive agent who worked stays; an agent ticked "Leave out of every sheet" is out of
+the month's model, the incentive data, the deduction and a month in the history (its rows, the workbook for higher management), their
+export rows set aside, their page and the People table say it, Undo brings them back. `test/mcibook.cjs`: the gate names the 164
+made-up employees with quality KPIs missing, Build all says why, the file comes down with each missing value, dropped back filled it is
+made and the workbook is built; a Tardiness typed by hand is on both sheets. `test/monthpage.cjs`: the month close builds the workbook
+once the month is complete.
+
+**Code.** `js/ui3.js` (`sheetRoster`, `outKeys`, `isOutRow`, the person's page, the People table, the model), `js/glue.js`
+(`makeContext`'s skip), `js/portal.js` (`monthData`, `rowsByPid`), `js/dedcycle.js`, `js/attui.js`, `js/quality.js`, `js/core.js`
+and `js/writer2.js` (the inactive rule), `js/mcibook.js` (`mciMissing`, `mciGateWhy`, the card, the box, `mciCorrFile`).
+
 ## Open points and inputs
 
 - **The October 2026 test in full** (9.2). The final October 2026 workbook came on 3 December 2026 and is the model of the

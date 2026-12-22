@@ -1229,7 +1229,7 @@ function buildModel(dets, settings, overrides = {}) {
     }
     p.attended = p.attC ? p.attC.worked : (p.adh ? p.adhCount : 0);
     p.attendedSource = p.attC ? 'attendance' : (p.adh ? 'adherence' : 'none');
-    p.shown = p.status !== 'Inactive' || p.attended >= settings.inactiveMin;
+    p.shown = p.status !== 'Inactive' || p.attended >= Math.max(1, settings.inactiveMin);   // an inactive person with no attended day: never (22 December 2026)
     p.key = personKey(p);
   }
   const depRank = d => { const i = DEP_ORDER.indexOf(d); return i < 0 ? 99 : i; };

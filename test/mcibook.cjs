@@ -7,10 +7,15 @@
 //    Cadence worked out, a name with markup kept as text; the card says when it was saved; it is kept in Saved workbooks; the approval
 //    form is its first sheet, Virgin its second, as the final October 2026 workbook's.
 // 4. An AHT over an hour (made up) is named on the card, to be checked before the workbook goes out.
+// 5. (22 December 2026) The workbook waits until every employee's data is complete: the card names who and what (every KPI of their
+//    scorecard needs a value, or NA), Build all says why; the corrections file comes down with what is missing in it, filled and
+//    dropped back in the card's box it is made (one Undo), and the workbook can be built. A Tardiness typed by hand shows the same
+//    on the department sheet and on Tardiness+attendenced.
 // Rendering the card stores nothing. Made-up people only. Usage: node test/mcibook.cjs page.html outDir
 const { chromium } = require('playwright');
 const fs = require('node:fs'), path = require('node:path');
 const { unzip, book, recheck, wellFormed } = require('./xlsxcalc.cjs');
+const Core = require(path.join(__dirname, '..', 'js', 'core.js')), Writer2 = require(path.join(__dirname, '..', 'js', 'writer2.js'));
 const [page0, out = path.join(__dirname, 'out-mcibook')] = process.argv.slice(2); fs.mkdirSync(out, { recursive: true });
 const fixture = fs.readFileSync(path.join(__dirname, 'fixture.js'), 'utf8');
 let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? '✓ ' : '✗ ') + m); };
@@ -38,13 +43,39 @@ const x = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>
   // ---- 1. what the workbook needs
   await p.evaluate(() => { const M = window.__mc, F = window.__FIX__, S = M.state; S.history = Object.fromEntries(Object.entries(F.history).filter(([k]) => k !== '2026-09')); S.finals = {}; S.histVer++; S.finVer++; M.setWs('build'); M.setStep('export'); });
   await p.waitForSelector('#mciCard'); await p.waitForTimeout(300);
-  const rec0 = await p.evaluate(() => Object.keys(window.__mem).sort().join('|'));
+  let rec0 = await p.evaluate(() => Object.keys(window.__mem).sort().join('|'));
   let c = await card();
   ok(c.dis && c.name === 'Member Care Monthly incentive - Sep 2026.xlsx' && c.note === 'Not yet: Sep 2026 is not in the history yet: build the month first.', `not in the history yet: "${c.note}"`);
   ok(/^off The workbook for higher management \(not this time: the incentive list is empty/.test(c.ba), `Build all, with nobody on the list: "${c.ba}"`);
   await p.evaluate(() => { const M = window.__mc, F = window.__FIX__, S = M.state; S.history = F.history; S.histVer++; M.setStep('export'); }); await p.waitForTimeout(200);
   c = await card();
   ok(c.dis && c.note === 'Not yet: the incentive list is empty (the senior manager adds the people on the month close).', `in the history, the list empty: "${c.note}"`);
+  await p.evaluate(() => { const M = window.__mc, S = M.state; S.incList = { items: [...M.rowsByPid('2026-09').keys()].slice(0, 3).map(pid => ({ pid })), at: '', by: '' }; M.setStep('export'); });
+  await p.waitForTimeout(200); c = await card();
+  // ---- 5. not until everyone's data is complete: the gate, the file with what is missing, dropped back in the box
+  const G = await p.evaluate(() => ({ miss: window.__mc.mciMissing('2026-09'), box: document.getElementById('mciCorr').innerText.replace(/\s+/g, ' ') }));
+  const nMiss = G.miss.reduce((t, x) => t + x.what.length, 0);
+  ok(c.dis && new RegExp(`^Not yet: the data of ${G.miss.length} employees is not complete, so the workbook waits\\. Every KPI of their scorecard needs a value, or NA where it does not apply`).test(c.note) && G.miss.length > 0 && G.box.includes(G.miss[0].name) && G.box.includes(G.miss[0].what[0]),
+    `the gate: ${G.miss.length} employees not complete, named on the card with what each is missing ("${c.note.slice(0, 80)}…")`);
+  ok(/^off The workbook for higher management \(not this time: the data of \d+ employees is not complete yet/.test(c.ba), `Build all says why: "${c.ba.slice(0, 110)}…"`);
+  const [dc] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }), p.click('#mciCorr [data-mcitpl]')]);
+  const cf = path.join(out, dc.suggestedFilename()); await dc.saveAs(cf);
+  const CT = (await Core.readXlsx(fs.readFileSync(cf)))[0], CR = CT.rows, hRow = CR.findIndex(r => r && r[0] === 'National ID');
+  ok(dc.suggestedFilename() === 'Cadence corrections - Sep 2026.xlsx' && CT.name === 'Cadence corrections' && CR[0][0] === 'Cadence corrections · Sep 2026' && hRow >= 0 && CR[hRow].join('|') === 'National ID|Name|What|Value|Why' && CR.slice(hRow + 1).filter(r => r && r[2]).length === nMiss,
+    `${dc.suggestedFilename()}: the month in its title, one line for each of the ${nMiss} values missing`);
+  // filled: NA for each, 0% for two Virgin agents' (so they earn nothing: the list's zero earners below), and a Tardiness typed for one CC
+  // agent of the month; dropped in the card's box
+  const T = G.miss.find(x => x.team === 'CC'), low = new Set(G.miss.filter(x => x.brand === 'Virgin' && x !== T).slice(0, 2).map(x => x.name)), CS = new Writer2.Styles(), Csh = new Writer2.Sheet('Cadence corrections');
+  CR.forEach((r, i) => (r || []).forEach((v, j) => Csh.set(i + 1, j + 1, i > hRow && j === 3 ? (low.has(r[1]) ? '0%' : 'NA') : v)));
+  [T.id, T.name, 'Tardiness', 77, 'made up'].forEach((v, j) => Csh.set(CR.length + 1, j + 1, v));
+  const filled = path.join(out, 'Cadence corrections - Sep 2026 filled.xlsx'); fs.writeFileSync(filled, Buffer.from(await Writer2.pack([Csh], CS)));
+  await p.setInputFiles('#mciCorrPick', filled);
+  await p.waitForFunction(() => !document.getElementById('buildMci').disabled, null, { timeout: 30000 }).catch(() => {});
+  c = await card();
+  const msg = await p.evaluate(() => (document.querySelector('#mciCorr .mcicorrmsg') || {}).textContent || '');
+  ok(!c.dis && new RegExp(`^Corrections for Sep 2026 from Cadence corrections - Sep 2026 filled\\.xlsx: ${nMiss + 1} values typed by hand`).test(msg) && !(await p.evaluate(() => window.__mc.mciMissing('2026-09').length)),
+    `dropped back in the box: "${msg.slice(0, 90)}", and the workbook can be built`);
+  await p.waitForTimeout(400); rec0 = await p.evaluate(() => Object.keys(window.__mem).sort().join('|'));   // what the corrections stored is theirs
   // the list: Virgin people (two of them not eligible, one with markup in the name), FRiENDi and FRiENDi Pay people, someone who is
   // not in the month, and a name typed but not linked yet
   const L = await p.evaluate(() => {
@@ -96,6 +127,11 @@ const x = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>
   ok(rep.some(t => /^Member Care Monthly incentive - Sep 2026\.xlsx\s*Sep 2026 · Workbook for higher management · /.test(t)), `kept in Saved workbooks: ${rep.map(t => `"${t.slice(0, 90)}"`).join(', ') || 'nothing'}`);
   const recs = await p.evaluate(() => Object.keys(window.__mem).sort());
   ok(recs.filter(r => !rec0.split('|').includes(r)).every(r => /^up|rep|blob/i.test(r)), `rendering stored nothing; the build kept only the file (${recs.filter(r => !rec0.split('|').includes(r)).join(', ') || 'no new records'})`);
+  // the Tardiness typed by hand: on the department sheet, and on Tardiness+attendenced the same
+  const TA = B.find(q => q.name === 'Tardiness+attendenced'), CC = B.find(q => q.name === 'CC');
+  const rowOf = (S, n) => { for (const [a, v] of S.cells) if (/^B\d+$/.test(a) && v.v === n) return +a.slice(1); return 0; };
+  const tr = rowOf(TA, T.name), cr = rowOf(CC, T.name), ccT = cr ? [...CC.cells].filter(([a]) => new RegExp(`^[A-Z]+${cr}$`).test(a)).map(([, v]) => v).find(v => v.v === 77) : null;
+  ok(tr && (TA.cells.get('AI' + tr) || {}).v === 77 && ccT && /VLOOKUP\(A\d+,'Tardiness\+attendenced'!/.test(ccT.f || ''), `${T.name}'s Tardiness typed by hand (77): on Tardiness+attendenced and on the CC sheet, read from it (${(ccT || {}).f || 'no formula'})`);
   await p.locator('#mciCard').screenshot({ path: path.join(out, 'mci-card.png') }).catch(() => {});
 
   ok(!errs.length, errs.length ? `page errors: ${errs.join(' | ')}` : 'no page errors');

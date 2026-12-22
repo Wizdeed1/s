@@ -1144,6 +1144,11 @@ body.findon { overflow: hidden; }
 .drop.over, .hdrop.over, .qdrop.over, .cmpdrop.over { border-color: var(--brand); border-style: solid; background: var(--brand-soft); }
 .drop.small { padding: 16px 12px; margin-top: 10px; }
 .drop.small strong { font-size: 14px; }
+/* the incentive's corrections box, on the workbook for higher management's card (22 December 2026) */
+.mcicorr { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.mcicorr > .hint:first-child { margin-top: 0; }
+.mcicorr .acts { margin-top: 8px; }
+.mcicorr .mcicorrmsg { margin-bottom: 0; }
 .hdrop { padding: 22px 16px; margin-top: 8px; gap: 4px; }
 .hdrop b { font-size: 14px; }
 .hdrop.sm { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px 18px; margin-top: 0; justify-items: start; }
@@ -4672,6 +4677,7 @@ body.presenting .shtry-out { position: static; }
     <div class="card" id="mciCard">
       <div class="incgrid"><div><h2 style="margin:0">Incentive workbook for higher management</h2><div class="fname-big" id="mciName"></div><p class="hint" id="mciNote"></p></div>
         <div style="display:grid;gap:8px;justify-items:end"><button class="btn lg" id="buildMci" disabled>Build the workbook</button></div></div>
+      <div id="mciCorr" class="mcicorr" hidden></div><input type="file" id="mciCorrPick" accept=".xlsx,.xlsm,.xls" multiple hidden>
     </div>
     <div class="card" id="slCard">
       <div class="incgrid"><div><h2 style="margin:0">Smart-Link attendance</h2><div class="fname-big" id="slName"></div><p class="hint" id="slNote"></p></div>
@@ -4838,7 +4844,7 @@ body.presenting .shtry-out { position: static; }
     <div class="field"><label for="month">Month</label><input type="month" id="month"><small id="monthHelp">Detected from the exports. Change it if a file covers more than one month.</small></div>
     <div class="field"><label for="target">Adherence target (%)</label><input type="number" id="target" min="0" max="100" step="0.5" inputmode="decimal"><small>Averages under this show in red. Default 95.</small></div>
     <div class="field"><label for="floor">NA cut-off (%)</label><input type="number" id="floor" min="0" max="100" step="1" inputmode="decimal"><small>A day under this, or blank, shows as NA and is left out of the average. Default 50.</small></div>
-    <div class="field"><label for="inactiveMin">Inactive days limit</label><input type="number" id="inactiveMin" min="0" max="31" step="1" inputmode="numeric"><small>Inactive people with fewer attended days than this are left out of the reports. Default 6.</small></div>
+    <div class="field"><label for="inactiveMin">Inactive days limit</label><input type="number" id="inactiveMin" min="0" max="31" step="1" inputmode="numeric"><small>Inactive people with fewer attended days than this are left out of the reports. Default 6. An inactive person with no attended day in the month is always left out, of the deduction too.</small></div>
     <div class="field"><label class="check"><input type="checkbox" id="hideNoSched"> Leave out people with no schedule</label><small>Someone the month's Schedule export has no day for, and with no attendance, is left out of every sheet and every Excel export (the roster keeps them). On by default.</small></div>
     <div class="field"><span class="lbl" id="l-db">Deduction scope: brands</span><div class="chips" id="dedBrands" role="group" aria-labelledby="l-db"></div><small>Only these brands are listed in the Deduction sheet. Default Virgin.</small></div>
     <div class="field"><span class="lbl" id="l-dt">Deduction scope: teams</span><div class="chips" id="dedTeams" role="group" aria-labelledby="l-dt"></div><small>Default CC (Customer Care).</small></div>
@@ -12649,7 +12655,7 @@ function buildModel(dets, settings, overrides = {}) {
     }
     p.attended = p.attC ? p.attC.worked : (p.adh ? p.adhCount : 0);
     p.attendedSource = p.attC ? 'attendance' : (p.adh ? 'adherence' : 'none');
-    p.shown = p.status !== 'Inactive' || p.attended >= settings.inactiveMin;
+    p.shown = p.status !== 'Inactive' || p.attended >= Math.max(1, settings.inactiveMin);   // an inactive person with no attended day: never (22 December 2026)
     p.key = personKey(p);
   }
   const depRank = d => { const i = DEP_ORDER.indexOf(d); return i < 0 ? 99 : i; };
@@ -13382,7 +13388,7 @@ function peopleModel(ctx, R0 = 5) {
   people.forEach(p => { p.att = attCounts(people[p.attRow - 1]); });
   people.forEach(p => {
     p.attended = p.att.filled > 0 ? p.att.worked : p.adhDays;
-    p.shown = p.status !== 'Inactive' || p.attended >= set.inactiveMin ? 1 : 0;
+    p.shown = p.status !== 'Inactive' || p.attended >= Math.max(1, set.inactiveMin) ? 1 : 0;   // an inactive person with no attended day: never (22 December 2026)
     p.hasAdh = p.shown && p.adhRow ? 1 : 0; p.hasAht = p.shown && p.ahtRow && p.aht != null ? 1 : 0;
     p.inDed = p.shown && set.dedBrands.includes(C.normSpace(p.brand)) && set.dedTeams.includes(C.normSpace(p.team)) ? 1 : 0;
   });
@@ -13537,7 +13543,7 @@ async function build(ctx) {
       F: [`IF(E${r}="",0,COUNTIF(INDEX('Raw Adherence'!$B:$AF,E${r},0),">="&AdhFloor))`, p ? p.adhDays : 0],
       G: [`IF(${A}="","",IF(D${r}>0,COUNTIF(INDEX(${ATT.grid},C${r},0),"Attend")+COUNT(INDEX(${ATT.grid},C${r},0)),F${r}))`, p ? p.attended : ''],
       H: [`IF(${A}="","",IF(Roster!$F${r}="Inactive","Inactive","Active"))`, p ? p.status : ''],
-      I: [`IF(${A}="","",IF(OR(H${r}<>"Inactive",G${r}>=InactiveMin),1,0))`, p ? p.shown : ''],
+      I: [`IF(${A}="","",IF(OR(H${r}<>"Inactive",G${r}>=MAX(1,InactiveMin)),1,0))`, p ? p.shown : ''],
       J: [`IF(I${r}=1,COUNTIF(I$${R0}:I${r},1),"")`, p ? sumIdx[i] : ''],
       K: [`IF(AND(I${r}=1,E${r}<>""),1,0)`, p ? p.hasAdh : 0],
       L: [`IF(K${r}=1,COUNTIF(K$${R0}:K${r},1),"")`, p ? adhIdx[i] : ''],
@@ -14123,10 +14129,12 @@ if (typeof module !== 'undefined') module.exports = AttTpl;
 
 /* glue: raw detections + roster -> writer context */
 const Glue = ((C) => {
-function makeContext(dets, roster, settings, Y, M) {
+function makeContext(dets, roster, settings, Y, M, skip) {
   const ND = C.daysIn(Y, M), of = k => dets.filter(d => d.kind === k);
+  const out = n => !!(skip && skip.size && skip.has(C.normName(String(n || '').replace(/\s*\((inactive|deleted)\)\s*$/i, ''))));   // someone left out of every sheet (their setting): their rows set aside
   const adh = new Map();
   for (const d of of('adhGenesys')) for (const row of d.data.people) {
+    if (out(row.name)) continue;
     const k = C.normName(row.name), days = new Array(ND).fill(null);
     for (const [day, v] of (d.data.multi ? row.byMonth[Y + '-' + M] || [] : row.days)) if (day <= ND) { const x = C.adhVal(v); if (x != null) days[day - 1] = x; }
     const cur = adh.get(k);   // the same person twice (Genesys marks someone who left "(Inactive)"): the days of both rows together
@@ -14137,14 +14145,15 @@ function makeContext(dets, roster, settings, Y, M) {
   for (const d of of('aht')) {
     const rows = [...d.data.people].sort((a, b) => (b.media === 'voice') - (a.media === 'voice'));
     for (const row of rows) {
+      if (out(row.name)) continue;
       const k = C.normName(row.name); let cur = aht.get(k);
       if (!cur || (cur.sec == null && row.sec != null)) { const alt = cur ? cur.alt : []; cur = { name: C.normSpace(row.name), sec: row.sec, media: row.media, alt }; aht.set(k, cur); }
       if (row.sec != null && !cur.alt.some(x => x.media === row.media && x.sec === row.sec)) cur.alt.push({ media: row.media || '', sec: row.sec });
     }
   }
   const daily = C.computeDaily(of('schedule'), of('timeline'), Y, M);
-  const rawSched = [...daily.sched.values()].map(x => ({ name: C.normSpace(x.name), days: x.days }));
-  const rawActual = [...daily.actual.values()].map(x => ({ name: C.normSpace(x.name), days: x.days }));
+  const rawSched = [...daily.sched.values()].filter(x => !out(x.name)).map(x => ({ name: C.normSpace(x.name), days: x.days }));
+  const rawActual = [...daily.actual.values()].filter(x => !out(x.name)).map(x => ({ name: C.normSpace(x.name), days: x.days }));
   const tlNames = new Set(of('timeline').flatMap(d => d.data.agents.map(C.normName)));
   const exp = new Set(roster.filter(p => C.normSpace(p.name)).map(p => C.normName(C.normSpace(p.sys) ? p.sys : p.name)));
   const notOn = list => list.map(x => x.name).filter(n => !exp.has(C.normName(n)));
@@ -25238,7 +25247,7 @@ function updatePerson(id, patch, opts = {}) {
   if (!isBuilder()) return;
   const p = state.roster.find(x => x._id === id); if (!p) return;
   const prev = {}; for (const k of Object.keys(patch)) prev[k] = p[k];
-  Object.assign(p, patch);
+  Object.assign(p, patch); outMemo = null;
   if (state.db) queueWrite('roster/' + id, () => state.db.doc('roster/' + id).update(patch));
   if (!opts.quiet) refresh({ table: opts.table ?? false, row: id });
   return prev;
@@ -25269,6 +25278,25 @@ function restorePeople(list) {
   refresh();
 }
 const rosterRows = () => state.roster.filter(p => normSpace(p.name));
+// someone left out of every sheet (their own setting, 22 December 2026: on the roster, but no report counts them, the department's
+// VP for one): not in the month's build, its workbooks, the deduction, the emails or the templates, and their rows in a month built
+// before them are left out too (monthData)
+const sheetRoster = () => rosterRows().filter(p => !p.out);
+let outMemo = null;
+/** the people left out of every sheet: { ids, names (every spelling they go by), any } */
+function outKeys() {
+  const sig = `${state.ver}|${state.roster.length}`;
+  if (outMemo && outMemo.sig === sig && outMemo.ros === state.roster) return outMemo;   // made again on every count (refresh) and every change of a person
+  const ids = new Set(), names = new Set();
+  for (const p of state.roster) {
+    if (!p.out) continue;
+    const id = Core.cleanId((effP(p._id) || p).nid); if (id) ids.add(id);
+    for (const n of [p.name, p.sys, ...akaOf(p)]) { const k = normName(n); if (k) names.add(k); }
+  }
+  outMemo = { sig, ros: state.roster, ids, names, any: ids.size + names.size > 0 }; return outMemo;
+}
+/** a month's row (or a sheet's line: { id, n }) that is someone left out of every sheet */
+const isOutRow = r => { const O = outKeys(); if (!O.any || !r) return false; const id = Core.cleanId(r.id); return (!!id && O.ids.has(id)) || O.names.has(normName(r.n)) || (!!r.gn && O.names.has(normName(r.gn))); };
 const savedWhere = () => (state.db && state.db.local ? 'Saved in this browser on this computer' : 'Saved with this page');
 
 // ---------------------------------------------------------------- local storage stand-in for the page database (HTML file opened outside Claude)
@@ -26633,9 +26661,9 @@ function slotView(kind) {
 
 // ---------------------------------------------------------------- derived data
 function refresh(o = {}) {
-  const dets = allDets(), ad = attDets(), ros = rosterRows();
+  outMemo = null; const dets = allDets(), ad = attDets(), ros = sheetRoster(), OUT = outKeys();
   loadAttState();
-  state.ctx = dets.length || ad.length ? Glue.makeContext(dets, ros, state.settings, state.y, state.m) : null;
+  state.ctx = dets.length || ad.length ? Glue.makeContext(dets, ros, state.settings, state.y, state.m, OUT.names) : null;   // the people left out of every sheet: not counted, their export rows set aside
   state.attRes = null; state.incModelCache = null; state.ctxEditsSig = null;
   if (state.ctx) {   // the supervisors' sheets and templates for the people they list, Genesys for everyone else (CC and SM), with the supervisors' corrections
     watchAttEdits(monthKey()); state.ctxEditsSig = attEditsSig(monthKey());   // the corrections this count has: new ones count the month again
@@ -26643,6 +26671,7 @@ function refresh(o = {}) {
     if (ad.length) {
       const nm = list => new Map(list.map(x => [normName(x.name), x.days]));
       const R = Att.merge(ad, ros, { y: state.y, m: state.m, undo: state.attUndo, picks: state.attPicks, links: state.attLinks, adh: nm(state.ctx.rawAdh), sched: nm(state.ctx.rawSched), floor: state.settings.floor });
+      if (OUT.any) R.unmatched = R.unmatched.filter(u => !isOutRow({ n: u.name, id: u.idRaw }));   // a sheet's line for someone left out of every sheet: set aside, not "not on the roster"
       const fills = new Map(R.idFills.map(f => [f.pid, f.id]));
       if (fills.size) state.ctx.roster = state.ctx.roster.map(p => (fills.has(p._id) ? { ...p, nid: fills.get(p._id) } : p));
       overlayAttEdits(R.byPerson);
@@ -26726,7 +26755,7 @@ function computeModel(ctx) {
     const attended = attC ? attC.worked : valid.length;
     // no schedule this month: the schedule export has no day for them and no attendance was filled (left out when the setting is on)
     const noSched = anySch && !(set.incFullAdhTeams || []).includes(normSpace(p.team)) && (!s || s.days.every(v => v == null)) && !(at && at.days && at.days.some(v => v != null && v !== ''));   // a team with no Genesys data (Settings) never
-    const shown = (status !== 'Inactive' || attended >= set.inactiveMin) && !(noSched && set.hideNoSched !== false);
+    const shown = (status !== 'Inactive' || attended >= Math.max(1, set.inactiveMin)) && !(noSched && set.hideNoSched !== false);   // an inactive person with no attended day this month is never in them (22 December 2026)
     const inDed = shown && set.dedBrands.includes(normSpace(p.brand)) && set.dedTeams.includes(normSpace(p.team));
     const sch = s ? s.days : null, act = t ? t.days : null, X = EX ? excOfEdits(EX.get(p._id), ctx.month) : null;
     const actX = act && X ? act.map((av, i) => excAct(sch ? sch[i] : null, av, X.exc[i])) : act;   // the Actual with the exceptions counted as worked (act stays as Genesys has it)
@@ -26871,7 +26900,8 @@ const opts = (vals, cur, titles) => vals.map(v => `<option value="${esc(v)}"${v 
 function statusCell(p) {
   const m = state.byId.get(p._id), on = p.status !== 'Inactive', nm = normSpace(p.name) || 'new person';
   const hid = m && !m.shown ? `<span class="pill warn ico" role="img" title="${m.noSched ? 'Hidden: no day in the Schedule export and no attendance, so left out of the reports (Settings › Leave out people with no schedule)' : `Hidden: inactive with ${m.attended} attended days (limit ${state.settings.inactiveMin}), so left out of the reports`}" aria-label="Hidden from the reports"><svg aria-hidden="true"><use href="#i-eyeoff"/></svg></span>` : '';
-  return `<span class="stcell"><button class="sw" role="switch" aria-checked="${on}" data-sw aria-label="Status of ${esc(nm)}"><i></i>${on ? 'Active' : 'Inactive'}</button>${hid}</span>`;
+  const out = p.out ? '<span class="pill ico" role="img" title="Left out of every sheet (their setting): no report, workbook, deduction, email or template counts them" aria-label="Left out of every sheet"><svg aria-hidden="true"><use href="#i-eyeoff"/></svg></span>' : '';
+  return `<span class="stcell"><button class="sw" role="switch" aria-checked="${on}" data-sw aria-label="Status of ${esc(nm)}"><i></i>${on ? 'Active' : 'Inactive'}</button>${out || hid}</span>`;
 }
 function badgesCell(p) {
   const m = state.byId.get(p._id);
@@ -27057,6 +27087,7 @@ function renderPerson() {
   const ae = document.activeElement, keep = ae && $('personBody').contains(ae) ? ['pf', 'phm', 'psw'].map(k => (ae.dataset && ae.dataset[k] != null ? `[data-${k}${k === 'psw' ? '' : `="${ae.dataset[k]}"`}]` : null)).find(Boolean) : null;
   const put = html => { $('personBody').innerHTML = html; if (keep) { const el = $('personBody').querySelector(keep); if (el) el.focus({ preventScroll: true }); } };
   let h = profileHtml(p);
+  if (p.out) { put(h + '<div class="banner info">Left out of every sheet: the month\'s build, its workbooks, the deduction, the emails and the templates do not have them (Edit › Leave out of every sheet).</div>'); return; }
   if (!m) { put(h + `<div class="banner info">${state.ctx ? (normSpace(p.name) ? 'Not found in this month\'s exports. Check the Genesys name above.' : 'Type a name first, so this person can be matched.') : 'Drop the exports on Import to see this month\'s numbers.'}</div>` + (normSpace(p.name) ? agentHistoryHtml(p) + formsListHtml(p._id) : '')); return; }
   h += `<div class="pexp">${badgesCell(p)}<span class="hint">Found in these exports</span></div>`;
   if (!m.shown) h += m.noSched ? `<div class="banner">Left out of the reports: no day in the Schedule export and no attendance this month. If they are in the Schedule export under another spelling, link the name; to keep everyone, turn off Settings › Leave out people with no schedule.</div>`
@@ -29599,6 +29630,7 @@ function profileHtml(p) {
       ${fld('spvName', 'Supervisor', supName(p.spv), 'list="supNames" dir="auto" placeholder="–"')}${fld('email', 'Work email', p.email || '', 'type="email" placeholder="name@company.com" spellcheck="false"')}
       ${fld('joined', 'Joining date', p.joined || '', `type="date" min="1990-01-01" max="2100-12-31" title="${(n => (n > 0 ? `The incentive starts the month after ${n} months in the job` : 'The rules do not count time in the job'))(rulesFor(monthKey()).elig.minMonths)}"`)}
       ${fld('base', 'Incentive base (SR)', p.base || '', `inputmode="numeric" placeholder="${(cp => (cp ? `${cp.base} (the scorecard's)` : `${basesNow()[normBrand(p.brand)] ?? 1000} (the brand's)`))(cardPay(p, null, monthKey()))}"`)}
+      <label class="check pfout"><input type="checkbox" data-pf="out"${p.out ? ' checked' : ''}> Leave out of every sheet: no report, workbook, deduction, email or template counts them (someone on the roster who is not counted, the department's VP for one)</label>
       <div class="pfoot"><span class="hint">Saved as you leave each field. The Genesys name is what the exports are matched on.</span><button class="btn sm ghost danger" data-premove>Remove from the roster</button></div></div></details></section>`;
 }
 
@@ -30714,6 +30746,12 @@ $('pgrid').addEventListener('click', e => { const b = e.target.closest('[data-op
 $('personBody').addEventListener('change', e => {
   const f = e.target.dataset && e.target.dataset.pf; if (!f || !state.personId) return;
   if (f === 'spvName') { commitSup(state.personId, normSpace(e.target.value), e.target); refresh(); return; }
+  if (f === 'out') {   // leave out of every sheet (22 December 2026)
+    const p = state.roster.find(x => x._id === state.personId), v = !!e.target.checked; if (!p || !!p.out === v) return;
+    updatePerson(p._id, { out: v });
+    undoable(v ? `${p.name} is left out of every sheet.` : `${p.name} is counted in the sheets again.`, { ...uhPatch(p._id, { out: !v }, { out: v }), label: `${p.name}: ${v ? 'left out of every sheet' : 'in the sheets again'}` });
+    renderPerson(); return;
+  }
   if (f === 'base') { const n = normSpace(e.target.value) === '' ? null : Math.round(+e.target.value); if (n != null && !(n > 0)) { toast('Type the base in SR, or leave it empty for the brand\'s.'); return; } const p0 = state.roster.find(x => x._id === state.personId), was = p0 ? p0.base ?? null : null; updatePerson(state.personId, { base: n }); if (p0) uhField(p0._id, 'base', was, n, `Incentive base of ${p0.name}: ${n == null ? 'the brand\'s' : n + ' SR'}`); return; }
   if (f === 'email' && normSpace(e.target.value) && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normSpace(e.target.value))) { toast('That does not look like an email address.'); return; }
   if (f === 'joined') {
@@ -31828,14 +31866,14 @@ function monthLocked(k) { const F = state.finals[k]; return !!(F && F.status ===
 function finalBy(k) { const F = state.finals[k]; return F ? `finalized by ${F.byName || 'the senior manager'}${F.at ? ' on ' + fmtWhen(F.at) : ''}` : ''; }
 function monthData(k) {
   const F = state.finals[k], H = state.history[k];
-  if (F && F.status === 'final') return { rows: (F.rows || []).map(r => {
+  if (F && F.status === 'final') return { rows: (F.rows || []).filter(r => !isOutRow(r)).map(r => {   // someone left out of every sheet: not in it (isOutRow)
     const a = (F.adj || {})[rowKey(r)]; if (!a) return r;
     const out = { ...r, fin: a.fin ?? r.fin, earned: a.earned ?? r.earned, _adj: a };
     if (a.elig === true) { out._el = { ...(r._el || { why: [] }), ok: true, forced: true }; if (a.earned == null) out.earned = r.earnedCalc ?? r.earned; }
     if (a.elig === false) { out._el = { ok: false, why: (r._el && r._el.why && r._el.why.length) ? r._el.why : ['not eligible (senior manager)'], forced: true }; if (a.earned == null) out.earned = 0; }
     return out;
   }), final: F, rec: H || null };
-  return H ? { rows: H.rows, final: null, rec: H } : null;
+  return H ? { rows: outKeys().any ? H.rows.filter(r => !isOutRow(r)) : H.rows, final: null, rec: H } : null;
 }
 /** a draft month built by the tool is scored again with today's inputs: the quality team's numbers, the supervisors' attendance
     corrections, the incentive bases and the eligibility rules. Months from older incentive files keep their own numbers. */
@@ -31871,7 +31909,7 @@ function rowsByPid(k) {
   if (hit && hit.sig === sig) return hit.map;
   const rows = D.rows, byId = new Map(), byName = new Map(), used = new Set(), out = new Map(), rest = [];
   rows.forEach(r => { if (r.id) byId.set(String(r.id), r); if (!byName.has(normName(r.n))) byName.set(normName(r.n), r); });
-  for (const p of rosterRows()) {
+  for (const p of sheetRoster()) {   // someone left out of every sheet claims no row
     const id = Core.cleanId((effP(p._id) || p).nid);
     const r = (id && byId.get(id)) || byName.get(normName(p.name)) || (normSpace(p.sys) ? byName.get(normName(p.sys)) : null);
     if (r && !used.has(r)) { out.set(p._id, r); used.add(r); } else rest.push(p);
@@ -33965,7 +34003,7 @@ function qExceptionsHtml(k, Q, R) {
 async function evalTemplate(k) {
   const leads = new Set(supervisors().map(x => x.pid)), order = t => DEP_ORDER.indexOf(t) + 1 || 99;
   const map = k && monthHasAtt(k) ? rowsByPid(k) : null;   // a month built already: only the people with a schedule in it
-  const R = rosterRows().filter(p => p.status !== 'Inactive' && !leads.has(p._id) && !['MG', 'OP'].includes(normSpace(p.team)) && (!map || !hideNoSched() || (map.get(p._id) && !noSchedRow(map.get(p._id), k))));
+  const R = rosterRows().filter(p => p.status !== 'Inactive' && !p.out && !leads.has(p._id) && !['MG', 'OP'].includes(normSpace(p.team)) && (!map || !hideNoSched() || (map.get(p._id) && !noSchedRow(map.get(p._id), k))));
   const nm = p => gname(effP(p._id) || p) || p.name, sheets = [], idCol = { h: 'National ID', t: 'text', w: 14 }, nmCol = { h: 'Agent Name', t: 'text', w: 34 };
   const ce = [{ h: 'Critical Error', t: 'text', w: 28 }, { h: 'Number of Critical Errors', t: 'int', w: 14 }];
   // the quality team's own template; CT scores one Evaluation score
@@ -35481,7 +35519,22 @@ function mciLongAht(k) {
 }
 /** Build all: why the workbook will not be among its files ('' when it will). Build all puts the month in the history first, so until
     the month is there only the incentive list can stop it */
-function mciWhyAll(k) { return monthData(k) ? mciBlocker(k) : incListNow().some(it => it.pid) ? '' : 'the incentive list is empty (the senior manager adds the people on the month close)'; }
+function mciWhyAll(k) { return monthData(k) ? mciBlocker(k) || mciGateWhy(k) : incListNow().some(it => it.pid) ? '' : 'the incentive list is empty (the senior manager adds the people on the month close)'; }
+/** the people of the workbook whose data is not complete (22 December 2026, the WFM team's decision: the workbook is not made until it
+    is complete for everyone): [{ pid, id, name, team, what: [the KPIs of their scorecard with no value] }], by team then name. A KPI
+    typed NA (it does not apply to them) is complete. { brand } too */
+function mciMissing(k) {
+  const md = k && !mciBlocker(k) ? mciModel(k) : null; if (!md) return [];
+  const out = [];
+  for (const q of md.people) {
+    const c = md.cards[q.card]; if (!c || !Array.isArray(c.kpis)) continue;
+    const what = c.kpis.filter(kk => q.vals[kk.id] == null).map(kk => kk.name);
+    if (what.length) out.push({ pid: q.pid, id: q.id, name: q.name, brand: q.brand, team: q.dep || q.card, what });
+  }
+  return out.sort((a, b) => a.team.localeCompare(b.team) || a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
+}
+/** why the gate keeps the workbook back ('' when everyone is complete) */
+function mciGateWhy(k) { const L = mciMissing(k); return L.length ? `the data of ${plural(L.length, 'employee')} is not complete yet (${L.slice(0, 3).map(x => `${x.name}: ${x.what.join(', ')}`).join('; ')}${L.length > 3 ? '; …' : ''})` : ''; }
 /** the month as plain data for WriterMCI: everyone in the month's rows (the data sheets), those with a card with each KPI's value,
     rank and weight as Cadence scored them (the department sheets), the incentive list's people (the Virgin and FRiENDi sheets) */
 function mciModel(k) {
@@ -35497,7 +35550,8 @@ function mciModel(k) {
     const id = idOf(p), name = nameOf(p), brand = normBrand(p.brand), dep = normSpace(p.team);
     // the data sheets: everyone in the month, each day's code as the month has it (with the supervisors' corrections)
     const days = daysOfRow(r, ND), cd = Kpi.countDays(days, CNT);
-    att.push({ id, name, team: brand, dep, days, tardy: num(r.tardy) || 0, counts: CNT.sched.map(c => cd.byCode[c] || 0), attend: cd.attended, sched: cd.sched, actual: cd.counted, extra: cd.extra });
+    const typed = num(((state.khand[k] || {})[pid] || {}).tardy);   // Tardiness typed by hand (a correction): the attendance sheet says the same
+    att.push({ id, name, team: brand, dep, days, tardy: typed ?? (num(r.tardy) || 0), counts: CNT.sched.map(c => cd.byCode[c] || 0), attend: cd.attended, sched: cd.sched, actual: cd.counted, extra: cd.extra });
     if (num(r.aht) != null) aht.push({ id, name, team: brand, sec: r.aht });
     if (num(r.adh) != null) adh.push({ id, name, team: brand, avg: r.adh });
     // a person's KPIs as their row keeps them: [name, weight %, target, result, rank, band] in the card's order, and the values
@@ -35551,7 +35605,7 @@ function mciModel(k) {
 }
 /** the workbook's bytes and name for a month (null, with why, when it cannot be made) */
 async function mciBytes(k) {
-  const why = mciBlocker(k); if (why) return { why };
+  const why = mciBlocker(k) || mciGateWhy(k); if (why) return { why };   // not until everyone's data is complete
   const md = mciModel(k), [y, m] = k.split('-').map(Number);
   return { fn: WriterMCI.fileName(y, m), bytes: await WriterMCI.build(md), md };
 }
@@ -35573,14 +35627,69 @@ async function buildMci(k, o = {}) {
 /** Build › the workbook for higher management: its name, what it needs, when it was built */
 function renderMciCard() {
   const b = $('buildMci'); if (!b) return;
-  const k = monthKey(), why = mciBlocker(k), B = state.mciBuilt && state.mciBuilt.k === k ? state.mciBuilt : null;
+  const k = monthKey(), why = mciBlocker(k), miss = why ? [] : mciMissing(k), B = state.mciBuilt && state.mciBuilt.k === k ? state.mciBuilt : null;
   $('mciName').textContent = WriterMCI.fileName(state.y, state.m);
-  b.disabled = !!why || !!state.mciBuilding || !!SAVESET;
+  b.disabled = !!why || miss.length > 0 || !!state.mciBuilding || !!SAVESET;
   b.innerHTML = state.mciBuilding ? '<span class="spin" aria-hidden="true"></span>Building…' : '<svg width="18" height="18" aria-hidden="true"><use href="#i-down"/></svg>Build the workbook';
-  const n = $('mciNote'), long = why ? [] : mciLongAht(k); n.classList.toggle('warnline', (!!why && !!monthData(k)) || long.length > 0);
-  n.textContent = (why ? `Not yet: ${why}.` : B ? `Saved ${B.fn} ${fmtWhen(B.at)}.` : `The 15 sheets of the final October 2026 workbook, with ${ymLabel(k)}'s results as the final result form has them: the approval form, Virgin and FRiENDi, the seven department sheets with live formulas, and the data sheets they read by National ID.`)
+  const n = $('mciNote'), long = why ? [] : mciLongAht(k); n.classList.toggle('warnline', (!!why && !!monthData(k)) || long.length > 0 || miss.length > 0);
+  n.textContent = (why ? `Not yet: ${why}.` : miss.length ? `Not yet: the data of ${plural(miss.length, 'employee')} is not complete, so the workbook waits. Every KPI of their scorecard needs a value, or NA where it does not apply: ${monthLocked(k) ? `${ymLabel(k)} is final, so the senior manager reopens it on Results first; then ` : ''}complete it below, or in Review › KPI results.` : B ? `Saved ${B.fn} ${fmtWhen(B.at)}.` : `The 15 sheets of the final October 2026 workbook, with ${ymLabel(k)}'s results as the final result form has them: the approval form, Virgin and FRiENDi, the seven department sheets with live formulas, and the data sheets they read by National ID.`)
     + (long.length ? ` Check first: ${long.map(x => `${x.name} has an AHT of ${hmsOf(x.sec)} (${Math.round(x.sec).toLocaleString('en-US')} seconds)`).join('; ')}, over an hour, so not a handle time; the AHT sheet shows it as it was read.` : '');   // 21 December 2026
+  renderMciCorr(k, why, miss);
 }
+// ---------------------------------------------------------------- the incentive's corrections box (22 December 2026)
+// On the workbook's card: who is not complete and what each is missing, and the box for the corrections file (a sheet called Cadence
+// corrections: National ID, Name, What, Value, Why; portal.js corrRead and corrApply, as Import takes it). The file comes down with what
+// is missing already in it, to fill and drop back. Each line is made as its own screen makes it; one Undo takes a whole file back.
+Object.assign(state, { mciCorrMsg: '' });
+function renderMciCorr(k, why, miss) {
+  const el = $('mciCorr'); if (!el) return;
+  const can = typeof canKx === 'function' && (canKx() || canCycle());
+  el.hidden = !can || !!why || !monthData(k); if (el.hidden) return;
+  const N = 12, more = miss.length - N;
+  el.innerHTML = `${miss.length ? `<p class="hint"><b>To complete before the workbook</b> (${plural(miss.length, 'employee')}):</p><ul class="ilist mcimiss">${miss.slice(0, N).map(x => `<li><span class="nm" dir="auto">${esc(x.name)}</span><span class="sg">${esc(x.team)} · ${esc(x.what.join(', '))}</span></li>`).join('')}${more > 0 ? `<li class="subtle">and ${more} more: every one of them is in the corrections file</li>` : ''}</ul>` : ''}
+    <div class="drop small" data-mcidrop role="button" tabindex="0" aria-describedby="mciCorrHelp"><strong>Corrections for the incentive: drop the file here</strong><span id="mciCorrHelp">A workbook with a sheet called Cadence corrections: National ID, Name, What (a KPI of their scorecard, Eligible, Final % or Earned SR), Value (a number, or NA) and Why. One Undo takes the whole file back.</span></div>
+    <div class="acts"><button type="button" class="btn sm" data-mcitpl><svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>${miss.length ? 'Download it with what is missing' : 'Download the corrections file'}</button></div>
+    ${state.mciCorrMsg ? `<p class="hint mcicorrmsg" role="status">${esc(state.mciCorrMsg)}</p>` : ''}`;
+}
+/** the corrections file for a month, with what is missing in it: one line for each KPI an employee has no value for */
+async function mciCorrFile(k) {
+  const miss = mciMissing(k), S = new Writer2.Styles(), Sh = new Writer2.Sheet('Cadence corrections');
+  const hd = S.get({ font: { b: true, color: 'FFFFFFFF' }, fill: 'FF1F3864', border: 'FFBFBFBF' }), tx = S.get({ border: 'FFD9D9D9' }), tt = S.get({ font: { sz: 14, b: true } }), hn = S.get({ font: { i: true, color: 'FF595959' } });
+  Sh.set(1, 1, `Cadence corrections · ${ymLabel(k)}`, tt);
+  Sh.set(2, 1, 'One line for each value: What is a KPI of the person\'s scorecard as it is named there, and Value its number (94.35%, 152 seconds) or NA where it does not apply; or Eligible (Yes or No), Final % or Earned SR, which the senior manager decides.', hn);
+  ['National ID', 'Name', 'What', 'Value', 'Why'].forEach((h, j) => Sh.set(4, j + 1, h, hd));
+  let r = 5; for (const x of miss) for (const w of x.what) { Sh.set(r, 1, x.id || '', tx); Sh.set(r, 2, x.name, tx); Sh.set(r, 3, w, tx); Sh.set(r, 4, '', tx); Sh.set(r, 5, '', tx); r++; }
+  [[1, 16], [2, 30], [3, 30], [4, 12], [5, 40]].forEach(([c, w]) => Sh.width(c, w)); Sh.freeze = [4, 0];
+  return { fn: `Cadence corrections - ${ymLabel(k)}.xlsx`, bytes: await Writer2.pack([Sh], S), lines: r - 5 };
+}
+/** files dropped in the box: each read as a corrections file and made, what was made and what was not said under the box */
+async function mciCorrRead(files, k) {
+  const msgs = [];
+  for (const f of files) {
+    let sheets; try { sheets = await parseRaw(f.name, await f.arrayBuffer()); } catch (e) { msgs.push(`${f.name} could not be read`); continue; }
+    const C = corrRead(sheets); if (!C) { msgs.push(`${f.name} is not a corrections file: it needs a sheet called Cadence corrections`); continue; }
+    const kk = C.month || k; if (!monthData(kk)) { msgs.push(`${f.name} is for ${ymLabel(kk)}, which is not in the history yet`); continue; }
+    const res = corrApply(kk, C.rows, f.name);
+    msgs.push(res.what || `${f.name}: nothing new for ${ymLabel(kk)}${res.already ? ` (${plural(res.already, 'line')} already in)` : ''}`);
+    for (const t of res.skipped.slice(0, 6)) msgs.push(`not made, ${t}`);
+    if (res.skipped.length > 6) msgs.push(`and ${plural(res.skipped.length - 6, 'more line')} not made`);
+  }
+  state.mciCorrMsg = msgs.join(' · ');
+  if (typeof renderExport === 'function' && state.ws === 'build' && state.step === 'export') renderExport(); else renderMciCard();   // the card and Build all's list
+}
+(() => {
+  const card = $('mciCard'), pick = $('mciCorrPick'); if (!card || !pick) return;
+  const zone = e => e.target.closest && e.target.closest('[data-mcidrop]');
+  card.addEventListener('click', async e => {
+    if (zone(e)) { pick.click(); return; }
+    if (e.target.closest('[data-mcitpl]')) { const x = await mciCorrFile(monthKey()); await save(x.fn, new Blob([x.bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); }
+  });
+  card.addEventListener('keydown', e => { if (zone(e) && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick.click(); } });
+  pick.addEventListener('change', () => { const f = [...pick.files]; pick.value = ''; if (f.length) mciCorrRead(f, monthKey()); });
+  ['dragenter', 'dragover'].forEach(t => card.addEventListener(t, e => { const z = zone(e); if (z) { e.preventDefault(); z.classList.add('over'); } }));
+  card.addEventListener('dragleave', e => { const z = zone(e); if (z && !z.contains(e.relatedTarget)) z.classList.remove('over'); });
+  card.addEventListener('drop', e => { const z = zone(e); if (!z) return; e.preventDefault(); e.stopPropagation(); z.classList.remove('over'); const f = [...(e.dataTransfer ? e.dataTransfer.files : [])]; if (f.length) mciCorrRead(f, monthKey()); });
+})();
 $('buildMci').addEventListener('click', () => buildMci(monthKey()));
 
 // ---------------------------------------------------------------- the Month page (Edition 2.0, Master Document 3.1, 4.4)
@@ -39470,7 +39579,7 @@ function dedSegPeople(seg) {
   const inDed = x => set.dedBrands.includes(normSpace(x.brand)) && set.dedTeams.includes(normSpace(x.team));
   const keyOf = (pid, id, name) => (pid ? 'p:' + pid : 'r:' + (Core.cleanId(id) || 'N:' + normName(name)));
   const pidFor = (id, name) => { const c = Core.cleanId(id), nm = normName(name); const p = rosterRows().find(q => (c && Core.cleanId((effP(q._id) || q).nid) === c) || normName(q.name) === nm || (normSpace(q.sys) && normName(q.sys) === nm)); return p ? p._id : ''; };
-  const put = (key, o) => { if (!isLegend(o.who.name)) out.set(key, o); };
+  const put = (key, o) => { if (!isLegend(o.who.name) && !isOutRow({ id: o.who.id, n: o.who.name })) out.set(key, o); };   // nor someone left out of every sheet
   const byDay = d => (d || []).some(v => typeof v === 'number');
   // the late minutes on the month's days and on the period's part of them (a sheet's Tardy column is the sum of its day cells: then the
   // month's Tardy splits exactly at the period's first day)
@@ -39564,12 +39673,12 @@ function dedPeriodPeople(P) {
   for (const { M } of parts) if (M) for (const [key, x] of M) keys.set(key, { pid: x.pid, who: x.who });   // the latest month's brand and team
   for (const pid of new Set([...H.att.keys(), ...H.sch.keys(), ...(H.tail ? [...H.tail.att.keys(), ...H.tail.sch.keys()] : [])])) {   // someone with days only in the box (a joiner): from the roster
     const key = 'p:' + pid; if (keys.has(key)) continue;
-    const p = effP(pid); if (!p || isLegend(p.name)) continue;
+    const p = effP(pid); if (!p || isLegend(p.name) || (state.roster.find(q => q._id === pid) || {}).out) continue;
     keys.set(key, { pid, who: { id: idText(p.nid), name: p.name, brand: normSpace(p.brand), team: normSpace(p.team) } });
   }
   const set = state.settings;   // the rule's teams: everyone of the deduction's brands in them, sheet or not
   for (const p of rosterRows()) {
-    if (p.status === 'Inactive' || !dedRuleTeam(p) || !set.dedBrands.includes(normSpace(p.brand)) || isLegend(p.name)) continue;
+    if (p.status === 'Inactive' || p.out || !dedRuleTeam(p) || !set.dedBrands.includes(normSpace(p.brand)) || isLegend(p.name)) continue;
     const key = 'p:' + p._id; if (!keys.has(key)) keys.set(key, { pid: p._id, who: { id: idText(p.nid), name: p.name, brand: normSpace(p.brand), team: normSpace(p.team) } });
   }
   const out = [];
@@ -39594,6 +39703,9 @@ function dedPeriodPeople(P) {
       days.push(...d); sch.push(...sc); act.push(...ac);
     }
     if (dedRuleTeam(base.who)) notes.att.unshift(`${base.who.team}: no attendance sheet, so Attend Sunday to Thursday and OFF Friday and Saturday (Settings), with the corrections on top`);
+    // an inactive person with nothing over the period (no day attended, no minute signed on): not in the deduction (22 December 2026)
+    const rp = base.pid ? state.roster.find(q => q._id === base.pid) : null;
+    if (rp && rp.status === 'Inactive' && !days.some(v => v === 'Attend' || typeof v === 'number') && !act.some(v => typeof v === 'number' && v > 0)) continue;
     out.push({ key, pid: base.pid, who: base.who, days, sch, act, inDed, notes, noMin, tardy });
   }
   return out;
@@ -40637,7 +40749,7 @@ const tplTeams = () => state.settings.attTplTeams || [];
 /** [{ key, dep, pid, spv, split, people }]: each template department in the Settings order, one supervisor's part of it when split */
 function tplGroups() {
   const T = tplTeams(), R = rosterRows(), names = new Map(supervisors().map(s => [s.pid, s.name])), by = new Map(T.map(d => [d, []]));
-  for (const p of R) if (p.status !== 'Inactive' && by.has(normSpace(p.team))) by.get(normSpace(p.team)).push(p);
+  for (const p of R) if (p.status !== 'Inactive' && !p.out && by.has(normSpace(p.team))) by.get(normSpace(p.team)).push(p);   // nor someone left out of every sheet
   const spvOf = p => (p.spv && names.has(p.spv) ? p.spv : ''), out = [];
   for (const [dep, P] of by) {
     if (!P.length) continue;
@@ -46980,6 +47092,7 @@ window.__mc = { state, rep: () => REP, todayGo: g => todayGo(g), renderWs, setWs
 Object.assign(window.__mc, { cmpFiles, rcRun, rcPasted });   // reconcile: for testing
 Object.assign(window.__mc, { teamAll, isUnder, myTeam, editAttDay, waitingList, objCan: o => ({ answer: objCanAnswer(o), fix: objCanFix(o), mine: objIsMine(o) }), openDistPaste });   // managers: for testing
 Object.assign(window.__mc, { howHtml });   // How this was counted: for testing
+Object.assign(window.__mc, { mciMissing, mciCorrFile, mciCorrRead, isOutRow, sheetRoster, dedPeriodPeople, dedPeriod, tplGroups, incModel });   // the people left out, the incentive's gate and box (22 December 2026): for testing
 Object.assign(window.__mc, { inMyLine, lineRefusal, localDb, FolderStore, arrangeOneToOne, publishAgent, tplShown });   // the reporting line: for testing
 Object.assign(window.__mc, { watchDaily });   // the daily watch on a store (what connecting one does): for testing
 Object.assign(window.__mc, { recogFiles, recogOpen, recogUse, recogForget, recog: (name, tables) => Recog.recognise(name, tables, recogOpts()) });   // recognise: for testing

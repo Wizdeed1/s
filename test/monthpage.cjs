@@ -7,6 +7,8 @@
 //    calendar's day 9, kept in cycle/<month>, the "One-to-ones are ready" draft; C the board, Remind the late ones; D Send for VP
 //    review, Finalize (its own dialog); E the final result form, the final incentive data and the workbook for higher management
 //    (Master Document 6.3) in one zip. Text stays text.
+//    The workbook for higher management waits until every employee's data is complete (22 December 2026): the analyst's month and
+//    the month the senior manager finalizes have NA typed for every KPI with no value first, as the WFM team types it.
 // 3. The deduction email as one card in three stages: For review with the Period coverage line, Corrections (the box), Final after
 //    the review deadline; My work says when the final is ready to make.
 // Made-up people and exports. Usage: node test/monthpage.cjs page.html exportsDir outDir
@@ -50,6 +52,11 @@ const unzip = async buf => { const z = await Core.readZip(buf), o = {}; for (con
     M.setWs('build'); });
   await a.setInputFiles('#picker', fs.readdirSync(exp).map(f => path.join(exp, f)));
   await a.waitForFunction(() => !window.__mc.state.pending.length && window.__mc.state.ctx && window.__mc.state.kpi && window.__mc.state.kpi.size > 0, null, { timeout: 40000 });
+  // the month's data completed first (22 December 2026: the workbook for higher management waits until it is): NA typed for every KPI
+  // with no value, as the WFM team would type it, or drop it in the card's corrections box
+  await a.evaluate(() => { const S = window.__mc.state, H = S.khand['2026-09'] = { ...(S.khand['2026-09'] || {}) };
+    for (const K of S.kpi.values()) { const miss = new Set(K.res.missing || []); for (const kk of K.card.kpis) if (miss.has(kk.name)) H[K.m.p._id] = { ...(H[K.m.p._id] || {}), [kk.id]: 'NA' }; }
+    S.kxVer++; return S.db.doc('khand/2026-09').set(JSON.parse(JSON.stringify(H))); });   // saved as Review › KPI results saves it, for the senior manager's page too
   await a.evaluate(() => window.__mc.setStep('export')); await a.waitForSelector('#buildAll:not([disabled])');
   await a.click('#buildAll'); await a.waitForSelector('#dBuildAll:not([hidden])');
   const baBody = await a.evaluate(() => document.getElementById('baDlgBody').textContent.replace(/\s+/g, ' '));
@@ -105,6 +112,12 @@ const unzip = async buf => { const z = await Core.readZip(buf), o = {}; for (con
   // D: VP review, then Finalize
   const ed = await dl(s, () => s.click('#monBody [data-mon="D1"]'));
   ok(/Results for review/i.test(ed.name), `D: Send for VP review (${ed.name})`);
+  // before Finalize, the month this page has is completed too (NA for every KPI with no value): the workbook for higher management at E
+  // waits until everyone's data is complete (22 December 2026)
+  const naS = await s.evaluate(() => { const M = window.__mc, S = M.state, md = M.mciModel('2026-09'); if (!md) return -1; const H = S.khand['2026-09'] = { ...(S.khand['2026-09'] || {}) }; let n = 0;
+    for (const q of md.people) for (const kk of (md.cards[q.card] || { kpis: [] }).kpis) if (q.vals[kk.id] == null) { H[q.pid] = { ...(H[q.pid] || {}), [kk.id]: 'NA' }; n++; }
+    S.kxVer++; return n; });
+  ok(naS > 0, `the month completed before Finalize (${naS} values typed NA)`);
   await s.click('#monBody [data-mon="D2"]'); await s.waitForSelector('#dFinal:not([hidden])'); await s.waitForTimeout(200);
   ok(await s.evaluate(() => document.activeElement && document.activeElement.id === 'finalCancel'), 'Finalize asks first, Cancel focused');
   await s.click('#finalGo'); await s.waitForFunction(() => window.__mc.state.finals['2026-09'] && window.__mc.state.finals['2026-09'].status === 'final', null, { timeout: 20000 });

@@ -235,6 +235,17 @@ The day's emails with their sent marks and SLA insights, the months, the roster,
 passwords and keys do not. The search finds it now ("export data", "import data", "backup", "another copy"): before, the Data tab's
 search words were another tab's. `test/datafolder.cjs` checks it.
 
+**Nobody left out by mistake, nobody counted who should not be; the incentive waits until it is complete (22 December 2026).**
+A person's page has **Leave out of every sheet** (Edit): someone on the roster no report counts (the department's VP, for one) is
+then not in the month's build, its workbooks, the deduction, the emails or the templates, and their rows in a month built before are
+left out too; their export rows are set aside, not "not on the roster"; the People table marks them, Undo brings them back. An
+inactive person with no attended day in the month is never in the reports or the deduction, whatever Settings › Inactive days limit
+says. The workbook for higher management is not built until every employee's data is complete: each KPI of their scorecard has a
+value, or NA where it does not apply. Its card names who and what is missing (Build all and the month close say why), and has the
+incentive's corrections box: the Cadence corrections file comes down with what is missing in it, filled and dropped back it is made
+(one Undo takes it back). A Tardiness typed by hand shows on the department sheet and on Tardiness+attendenced the same.
+`test/sheetout.cjs`, `test/mcibook.cjs` and `test/monthpage.cjs` check it.
+
 ## No real names or addresses in the code (November 2026)
 
 The code no longer carries a colleague's name or work address as a default value. Those values live only in the shared data,
